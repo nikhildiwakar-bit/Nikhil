@@ -19,7 +19,7 @@
     "vercel-build": "prisma generate && prisma migrate deploy && next build",
     "db:roster": "tsx prisma/import-roster.ts",
     "db:remove-demo": "tsx prisma/remove-demo.ts",
-    "predev": "prisma migrate deploy"
+    "predev": "prisma generate && prisma migrate deploy"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",
