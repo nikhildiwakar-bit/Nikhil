@@ -10,6 +10,17 @@ export function playerFields(
   opts2: { allowAccount?: boolean } = {},
 ): FieldDef[] {
   const fields: FieldDef[] = [
+    ...(!p
+      ? [
+          {
+            name: "photo",
+            label: "Photo",
+            type: "photo" as const,
+            wide: true,
+            photoUploadUrl: "/api/v1/players/:id/photo",
+          },
+        ]
+      : []),
     {
       name: "fullName",
       label: "Full name",

@@ -378,6 +378,64 @@ describe("browser: logo and player photos", () => {
   });
 });
 
+describe("browser: ground banner and add-player photo", () => {
+  it("paints our team in one end zone and the opponent in the other", async () => {
+    const team = await db.team.findFirstOrThrow({ where: { name: "JUMBISH" } });
+    const opp = `Rivals ${uniq()}`;
+    await db.match.create({
+      data: {
+        teamId: team.id,
+        opponentName: opp,
+        location: "F1",
+        startsAt: new Date(Date.now() + 1000),
+      },
+    });
+    const [ctx, page, errors] = await newPage({
+      viewport: { width: 1280, height: 900 },
+      deviceScaleFactor: 2,
+      colorScheme: "dark",
+    });
+    await login(page, users.teamAdmin);
+    await page.waitForURL("**/dashboard");
+    const field = page.getByRole("img", { name: /versus/ });
+    await field.waitFor();
+    const texts = await field.locator("text").evaluateAll((els) => els.map((e) => e.textContent));
+    expect(texts[0]).toBe("JUMBISH");
+    expect(texts[1]).toBe(opp.toUpperCase());
+    expect(await page.getByText("Next up").count()).toBe(0);
+    await shot(page, "ground-banner");
+    expect(errors).toEqual([]);
+    await ctx.close();
+  });
+
+  it("adds a player with a photo chosen on the form", async () => {
+    const [ctx, page, errors] = await newPage({ viewport: { width: 1280, height: 900 } });
+    await login(page, users.teamAdmin);
+    await page.waitForURL("**/dashboard");
+    await page.goto("/players/new");
+    await page.waitForLoadState("networkidle");
+    expect(await page.getByText("Photo URL").count()).toBe(0);
+    const name = `Photo Player ${uniq()}`;
+    await page.getByLabel("Full name").fill(name);
+    await page.locator("input#f-photo").setInputFiles({
+      name: "p.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+        "base64",
+      ),
+    });
+    await page.getByAltText("Chosen photo").waitFor();
+    await page.getByRole("button", { name: "Add player" }).click();
+    await page.waitForURL(/\/players\/c/);
+    await expect
+      .poll(async () => (await db.player.findFirstOrThrow({ where: { fullName: name } })).photoUrl)
+      .toMatch(/^\/api\/v1\/photos\//);
+    expect(errors).toEqual([]);
+    await ctx.close();
+  });
+});
+
 describe("browser: responsive layout", () => {
   it("works on a phone: no horizontal scroll, bottom nav, drawer navigation", async () => {
     const [ctx, page, errors] = await newPage({ ...devices["iPhone 13"], colorScheme: "dark" });
