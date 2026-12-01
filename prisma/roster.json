@@ -1,0 +1,22 @@
+{
+  "_note": "JUMBISH roster as provided by the team owner. Names, jersey numbers and gender only; no contact details. Imported by `npm run db:roster` (also runs during `npm run db:seed`).",
+  "coaches": [{ "fullName": "Rutvik Nayka", "assignAllPlayers": true }],
+  "players": [
+    { "fullName": "Akshit Nigania", "jerseyNumber": 7, "gender": "MALE" },
+    { "fullName": "Deep Rathod", "jerseyNumber": 18, "gender": "MALE" },
+    { "fullName": "Dev Nagrik", "jerseyNumber": 99, "gender": "MALE" },
+    { "fullName": "Hardik Jikkar", "jerseyNumber": 0, "gender": "MALE" },
+    { "fullName": "Jashan Shetty", "jerseyNumber": 15, "gender": "MALE" },
+    { "fullName": "Karan Sharma", "jerseyNumber": 26, "gender": "MALE" },
+    { "fullName": "Kush Kothari", "jerseyNumber": 47, "gender": "MALE" },
+    { "fullName": "Meet Solanki", "jerseyNumber": 94, "gender": "MALE" },
+    { "fullName": "Nikhil Diwakar", "jerseyNumber": 12, "gender": "MALE" },
+    { "fullName": "Raj Murkar", "jerseyNumber": 15, "gender": "MALE" },
+    { "fullName": "Ravi Mandal", "jerseyNumber": 4, "gender": "MALE" },
+    { "fullName": "Rushi Shingare", "jerseyNumber": 37, "gender": "MALE" },
+    { "fullName": "Sanjay Parmar", "jerseyNumber": 3, "gender": "MALE" },
+    { "fullName": "Shubham Kadu", "jerseyNumber": 33, "gender": "MALE" },
+    { "fullName": "Sushant Tapse", "jerseyNumber": 1, "gender": "MALE" },
+    { "fullName": "Umang Naidu", "jerseyNumber": 99, "gender": "MALE" }
+  ]
+}

@@ -22,6 +22,7 @@ export default {
         success: token("success"),
         warning: token("warning"),
         danger: token("danger"),
+        side: { DEFAULT: token("side"), foreground: token("side-foreground"), muted: token("side-muted") },
       },
       fontFamily: {
         sans: ["var(--font-sans)", "system-ui", "sans-serif"],

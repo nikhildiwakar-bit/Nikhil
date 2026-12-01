@@ -21,14 +21,15 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center rounded-lg border border-dashed px-6 py-16 text-center",
+        "relative flex flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed bg-surface/60 px-6 py-16 text-center",
         className,
       )}
     >
-      <div className="mb-4 rounded-full bg-muted p-3">
-        <Icon className="h-6 w-6 text-muted-foreground" aria-hidden />
+      {/* a disc resting on the turf */}
+      <div className="relative mb-5 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10 ring-8 ring-primary/5">
+        <Icon className="h-7 w-7 text-primary" aria-hidden />
       </div>
-      <h3 className="text-base font-semibold">{title}</h3>
+      <h3 className="font-display text-xl font-bold uppercase italic">{title}</h3>
       {description && <p className="mt-1 max-w-sm text-sm text-muted-foreground">{description}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>

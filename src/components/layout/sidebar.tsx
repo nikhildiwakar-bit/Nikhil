@@ -29,20 +29,18 @@ export function NavLinks({
             onClick={onNavigate}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "relative flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-colors",
-              active
-                ? "text-primary"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              "relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+              active ? "text-white" : "text-side-muted hover:bg-white/5 hover:text-side-foreground",
             )}
           >
             {active && (
               <motion.span
                 layoutId="nav-active"
-                className="absolute inset-0 rounded-md bg-primary/10"
+                className="absolute inset-0 rounded-lg bg-white/[0.07] shadow-[inset_3px_0_0_hsl(var(--primary))]"
                 transition={{ type: "spring", stiffness: 400, damping: 35 }}
               />
             )}
-            <Icon className="relative h-5 w-5" aria-hidden />
+            <Icon className={cn("relative h-5 w-5", active && "text-primary")} aria-hidden />
             <span className="relative">{title}</span>
           </Link>
         );
@@ -61,14 +59,21 @@ export function Sidebar({
   hide?: string[];
 }) {
   return (
-    <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r bg-surface px-4 py-6 lg:flex">
+    <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col bg-side px-4 py-6 text-side-foreground lg:flex">
       <div className="mb-8 px-3">
-        <Logo logoUrl={logoUrl} />
+        <Logo logoUrl={logoUrl} onDark />
       </div>
       <div className="flex-1 overflow-y-auto">
         <NavLinks role={role} hide={hide} />
       </div>
-      <p className="px-3 text-xs text-muted-foreground">{brand.tagline}</p>
+      {/* End zone */}
+      <div className="relative mt-6 overflow-hidden rounded-xl border border-white/10 p-4">
+        <div className="endzone-stripes absolute inset-0 opacity-[0.12]" aria-hidden />
+        <p className="relative font-display text-sm font-bold uppercase italic tracking-wide text-white">
+          Spirit of the Game
+        </p>
+        <p className="relative text-xs text-side-muted">{brand.tagline}</p>
+      </div>
     </aside>
   );
 }

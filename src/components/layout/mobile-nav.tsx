@@ -66,18 +66,19 @@ export function MobileDrawer({
                   role="dialog"
                   aria-modal="true"
                   aria-label="Navigation"
-                  className="fixed inset-y-0 left-0 z-50 flex w-72 flex-col bg-surface p-4 shadow-xl lg:hidden"
+                  className="fixed inset-y-0 left-0 z-50 flex w-72 flex-col bg-side p-4 text-side-foreground shadow-xl lg:hidden"
                   initial={{ x: "-100%" }}
                   animate={{ x: 0 }}
                   exit={{ x: "-100%" }}
                   transition={{ type: "spring", stiffness: 380, damping: 38 }}
                 >
                   <div className="mb-6 flex items-center justify-between px-3">
-                    <Logo logoUrl={logoUrl} />
+                    <Logo logoUrl={logoUrl} onDark />
                     <Button
                       variant="ghost"
                       size="icon"
                       onClick={() => setOpen(false)}
+                      className="text-white hover:bg-white/10"
                       aria-label="Close menu"
                     >
                       <X className="h-5 w-5" />
