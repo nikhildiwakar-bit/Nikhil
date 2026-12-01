@@ -1,0 +1,378 @@
+// JUMBISH data model. See docs/adr/0004-0006 for design decisions.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Roles are a Postgres enum: four fixed roles, permissions defined in code
+// (src/server/auth/permissions.ts). See ADR 0005.
+enum Role {
+  SUPER_ADMIN
+  TEAM_ADMIN
+  COACH
+  PLAYER
+}
+
+enum PlayerStatus {
+  ACTIVE
+  INJURED
+  INACTIVE
+  ALUMNI
+}
+
+enum Position {
+  HANDLER
+  CUTTER
+  HYBRID
+}
+
+enum MatchStatus {
+  SCHEDULED
+  LIVE
+  COMPLETED
+  POSTPONED
+  CANCELLED
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  EXCUSED
+  LATE
+}
+
+/// Recorded for mixed-division line calls (gender ratio). Optional.
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum MediaType {
+  PHOTO
+  VIDEO
+}
+
+enum NotificationType {
+  TRAINING
+  MATCH
+  ANNOUNCEMENT
+  SYSTEM
+}
+
+enum AuthTokenType {
+  PASSWORD_RESET
+  INVITE
+}
+
+model Team {
+  id            String            @id @default(cuid())
+  name          String            @unique
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  settings      TeamSettings?
+  users         User[]
+  players       Player[]
+  coaches       Coach[]
+  trainings     TrainingSession[]
+  matches       Match[]
+  tournaments   Tournament[]
+  announcements Announcement[]
+  media         Media[]
+}
+
+/// System settings, editable by SUPER_ADMIN. Brand values stay null until the
+/// team supplies official assets (UI falls back to placeholder tokens).
+model TeamSettings {
+  id           String   @id @default(cuid())
+  teamId       String   @unique
+  team         Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  primaryColor String?  @db.VarChar(32)
+  accentColor  String?  @db.VarChar(32)
+  logoUrl      String?
+  timezone     String   @default("Asia/Kolkata")
+  updatedAt    DateTime @updatedAt
+}
+
+model User {
+  id               String         @id @default(cuid())
+  teamId           String
+  team             Team           @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  email            String         @unique @db.VarChar(254)
+  name             String         @db.VarChar(120)
+  /// Argon2id hash. Null until an invited user sets a password.
+  passwordHash     String?
+  role             Role           @default(PLAYER)
+  isActive         Boolean        @default(true)
+  lastLoginAt      DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  player           Player?
+  coach            Coach?
+  sessions         Session[]
+  authTokens       AuthToken[]
+  notifications    Notification[]
+  announcements    Announcement[]
+  media            Media[]
+  attendanceMarked Attendance[]   @relation("AttendanceMarkedBy")
+
+  @@index([teamId, role])
+}
+
+/// Server-side session. Only the SHA-256 of the cookie token is stored.
+model Session {
+  id        String   @id // sha256(token), hex
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  userAgent String?  @db.VarChar(512)
+  ip        String?  @db.VarChar(64)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// Single-use tokens for password reset and invitations. Stored hashed.
+model AuthToken {
+  id        String        @id @default(cuid())
+  tokenHash String        @unique
+  type      AuthTokenType
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime      @default(now())
+
+  @@index([userId, type])
+}
+
+/// Fixed-window rate limiting that works on serverless (no Redis needed).
+model RateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+}
+
+model Player {
+  id               String           @id @default(cuid())
+  teamId           String
+  team             Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  userId           String?          @unique
+  user             User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  fullName         String           @db.VarChar(120)
+  photoUrl         String?
+  jerseyNumber     Int?
+  position         Position?
+  phone            String?          @db.VarChar(32)
+  email            String?          @db.VarChar(254)
+  emergencyContact String?          @db.VarChar(200)
+  joinedAt         DateTime?        @db.Date
+  gender           Gender?
+  status           PlayerStatus     @default(ACTIVE)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  coaches          Coach[]          @relation("CoachPlayers")
+  attendance       Attendance[]
+  stats            MatchStatistic[]
+
+  // Jersey numbers may repeat (the team has duplicates), so indexed, not unique.
+  @@index([teamId, jerseyNumber])
+  @@index([teamId, status])
+}
+
+model Coach {
+  id               String            @id @default(cuid())
+  teamId           String
+  team             Team              @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  /// Null until the coach is given a login (profile-only coaches are allowed).
+  userId           String?           @unique
+  user             User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  fullName         String            @db.VarChar(120)
+  email            String?           @db.VarChar(254)
+  phone            String?           @db.VarChar(32)
+  photoUrl         String?
+  bio              String?           @db.VarChar(2000)
+  responsibilities String[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  players          Player[]          @relation("CoachPlayers")
+  trainings        TrainingSession[]
+}
+
+model TrainingSession {
+  id         String       @id @default(cuid())
+  teamId     String
+  team       Team         @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  coachId    String?
+  coach      Coach?       @relation(fields: [coachId], references: [id], onDelete: SetNull)
+  title      String       @db.VarChar(120)
+  startsAt   DateTime
+  endsAt     DateTime
+  location   String       @db.VarChar(200)
+  notes      String?      @db.VarChar(4000)
+  cancelled  Boolean      @default(false)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+  attendance Attendance[]
+
+  @@index([teamId, startsAt])
+}
+
+model Attendance {
+  id         String           @id @default(cuid())
+  trainingId String
+  training   TrainingSession  @relation(fields: [trainingId], references: [id], onDelete: Cascade)
+  playerId   String
+  player     Player           @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  status     AttendanceStatus
+  note       String?          @db.VarChar(500)
+  markedById String?
+  markedBy   User?            @relation("AttendanceMarkedBy", fields: [markedById], references: [id], onDelete: SetNull)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  @@unique([trainingId, playerId])
+  @@index([playerId])
+}
+
+model Tournament {
+  id        String           @id @default(cuid())
+  teamId    String
+  team      Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  name      String           @db.VarChar(160)
+  organizer String?          @db.VarChar(160)
+  location  String           @db.VarChar(200)
+  startDate DateTime         @db.Date
+  endDate   DateTime         @db.Date
+  notes     String?          @db.VarChar(4000)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  entrants  TournamentTeam[]
+  matches   Match[]
+  media     Media[]
+
+  @@index([teamId, startDate])
+}
+
+model TournamentTeam {
+  id           String     @id @default(cuid())
+  tournamentId String
+  tournament   Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  name         String     @db.VarChar(120)
+  isOwnTeam    Boolean    @default(false)
+  pool         String?    @db.VarChar(40)
+  createdAt    DateTime   @default(now())
+
+  @@unique([tournamentId, name])
+}
+
+model Match {
+  id           String           @id @default(cuid())
+  teamId       String
+  team         Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  tournamentId String?
+  tournament   Tournament?      @relation(fields: [tournamentId], references: [id], onDelete: SetNull)
+  opponentName String           @db.VarChar(120)
+  startsAt     DateTime
+  location     String           @db.VarChar(200)
+  status       MatchStatus      @default(SCHEDULED)
+  round        String?          @db.VarChar(60)
+  ourScore     Int?
+  theirScore   Int?
+  spiritScore  Int?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  stats        MatchStatistic[]
+  media        Media[]
+
+  @@index([teamId, startsAt])
+  @@index([tournamentId])
+}
+
+model MatchStatistic {
+  id        String   @id @default(cuid())
+  matchId   String
+  match     Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  playerId  String
+  player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  played    Boolean  @default(true)
+  goals     Int      @default(0)
+  assists   Int      @default(0)
+  blocks    Int      @default(0)
+  catches   Int      @default(0)
+  turnovers Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([matchId, playerId])
+  @@index([playerId])
+}
+
+model Announcement {
+  id        String   @id @default(cuid())
+  teamId    String
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  authorId  String?
+  author    User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  title     String   @db.VarChar(160)
+  body      String   @db.VarChar(10000)
+  pinned    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([teamId, pinned, createdAt])
+}
+
+model Media {
+  id           String      @id @default(cuid())
+  teamId       String
+  team         Team        @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  uploaderId   String?
+  uploader     User?       @relation(fields: [uploaderId], references: [id], onDelete: SetNull)
+  type         MediaType
+  /// Hosted URL (Cloudinary or an approved video host). Upload pipeline: Phase 8.
+  url          String      @db.VarChar(1000)
+  caption      String?     @db.VarChar(500)
+  matchId      String?
+  match        Match?      @relation(fields: [matchId], references: [id], onDelete: SetNull)
+  tournamentId String?
+  tournament   Tournament? @relation(fields: [tournamentId], references: [id], onDelete: SetNull)
+  approved     Boolean     @default(false)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([teamId, approved, createdAt])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String           @db.VarChar(160)
+  body      String?          @db.VarChar(1000)
+  link      String?          @db.VarChar(500)
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, readAt])
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  action    String   @db.VarChar(60)
+  entity    String   @db.VarChar(60)
+  entityId  String?
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
