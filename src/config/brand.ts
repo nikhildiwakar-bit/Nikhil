@@ -1,15 +1,13 @@
 /**
  * Brand configuration.
  *
- * PLACEHOLDER VALUES: The official JUMBISH logo and colours have not been
- * confirmed. The wordmark style below (orange-red on dark) mirrors the image
- * shared during planning and must be replaced once the team supplies assets.
- * Colours live as CSS variables in src/styles/globals.css; in Phase 2 they
- * will also be overridable from the BrandSettings table.
+ * Logo: the JUMBISH wordmark supplied by the team (public/brand/jumbish-logo.png,
+ * black background removed so it sits on any surface). The orange theme colour
+ * follows it. A logo URL set in Settings overrides this file.
  */
 export const brand = {
   name: "JUMBISH",
   tagline: "Ultimate Frisbee Team Platform",
-  /** Path to an official logo in /public/brand. null = render text wordmark. */
-  logoSrc: null as string | null,
+  /** Path to the official logo in /public/brand. null = render the text wordmark. */
+  logoSrc: "/brand/jumbish-logo.png" as string | null,
 } as const;

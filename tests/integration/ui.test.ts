@@ -344,6 +344,40 @@ describe("browser: performance statistics", () => {
   });
 });
 
+describe("browser: logo and player photos", () => {
+  it("shows the JUMBISH logo and lets an admin add a player photo", async () => {
+    const [ctx, page, errors] = await newPage({
+      viewport: { width: 1280, height: 900 },
+      deviceScaleFactor: 2,
+      colorScheme: "dark",
+    });
+    await login(page, users.teamAdmin);
+    await page.waitForURL("**/dashboard");
+    const logo = page.locator('aside img[alt="JUMBISH"]');
+    await logo.waitFor();
+    expect(await logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    const p = await db.player.findFirstOrThrow({ where: { fullName: "Demo Player 5" } });
+    await page.goto(`/players/${p.id}`);
+    // Let the page hydrate so the file input's handler is attached.
+    await page.waitForLoadState("networkidle");
+    await page.locator('input[type="file"][aria-label="Choose a photo"]').setInputFiles({
+      name: "me.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+        "base64",
+      ),
+    });
+    await page.getByText("Photo saved").waitFor();
+    await page.getByRole("button", { name: "Change photo" }).waitFor();
+    expect((await db.player.findUniqueOrThrow({ where: { id: p.id } })).photoUrl).toMatch(
+      /^\/api\/v1\/photos\//,
+    );
+    expect(errors).toEqual([]);
+    await ctx.close();
+  });
+});
+
 describe("browser: responsive layout", () => {
   it("works on a phone: no horizontal scroll, bottom nav, drawer navigation", async () => {
     const [ctx, page, errors] = await newPage({ ...devices["iPhone 13"], colorScheme: "dark" });

@@ -17,7 +17,8 @@
     "postinstall": "prisma generate",
     "test:integration": "vitest run -c vitest.integration.config.mts",
     "vercel-build": "prisma generate && prisma migrate deploy && next build",
-    "db:roster": "tsx prisma/import-roster.ts"
+    "db:roster": "tsx prisma/import-roster.ts",
+    "db:remove-demo": "tsx prisma/remove-demo.ts"
   },
   "dependencies": {
     "@node-rs/argon2": "^2.2.2",

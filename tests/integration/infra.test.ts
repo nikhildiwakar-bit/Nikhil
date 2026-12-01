@@ -22,6 +22,7 @@ describe("database & infrastructure", () => {
       "phase5_rsvp_series",
       "phase6_8_availability_prefs",
       "performance_stats",
+      "player_photos",
     ]);
     expect(rows.every((r) => r.finished_at)).toBe(true);
   });

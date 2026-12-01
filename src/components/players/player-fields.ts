@@ -62,14 +62,6 @@ export function playerFields(
       maxLength: 200,
       defaultValue: p?.emergencyContact,
     },
-    {
-      name: "photoUrl",
-      label: "Photo URL",
-      type: "url",
-      wide: true,
-      help: "Direct uploads arrive with media storage (Phase 8).",
-      defaultValue: p?.photoUrl,
-    },
   ];
   if (opts2.allowAccount)
     fields.push({

@@ -8,7 +8,6 @@ import { Badge } from "@/components/ui/badge";
 import { myAttendance } from "@/server/services/training";
 import { formatDateTime } from "@/lib/format";
 import { PhotoUpload } from "@/components/uploads/photo-upload";
-import { uploadsEnabled } from "@/server/services/uploads";
 import { PlayerProfile } from "@/components/players/player-profile";
 import { EmptyState } from "@/components/ui/states";
 import { PageHeader } from "@/components/ui/page-header";
@@ -47,7 +46,7 @@ export default async function MePage() {
         player={player}
         stats={stats}
         tz={tz}
-        photoAction={uploadsEnabled() ? <PhotoUpload playerId={player.id} self /> : undefined}
+        photoAction={<PhotoUpload playerId={player.id} hasPhoto={Boolean(player.photoUrl)} />}
       />
       <Card className="mt-6">
         <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">

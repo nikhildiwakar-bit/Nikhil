@@ -432,6 +432,17 @@ model Notification {
   @@index([userId, readAt])
 }
 
+/// Small images (player photos) stored in the database, served from /api/v1/photos/:id.
+model Photo {
+  id        String   @id @default(cuid())
+  teamId    String
+  mime      String   @db.VarChar(20)
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  @@index([teamId])
+}
+
 model AuditLog {
   id        String   @id @default(cuid())
   actorId   String?

@@ -9,6 +9,7 @@ import { getTimezone, load } from "@/server/page";
 import { getDashboard } from "@/server/services/dashboard";
 import { formatDateTime } from "@/lib/format";
 import Link from "next/link";
+import { brand } from "@/config/brand";
 import { FieldGraphic } from "@/components/brand/field-graphic";
 import { getSettings } from "@/server/services/settings";
 import { listCoaches } from "@/server/services/coaches";
@@ -26,6 +27,7 @@ export default async function DashboardPage() {
     load(teamStats(actor)),
   ]);
   const coachNames = coaches.map((c) => c.fullName).join(", ");
+  const logo = settings.logoUrl ?? brand.logoSrc;
   const today = new Intl.DateTimeFormat("en-IN", {
     timeZone: tz,
     weekday: "long",
@@ -66,8 +68,15 @@ export default async function DashboardPage() {
         <div className="relative grid gap-6 p-6 sm:p-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-end">
           <div className="min-w-0">
             <p className="text-sm font-medium text-white/70">{today}</p>
-            <h1 className="mt-1 font-display text-5xl font-extrabold uppercase italic leading-[0.9] tracking-tight sm:text-6xl">
-              {settings.teamName}
+            <h1 className="mt-2">
+              {logo ? (
+                // eslint-disable-next-line @next/next/no-img-element -- team logo (static or set in Settings)
+                <img src={logo} alt={settings.teamName} className="h-14 w-auto sm:h-20" />
+              ) : (
+                <span className="font-display text-5xl font-extrabold uppercase italic leading-[0.9] tracking-tight sm:text-6xl">
+                  {settings.teamName}
+                </span>
+              )}
             </h1>
             <p className="mt-3 max-w-md text-white/75">
               {d.playerLabel ? `${d.activePlayers} active players` : "Your team at a glance"}
