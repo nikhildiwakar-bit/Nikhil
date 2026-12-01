@@ -7,6 +7,7 @@ import { PlayerStatusBadge } from "@/components/data/badges";
 import { Td, Th, THead, Table, Tr } from "@/components/data/table";
 import { Badge } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/avatar";
+import { PlayerCard } from "@/components/players/player-card";
 import { LinkButton } from "@/components/ui/link-button";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/states";
@@ -19,7 +20,7 @@ import { GENDERS, PLAYER_STATUSES, POSITIONS } from "@/lib/validation/resources"
 
 export const metadata: Metadata = { title: "Players" };
 
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 24;
 const selectCls = "h-10 rounded-md border bg-surface px-3 text-sm";
 const ACCOUNT = {
   NONE: null,
@@ -37,6 +38,7 @@ export default async function PlayersPage({
   if (actor.role === "PLAYER") redirect("/me");
   const params = await searchParams;
   const page = Math.max(1, Number(params.page) || 1);
+  const view = params.view === "table" ? "table" : "cards";
   const { items, total } = await load(listPlayers(actor, { ...params, page, pageSize: PAGE_SIZE }));
   const canManage = can(actor.role, "players:manage");
   // Login status only matters when sign-in is enabled.
@@ -66,16 +68,33 @@ export default async function PlayersPage({
           )
         }
       />
+      <nav aria-label="View" className="mb-3 inline-flex rounded-lg border bg-surface p-1">
+        {(["cards", "table"] as const).map((v) => (
+          <Link
+            key={v}
+            href={`/players?${new URLSearchParams({ ...params, view: v, page: "1" })}`}
+            aria-current={view === v ? "page" : undefined}
+            className={
+              view === v
+                ? "rounded-md bg-primary px-4 py-1.5 text-sm font-medium capitalize text-primary-foreground"
+                : "rounded-md px-4 py-1.5 text-sm font-medium capitalize text-muted-foreground hover:text-foreground"
+            }
+          >
+            {v}
+          </Link>
+        ))}
+      </nav>
       <form
-        className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_auto_auto_auto_auto_auto]"
+        className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-[1fr_auto_auto_auto_auto_auto]"
         role="search"
       >
+        <input type="hidden" name="view" value={view} />
         <input
           name="q"
           defaultValue={params.q}
           placeholder="Search by name"
           aria-label="Search players"
-          className="h-10 rounded-md border bg-surface px-3 text-sm"
+          className="col-span-2 h-10 rounded-md border bg-surface px-3 text-sm lg:col-span-1"
         />
         <select
           name="status"
@@ -126,7 +145,7 @@ export default async function PlayersPage({
           <option value="name">Sort: name</option>
           <option value="joined">Sort: newest</option>
         </select>
-        <div className="flex gap-2">
+        <div className="col-span-2 flex gap-2 lg:col-span-1">
           <button className="h-10 flex-1 rounded-md border px-4 text-sm font-medium hover:bg-muted">
             Apply
           </button>
@@ -154,53 +173,61 @@ export default async function PlayersPage({
         />
       ) : (
         <>
-          <Table>
-            <THead>
-              <tr>
-                <Th className="w-14">#</Th>
-                <Th>Name</Th>
-                <Th>Position</Th>
-                <Th className="hidden sm:table-cell">Gender</Th>
-                <Th>Status</Th>
-                {showLogin && <Th className="hidden md:table-cell">App</Th>}
-              </tr>
-            </THead>
-            <tbody>
+          {view === "cards" ? (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {items.map((p) => (
-                <Tr key={p.id}>
-                  <Td className="font-display text-lg font-bold">{p.jerseyNumber ?? "–"}</Td>
-                  <Td>
-                    <span className="flex items-center gap-2.5">
-                      <Avatar
-                        name={p.fullName}
-                        photoUrl={p.photoUrl}
-                        fallback={p.fullName.charAt(0)}
-                        className="h-8 w-8 text-sm"
-                      />
-                      <Link
-                        href={`/players/${p.id}`}
-                        className="font-medium hover:text-primary hover:underline"
-                      >
-                        {p.fullName}
-                      </Link>
-                    </span>
-                  </Td>
-                  <Td>{p.position ? titleCase(p.position) : "—"}</Td>
-                  <Td className="hidden sm:table-cell">{p.gender ? titleCase(p.gender) : "—"}</Td>
-                  <Td>
-                    <PlayerStatusBadge status={p.status} />
-                  </Td>
-                  {showLogin && (
-                    <Td className="hidden md:table-cell">
-                      {ACCOUNT[p.account] ?? (
-                        <span className="text-xs text-muted-foreground">No login</span>
-                      )}
-                    </Td>
-                  )}
-                </Tr>
+                <PlayerCard key={p.id} p={p} />
               ))}
-            </tbody>
-          </Table>
+            </div>
+          ) : (
+            <Table>
+              <THead>
+                <tr>
+                  <Th className="w-14">#</Th>
+                  <Th>Name</Th>
+                  <Th>Position</Th>
+                  <Th className="hidden sm:table-cell">Gender</Th>
+                  <Th>Status</Th>
+                  {showLogin && <Th className="hidden md:table-cell">App</Th>}
+                </tr>
+              </THead>
+              <tbody>
+                {items.map((p) => (
+                  <Tr key={p.id}>
+                    <Td className="font-display text-lg font-bold">{p.jerseyNumber ?? "–"}</Td>
+                    <Td>
+                      <span className="flex items-center gap-2.5">
+                        <Avatar
+                          name={p.fullName}
+                          photoUrl={p.photoUrl}
+                          fallback={p.fullName.charAt(0)}
+                          className="h-8 w-8 text-sm"
+                        />
+                        <Link
+                          href={`/players/${p.id}`}
+                          className="font-medium hover:text-primary hover:underline"
+                        >
+                          {p.fullName}
+                        </Link>
+                      </span>
+                    </Td>
+                    <Td>{p.position ? titleCase(p.position) : "—"}</Td>
+                    <Td className="hidden sm:table-cell">{p.gender ? titleCase(p.gender) : "—"}</Td>
+                    <Td>
+                      <PlayerStatusBadge status={p.status} />
+                    </Td>
+                    {showLogin && (
+                      <Td className="hidden md:table-cell">
+                        {ACCOUNT[p.account] ?? (
+                          <span className="text-xs text-muted-foreground">No login</span>
+                        )}
+                      </Td>
+                    )}
+                  </Tr>
+                ))}
+              </tbody>
+            </Table>
+          )}
           {pages > 1 && (
             <nav aria-label="Pagination" className="mt-4 flex items-center justify-between text-sm">
               <span className="text-muted-foreground">

@@ -50,6 +50,7 @@ See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) (Vercel + Neon, GitHub Actions, o
 | `npm test` | Unit tests (no database needed) |
 | `npm run test:integration` | API, auth, RBAC and browser tests against a real build and a throwaway PostgreSQL database. Run `npm run build` first. |
 | `npm run db:migrate` / `db:deploy` / `db:seed` / `db:studio` | Prisma |
+| `npm run db:roster` | Add the JUMBISH roster from `prisma/roster.json` (safe to re-run; also part of `db:seed`) |
 
 ## Architecture
 

@@ -19,10 +19,10 @@ export async function getDashboard(actor: Actor) {
   ] = await Promise.all([
     db.player.groupBy({ by: ["status"], where: playerScope(actor), _count: { _all: true } }),
     db.match.findMany({
+      // Live matches stay "upcoming" until they're finished.
       where: {
         teamId: actor.teamId,
-        startsAt: { gte: now },
-        status: { in: ["SCHEDULED", "LIVE"] },
+        OR: [{ status: "LIVE" }, { status: "SCHEDULED", startsAt: { gte: now } }],
       },
       orderBy: { startsAt: "asc" },
       take: 4,

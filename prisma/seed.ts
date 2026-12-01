@@ -7,6 +7,7 @@
  */
 import { PrismaClient, type AttendanceStatus } from "@prisma/client";
 import { hash } from "@node-rs/argon2";
+import { importRoster } from "./import-roster";
 
 const db = new PrismaClient();
 const ARGON = { memoryCost: 19456, timeCost: 2, parallelism: 1, outputLen: 32 } as const;
@@ -52,6 +53,9 @@ async function main() {
     });
     console.log(`Super Admin created: ${adminEmail}`);
   }
+  // The real team roster (prisma/roster.json). Skipped when seeding fictional demo data.
+  if (process.env.SEED_DEMO !== "true" && process.env.SEED_ROSTER !== "false")
+    await importRoster(db);
   // Demo data is for automated tests and local experiments only.
   if (isProd || process.env.SEED_DEMO !== "true") return;
 
