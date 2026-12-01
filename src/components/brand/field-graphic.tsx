@@ -1,16 +1,26 @@
 import { cn } from "@/lib/utils";
 
 /**
- * An ultimate field from above: end zones (striped), goal lines, brick marks
- * and a disc's flight path curving downfield. Decorative only.
+ * An ultimate field from above with a name painted in each end zone, as on a
+ * real pitch: our team on the left, the opponent on the right.
  */
-export function FieldGraphic({ className }: { className?: string }) {
+export function FieldGraphic({
+  home,
+  away,
+  className,
+}: {
+  home: string;
+  away: string;
+  className?: string;
+}) {
+  const fit = (s: string) => (s.length > 14 ? 34 : s.length > 9 ? 44 : 56);
   return (
     <svg
       viewBox="0 0 1000 400"
       preserveAspectRatio="xMidYMid slice"
       className={cn("h-full w-full", className)}
-      aria-hidden
+      role="img"
+      aria-label={`${home} versus ${away}`}
     >
       <defs>
         <pattern
@@ -20,44 +30,45 @@ export function FieldGraphic({ className }: { className?: string }) {
           patternUnits="userSpaceOnUse"
           patternTransform="rotate(45)"
         >
-          <rect width="8" height="18" fill="white" fillOpacity=".05" />
+          <rect width="8" height="18" fill="white" fillOpacity=".06" />
         </pattern>
-        <linearGradient id="flight" x1="0" x2="1">
-          <stop offset="0" stopColor="hsl(var(--primary))" stopOpacity="0" />
-          <stop offset="1" stopColor="hsl(var(--primary))" stopOpacity=".9" />
-        </linearGradient>
       </defs>
-      {/* mowing stripes */}
       {Array.from({ length: 10 }, (_, i) => (
         <rect key={i} x={i * 100} y="0" width="50" height="400" fill="white" fillOpacity=".018" />
       ))}
-      <g fill="none" stroke="white" strokeOpacity=".22" strokeWidth="2">
-        <rect x="40" y="40" width="920" height="320" rx="2" />
-        <line x1="210" y1="40" x2="210" y2="360" />
-        <line x1="790" y1="40" x2="790" y2="360" />
+      <g fill="none" stroke="white" strokeOpacity=".28" strokeWidth="2">
+        <rect x="30" y="30" width="940" height="340" rx="2" />
+        <line x1="260" y1="30" x2="260" y2="370" />
+        <line x1="740" y1="30" x2="740" y2="370" />
       </g>
-      <rect x="41" y="41" width="168" height="318" fill="url(#ez)" />
-      <rect x="791" y="41" width="168" height="318" fill="url(#ez)" />
-      {/* brick marks */}
-      {[330, 670].map((x) => (
-        <g key={x} stroke="white" strokeOpacity=".35" strokeWidth="2.5" strokeLinecap="round">
-          <line x1={x - 8} y1="192" x2={x + 8} y2="208" />
-          <line x1={x + 8} y1="192" x2={x - 8} y2="208" />
-        </g>
-      ))}
-      {/* the throw */}
-      <path
-        d="M120 320 C 300 150, 470 95, 640 120"
-        fill="none"
-        stroke="url(#flight)"
-        strokeWidth="3"
-        strokeDasharray="2 10"
-        strokeLinecap="round"
-      />
-      <g transform="translate(640 120) rotate(8)">
-        <ellipse rx="22" ry="9" cy="3" fill="hsl(10 85% 38%)" />
-        <ellipse rx="22" ry="9" fill="hsl(var(--primary))" />
-        <ellipse rx="13" ry="5" fill="none" stroke="white" strokeOpacity=".5" strokeWidth="1.5" />
+      <rect x="31" y="31" width="228" height="338" fill="url(#ez)" />
+      <rect x="741" y="31" width="228" height="338" fill="url(#ez)" />
+      {/* team names, reading along each end zone */}
+      <g
+        fontFamily="var(--font-display), Impact, sans-serif"
+        fontStyle="italic"
+        fontWeight="800"
+        textAnchor="middle"
+      >
+        <text
+          transform="translate(145 200) rotate(-90)"
+          fontSize={fit(home)}
+          fill="hsl(var(--primary))"
+          letterSpacing="2"
+          dominantBaseline="middle"
+        >
+          {home.toUpperCase()}
+        </text>
+        <text
+          transform="translate(855 200) rotate(90)"
+          fontSize={fit(away)}
+          fill="white"
+          fillOpacity=".92"
+          letterSpacing="2"
+          dominantBaseline="middle"
+        >
+          {away.toUpperCase()}
+        </text>
       </g>
     </svg>
   );

@@ -7,6 +7,8 @@ import { useToast } from "@/components/ui/toast";
 import { ApiError, api } from "@/lib/api-client";
 import { toDateInput, toLocalInput } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { shrinkImage } from "@/lib/image";
+import { Camera, X } from "lucide-react";
 
 export type FieldDef = {
   name: string;
@@ -22,7 +24,8 @@ export type FieldDef = {
     | "checkbox"
     | "url"
     | "color"
-    | "password";
+    | "password"
+    | "photo";
   required?: boolean;
   options?: { value: string; label: string }[];
   placeholder?: string;
@@ -31,6 +34,8 @@ export type FieldDef = {
   max?: number;
   maxLength?: number;
   defaultValue?: string | number | boolean | null;
+  /** For type "photo": after the record is created, PUT the picture here (":id" = new record id). */
+  photoUploadUrl?: string;
   /** Span both columns on wide screens. */
   wide?: boolean;
 };
@@ -49,6 +54,7 @@ type Props = {
 
 function initialValue(f: FieldDef) {
   if (f.type === "checkbox") return Boolean(f.defaultValue);
+  if (f.type === "photo") return "";
   if (f.type === "datetime") return toLocalInput(f.defaultValue as string | null);
   if (f.type === "date") return toDateInput(f.defaultValue as string | null);
   return f.defaultValue == null ? "" : String(f.defaultValue);
@@ -96,11 +102,23 @@ export function ResourceForm({
     for (const f of fields) {
       const v = values[f.name];
       if (f.type === "datetime") payload[f.name] = v ? new Date(v as string).toISOString() : null;
+      else if (f.type === "photo") continue;
       else if (f.type === "number") payload[f.name] = v === "" ? null : Number(v);
       else payload[f.name] = v;
     }
     try {
       const data = await api(method, action, payload);
+      for (const f of fields) {
+        const pic = values[f.name];
+        if (f.type !== "photo" || !pic || !f.photoUploadUrl) continue;
+        const newId = findId(data);
+        if (!newId) continue;
+        try {
+          await api("PUT", f.photoUploadUrl.replace(":id", newId), { dataUrl: pic });
+        } catch {
+          toast.error("Saved, but the photo couldn't be uploaded. Add it from the player's page.");
+        }
+      }
       toast.success(successMessage);
       if (
         data &&
@@ -156,7 +174,15 @@ export function ResourceForm({
               f.type === "checkbox" && "flex-row items-center gap-2 self-end pb-2",
             )}
           >
-            {f.type === "checkbox" ? (
+            {f.type === "photo" ? (
+              <PhotoField
+                id={id}
+                label={f.label}
+                value={values[f.name] as string}
+                onChange={(v) => set(f.name, v)}
+                onError={(m) => setFormError(m)}
+              />
+            ) : f.type === "checkbox" ? (
               <>
                 <input
                   type="checkbox"
@@ -226,5 +252,64 @@ export function ResourceForm({
         </div>
       </div>
     </form>
+  );
+}
+
+/** Pick a picture from the gallery or take one with the camera (phones offer both). */
+function PhotoField({
+  id,
+  label,
+  value,
+  onChange,
+  onError,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  onError: (m: string) => void;
+}) {
+  return (
+    <div className="flex items-center gap-4">
+      <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-dashed bg-muted text-muted-foreground">
+        {value ? (
+          // eslint-disable-next-line @next/next/no-img-element -- local preview of the chosen picture
+          <img src={value} alt="Chosen photo" className="h-full w-full object-cover" />
+        ) : (
+          <Camera className="h-7 w-7" aria-hidden />
+        )}
+      </div>
+      <div className="flex flex-col items-start gap-1.5">
+        <Label htmlFor={id}>{label}</Label>
+        <input
+          id={id}
+          type="file"
+          accept="image/*"
+          className="text-sm file:mr-3 file:rounded-md file:border file:bg-surface file:px-3 file:py-2 file:text-sm file:font-medium"
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            try {
+              onChange(await shrinkImage(file));
+            } catch (err) {
+              onError(err instanceof Error ? err.message : "Couldn't read that image");
+              e.target.value = "";
+            }
+          }}
+        />
+        <p className="text-xs text-muted-foreground">
+          On a phone you can take a picture or choose one from the gallery.
+        </p>
+        {value && (
+          <button
+            type="button"
+            onClick={() => onChange("")}
+            className="inline-flex items-center gap-1 text-xs text-danger hover:underline"
+          >
+            <X className="h-3 w-3" /> Remove
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
