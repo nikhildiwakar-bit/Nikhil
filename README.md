@@ -1,3 +1,64 @@
-# JUMBISH
+# JUMBISH: Ultimate Frisbee Team Platform
 
-Ultimate Frisbee team management platform for JUMBISH.
+Team operations platform for JUMBISH: players, coaches, training and attendance, matches and stats, tournaments, announcements, notifications and media.
+
+## Status
+
+| Phase | Scope | State |
+|---|---|---|
+| 1 | Frontend foundation | ✅ Done |
+| 2 | PostgreSQL + Prisma, services, REST API, real data in the UI | ✅ Done and tested |
+| 3 | Authentication, sessions, invites, password reset, RBAC | ✅ Done and tested |
+| 4 | Player & coach management: import, logins for existing people, filters, self-service profile/account | ✅ Done and tested |
+| 5 | Training & attendance: RSVPs, weekly series, attendance report, player attendance history | ✅ Done and tested |
+| 6–9 | Matches & tournaments polish, analytics charts, media uploads (Cloudinary), deployment | Not started |
+
+## Getting started
+
+```bash
+cp .env.example .env          # set DATABASE_URL (PostgreSQL 14+)
+npm install                   # also runs prisma generate
+npm run db:migrate            # apply migrations
+npm run db:seed               # team + first Super Admin (set SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD)
+npm run dev                   # http://localhost:3000
+```
+
+The seed creates no demo data. To get fictional demo players, matches and other records for local experiments, run `SEED_DEMO=true npm run db:seed` on an **empty** database. The integration tests do this automatically on their own throwaway database. Add the real roster from **Players → Import**.
+
+Without `RESEND_API_KEY`, development prints invite and reset e-mails, including their links, to the server console.
+
+## Scripts
+
+| Command | Purpose |
+|---|---|
+| `npm run dev` / `build` / `start` | Next.js |
+| `npm run lint` / `typecheck` | Static checks |
+| `npm test` | Unit tests (no database needed) |
+| `npm run test:integration` | API, auth, RBAC and browser tests against a real build and a throwaway PostgreSQL database. Run `npm run build` first. |
+| `npm run db:migrate` / `db:deploy` / `db:seed` / `db:studio` | Prisma |
+
+## Architecture
+
+```
+src/
+  app/(auth)/            login, forgot-password, reset-password (also used for invites)
+  app/(app)/             authenticated pages (layout validates the session)
+  app/api/auth/*         login, logout, me, forgot-password, reset-password
+  app/api/v1/*           REST resources (thin wrappers around services)
+  middleware.ts          cookie-presence redirect for pages (UX only)
+  server/
+    auth/                passwords (Argon2id), sessions, permissions matrix, rate limiting
+    services/            business logic: validation + authorization + Prisma
+    api.ts               route wrapper: auth, CSRF origin check, JSON, error envelope
+  lib/validation/        Zod schemas shared by server and forms
+  components/forms/      ResourceForm (config-driven), ActionButton
+prisma/                  schema, migrations (incl. CHECK constraints), seed
+tests/unit, tests/integration
+docs/adr/                architecture decisions (0001–0006)
+```
+
+See `docs/adr/` for the reasoning behind each decision.
+
+## Branding
+
+The colours and wordmark are **placeholders** until the team confirms official assets. A Super Admin can set the brand colours and a logo URL under **Settings**, and they apply immediately.
