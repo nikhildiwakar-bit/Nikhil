@@ -8,15 +8,26 @@ import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/states";
 import { requirePageActor } from "@/server/auth/current-user";
 import { can } from "@/server/auth/permissions";
-import { load } from "@/server/page";
+import { getTimezone, load } from "@/server/page";
 import { teamStats } from "@/server/services/matches";
+import { attendanceTrend, resultsTrend } from "@/server/services/analytics";
+import { AttendanceTrendChart, ContributorsChart, MarginChart } from "@/components/charts/charts";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const metadata: Metadata = { title: "Analytics" };
 
 export default async function AnalyticsPage() {
   const actor = await requirePageActor();
   if (!can(actor.role, "stats:read:all")) redirect("/me");
-  const { record, leaderboard } = await load(teamStats(actor));
+  const [{ record, leaderboard }, results, trend, tz] = await Promise.all([
+    load(teamStats(actor)),
+    load(resultsTrend(actor)),
+    load(attendanceTrend(actor)),
+    getTimezone(actor.teamId),
+  ]);
+  const short = (d: Date) =>
+    new Intl.DateTimeFormat("en-IN", { timeZone: tz, day: "numeric", month: "short" }).format(d);
+  const top = leaderboard.slice(0, 10);
   return (
     <>
       <PageHeader
@@ -48,6 +59,88 @@ export default async function AnalyticsPage() {
           hint={`${record.pointsFor} for · ${record.pointsAgainst} against`}
         />
       </div>
+      <div className="mb-6 grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              {results.length
+                ? `Won ${results.filter((m) => m.margin > 0).length} of the last ${results.length}`
+                : "Results"}
+            </CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Point margin per completed match, oldest first.
+            </p>
+          </CardHeader>
+          <CardContent>
+            {results.length ? (
+              <MarginChart
+                rows={results.map((m) => ({
+                  id: m.id,
+                  label: `vs ${m.opponentName}`,
+                  sub: `${short(m.startsAt)}${m.round ? ` · ${m.round}` : ""}`,
+                  margin: m.margin,
+                  score: `${m.ourScore}–${m.theirScore}`,
+                }))}
+              />
+            ) : (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                No completed matches yet.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              {top[0]
+                ? `${top[0].player.fullName} leads with ${top[0].goals + top[0].assists}`
+                : "Top contributors"}
+            </CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Goals + assists, top {top.length || 10}.
+            </p>
+          </CardHeader>
+          <CardContent>
+            {top.length ? (
+              <ContributorsChart
+                rows={top.map((l) => ({
+                  id: l.player.id,
+                  name: l.player.fullName,
+                  goals: l.goals,
+                  assists: l.assists,
+                }))}
+              />
+            ) : (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                No stats recorded yet.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle>Training attendance, last 12 weeks</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Share of marked players who were present or late, by week (starting Monday).
+          </p>
+        </CardHeader>
+        <CardContent>
+          {trend.some((w) => w.marked) ? (
+            <AttendanceTrendChart
+              points={trend.map((w) => ({
+                label: short(w.week),
+                rate: w.rate,
+                detail: `${w.attended}/${w.marked}`,
+              }))}
+            />
+          ) : (
+            <p className="py-8 text-center text-sm text-muted-foreground">
+              No attendance recorded in the last 12 weeks.
+            </p>
+          )}
+        </CardContent>
+      </Card>
       <h2 className="mb-3 text-lg font-semibold">Player leaderboard</h2>
       {leaderboard.length === 0 ? (
         <EmptyState

@@ -10,15 +10,22 @@ import { requirePageActor } from "@/server/auth/current-user";
 import { can } from "@/server/auth/permissions";
 import { load } from "@/server/page";
 import { listMedia } from "@/server/services/media";
+import { uploadsEnabled } from "@/server/services/uploads";
+import { MediaUpload } from "@/components/uploads/media-upload";
 import { listMatches } from "@/server/services/matches";
 import { listTournaments } from "@/server/services/tournaments";
 
 export const metadata: Metadata = { title: "Media" };
 
-export default async function MediaPage() {
+export default async function MediaPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ type?: string; tournamentId?: string; pending?: string }>;
+}) {
   const actor = await requirePageActor();
+  const f = await searchParams;
   const [{ items }, matches, tournaments] = await Promise.all([
-    load(listMedia(actor, { pageSize: 60 })),
+    load(listMedia(actor, { pageSize: 60, ...f })),
     load(listMatches(actor, { pageSize: 50 })),
     load(listTournaments(actor, { pageSize: 50 })),
   ]);
@@ -29,12 +36,25 @@ export default async function MediaPage() {
         title="Media"
         description="Photos and videos from training, matches and tournaments."
       />
+      {uploadsEnabled() && (
+        <Card className="mb-6">
+          <CardHeader>
+            <CardTitle>Upload</CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Photos up to 10 MB, videos up to 100 MB.
+              {!isManager && " Your items appear after an admin approves them."}
+            </p>
+          </CardHeader>
+          <CardContent>
+            <MediaUpload isManager={isManager} />
+          </CardContent>
+        </Card>
+      )}
       <Card className="mb-6">
         <CardHeader>
           <CardTitle>Add media by link</CardTitle>
           <p className="text-sm text-muted-foreground">
-            Paste an https link to a hosted photo or video (e.g. YouTube). Direct file upload
-            arrives once media storage is configured (Phase 8).
+            Paste an https link to a hosted photo or video (e.g. YouTube).
             {!isManager && " Your items appear after an admin approves them."}
           </p>
         </CardHeader>
@@ -75,6 +95,48 @@ export default async function MediaPage() {
           />
         </CardContent>
       </Card>
+      <form className="mb-4 flex flex-wrap gap-2" aria-label="Filter media">
+        <select
+          name="type"
+          defaultValue={f.type ?? ""}
+          aria-label="Type"
+          className="h-10 rounded-md border bg-surface px-3 text-sm"
+        >
+          <option value="">Photos & videos</option>
+          <option value="PHOTO">Photos</option>
+          <option value="VIDEO">Videos</option>
+        </select>
+        {tournaments.items.length > 0 && (
+          <select
+            name="tournamentId"
+            defaultValue={f.tournamentId ?? ""}
+            aria-label="Tournament"
+            className="h-10 rounded-md border bg-surface px-3 text-sm"
+          >
+            <option value="">All tournaments</option>
+            {tournaments.items.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        )}
+        {isManager && (
+          <label className="flex h-10 items-center gap-2 rounded-md border px-3 text-sm">
+            <input
+              type="checkbox"
+              name="pending"
+              value="true"
+              defaultChecked={f.pending === "true"}
+              className="accent-[hsl(var(--primary))]"
+            />{" "}
+            Awaiting approval
+          </label>
+        )}
+        <button className="h-10 rounded-md border px-4 text-sm font-medium hover:bg-muted">
+          Filter
+        </button>
+      </form>
       {items.length === 0 ? (
         <EmptyState
           icon={ImageIcon}

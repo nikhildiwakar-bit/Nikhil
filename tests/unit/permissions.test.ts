@@ -18,6 +18,7 @@ const expected: Record<Permission, R[]> = {
   "attendance:manage": ["SUPER_ADMIN", "TEAM_ADMIN", "COACH"],
   "matches:read": ["SUPER_ADMIN", "TEAM_ADMIN", "COACH", "PLAYER"],
   "matches:manage": ["SUPER_ADMIN", "TEAM_ADMIN"],
+  "matches:score": ["SUPER_ADMIN", "TEAM_ADMIN", "COACH"],
   "stats:read:all": ["SUPER_ADMIN", "TEAM_ADMIN", "COACH"],
   "stats:manage": ["SUPER_ADMIN", "TEAM_ADMIN", "COACH"],
   "tournaments:read": ["SUPER_ADMIN", "TEAM_ADMIN", "COACH", "PLAYER"],

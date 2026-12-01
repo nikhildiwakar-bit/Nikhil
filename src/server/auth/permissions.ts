@@ -20,6 +20,8 @@ export const PERMISSIONS = {
   "attendance:manage": ["SUPER_ADMIN", "TEAM_ADMIN", "COACH"],
   "matches:read": ["SUPER_ADMIN", "TEAM_ADMIN", "COACH", "PLAYER"],
   "matches:manage": ["SUPER_ADMIN", "TEAM_ADMIN"],
+  /** Live scoring and starting/finishing a match (coaches run the sideline). */
+  "matches:score": ["SUPER_ADMIN", "TEAM_ADMIN", "COACH"],
   "stats:read:all": ["SUPER_ADMIN", "TEAM_ADMIN", "COACH"],
   "stats:manage": ["SUPER_ADMIN", "TEAM_ADMIN", "COACH"],
   "tournaments:read": ["SUPER_ADMIN", "TEAM_ADMIN", "COACH", "PLAYER"],

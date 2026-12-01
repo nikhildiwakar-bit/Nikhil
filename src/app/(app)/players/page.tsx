@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Plus, Upload, Users } from "lucide-react";
 import { PlayerStatusBadge } from "@/components/data/badges";
 import { Td, Th, THead, Table, Tr } from "@/components/data/table";
 import { Badge } from "@/components/ui/badge";
+import { Avatar } from "@/components/ui/avatar";
 import { LinkButton } from "@/components/ui/link-button";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/states";
@@ -166,12 +167,20 @@ export default async function PlayersPage({
                 <Tr key={p.id}>
                   <Td className="font-display text-lg font-bold">{p.jerseyNumber ?? "–"}</Td>
                   <Td>
-                    <Link
-                      href={`/players/${p.id}`}
-                      className="font-medium hover:text-primary hover:underline"
-                    >
-                      {p.fullName}
-                    </Link>
+                    <span className="flex items-center gap-2.5">
+                      <Avatar
+                        name={p.fullName}
+                        photoUrl={p.photoUrl}
+                        fallback={p.fullName.charAt(0)}
+                        className="h-8 w-8 text-sm"
+                      />
+                      <Link
+                        href={`/players/${p.id}`}
+                        className="font-medium hover:text-primary hover:underline"
+                      >
+                        {p.fullName}
+                      </Link>
+                    </span>
                   </Td>
                   <Td>{p.position ? titleCase(p.position) : "—"}</Td>
                   <Td className="hidden sm:table-cell">{p.gender ? titleCase(p.gender) : "—"}</Td>

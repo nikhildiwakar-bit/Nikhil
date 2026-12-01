@@ -17,6 +17,7 @@ import { ZodError } from "zod";
 import { AppError } from "@/server/errors";
 import { sendInvite } from "./auth";
 import { assertMailConfigured } from "@/server/mail";
+import { isOwnUploadUrl } from "./uploads";
 import { audit } from "./audit";
 import { parsePagination } from "./pagination";
 
@@ -211,6 +212,11 @@ export async function updateOwnProfile(actor: Actor, input: unknown) {
   if (!actor.playerId)
     throw new AppError("BAD_REQUEST", "Your account isn't linked to a player profile");
   const data = playerSelfUpdateSchema.parse(input);
+  if (data.photoUrl && !isOwnUploadUrl(data.photoUrl)) {
+    throw new AppError("VALIDATION_ERROR", "Upload a photo instead of pasting a link", {
+      photoUrl: ["Upload a photo"],
+    });
+  }
   const player = await db.player.update({ where: { id: actor.playerId }, data });
   await audit(actor.id, "update_self", "Player", actor.playerId);
   return player;

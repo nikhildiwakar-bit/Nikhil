@@ -106,26 +106,28 @@ model TeamSettings {
 }
 
 model User {
-  id               String         @id @default(cuid())
-  teamId           String
-  team             Team           @relation(fields: [teamId], references: [id], onDelete: Restrict)
-  email            String         @unique @db.VarChar(254)
-  name             String         @db.VarChar(120)
+  /// Receive e-mail copies of team notifications (when e-mail is configured).
+  emailNotifications Boolean        @default(true)
+  id                 String         @id @default(cuid())
+  teamId             String
+  team               Team           @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  email              String         @unique @db.VarChar(254)
+  name               String         @db.VarChar(120)
   /// Argon2id hash. Null until an invited user sets a password.
-  passwordHash     String?
-  role             Role           @default(PLAYER)
-  isActive         Boolean        @default(true)
-  lastLoginAt      DateTime?
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
-  player           Player?
-  coach            Coach?
-  sessions         Session[]
-  authTokens       AuthToken[]
-  notifications    Notification[]
-  announcements    Announcement[]
-  media            Media[]
-  attendanceMarked Attendance[]   @relation("AttendanceMarkedBy")
+  passwordHash       String?
+  role               Role           @default(PLAYER)
+  isActive           Boolean        @default(true)
+  lastLoginAt        DateTime?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  player             Player?
+  coach              Coach?
+  sessions           Session[]
+  authTokens         AuthToken[]
+  notifications      Notification[]
+  announcements      Announcement[]
+  media              Media[]
+  attendanceMarked   Attendance[]   @relation("AttendanceMarkedBy")
 
   @@index([teamId, role])
 }
@@ -166,26 +168,27 @@ model RateLimit {
 }
 
 model Player {
-  id               String           @id @default(cuid())
+  id               String              @id @default(cuid())
   teamId           String
-  team             Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  userId           String?          @unique
-  user             User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
-  fullName         String           @db.VarChar(120)
+  team             Team                @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  userId           String?             @unique
+  user             User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  fullName         String              @db.VarChar(120)
   photoUrl         String?
   jerseyNumber     Int?
   position         Position?
-  phone            String?          @db.VarChar(32)
-  email            String?          @db.VarChar(254)
-  emergencyContact String?          @db.VarChar(200)
-  joinedAt         DateTime?        @db.Date
+  phone            String?             @db.VarChar(32)
+  email            String?             @db.VarChar(254)
+  emergencyContact String?             @db.VarChar(200)
+  joinedAt         DateTime?           @db.Date
   gender           Gender?
-  status           PlayerStatus     @default(ACTIVE)
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
-  coaches          Coach[]          @relation("CoachPlayers")
+  status           PlayerStatus        @default(ACTIVE)
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  coaches          Coach[]             @relation("CoachPlayers")
   attendance       Attendance[]
   rsvps            Rsvp[]
+  availability     MatchAvailability[]
   stats            MatchStatistic[]
 
   // Jersey numbers may repeat (the team has duplicates), so indexed, not unique.
@@ -300,26 +303,43 @@ model TournamentTeam {
 }
 
 model Match {
-  id           String           @id @default(cuid())
+  id           String              @id @default(cuid())
   teamId       String
-  team         Team             @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  team         Team                @relation(fields: [teamId], references: [id], onDelete: Cascade)
   tournamentId String?
-  tournament   Tournament?      @relation(fields: [tournamentId], references: [id], onDelete: SetNull)
-  opponentName String           @db.VarChar(120)
+  tournament   Tournament?         @relation(fields: [tournamentId], references: [id], onDelete: SetNull)
+  opponentName String              @db.VarChar(120)
   startsAt     DateTime
-  location     String           @db.VarChar(200)
-  status       MatchStatus      @default(SCHEDULED)
-  round        String?          @db.VarChar(60)
+  location     String              @db.VarChar(200)
+  status       MatchStatus         @default(SCHEDULED)
+  round        String?             @db.VarChar(60)
   ourScore     Int?
   theirScore   Int?
   spiritScore  Int?
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
   stats        MatchStatistic[]
   media        Media[]
+  availability MatchAvailability[]
 
   @@index([teamId, startsAt])
   @@index([tournamentId])
+}
+
+/// A player's availability for a match (same answers as training RSVPs).
+model MatchAvailability {
+  id        String     @id @default(cuid())
+  matchId   String
+  match     Match      @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  playerId  String
+  player    Player     @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  status    RsvpStatus
+  note      String?    @db.VarChar(300)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@unique([matchId, playerId])
+  @@index([playerId])
 }
 
 model MatchStatistic {

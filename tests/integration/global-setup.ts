@@ -71,6 +71,11 @@ export async function setup(project: TestProject) {
       MAIL_FROM: "JUMBISH <noreply@test.local>",
       RESEND_API_URL: `http://localhost:${MAIL_PORT}/emails`,
       APP_URL: BASE,
+      // The suite makes many writes per user; production keeps the default of 120/min.
+      WRITE_RATE_LIMIT_PER_MINUTE: "5000",
+      CLOUDINARY_CLOUD_NAME: "jumbish-test",
+      CLOUDINARY_API_KEY: "test-key",
+      CLOUDINARY_API_SECRET: "test-secret",
     },
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,

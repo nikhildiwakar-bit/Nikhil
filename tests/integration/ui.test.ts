@@ -228,10 +228,63 @@ describe("browser: Phase 5 training", () => {
     });
     await login(page, users.coach);
     await page.waitForURL("**/training");
-    expect(await page.getByRole("link", { name: "Attendance report" }).getAttribute("href")).toBe("/training/report");
+    expect(await page.getByRole("link", { name: "Attendance report" }).getAttribute("href")).toBe(
+      "/training/report",
+    );
     await page.goto("/training/report");
     await page.getByText("Team attendance").waitFor();
     await shot(page, "attendance-report");
+    expect(errors).toEqual([]);
+    await ctx.close();
+  });
+});
+
+describe("browser: Phases 6–7", () => {
+  it("coach runs live scoring from the match page", async () => {
+    const m = await db.match.create({
+      data: {
+        teamId: (await db.team.findFirstOrThrow({ where: { name: "JUMBISH" } })).id,
+        opponentName: `UI Live ${uniq()}`,
+        location: "Field 6",
+        startsAt: new Date(Date.now() + 3600_000),
+      },
+    });
+    const [ctx, page, errors] = await newPage({
+      viewport: { width: 1280, height: 900 },
+      deviceScaleFactor: 2,
+      colorScheme: "dark",
+    });
+    await login(page, users.coach);
+    await page.waitForURL("**/training");
+    await page.goto(`/matches/${m.id}`);
+    await page.getByRole("button", { name: "Start match" }).click();
+    await page.getByText("Match started").waitFor();
+    await page.getByRole("button", { name: "Point for JUMBISH" }).click();
+    await page.getByRole("button", { name: "Point for JUMBISH" }).click();
+    await page.getByRole("button", { name: `Point for ${m.opponentName}` }).click();
+    await expect
+      .poll(async () => {
+        const x = await db.match.findUniqueOrThrow({ where: { id: m.id } });
+        return [x.ourScore, x.theirScore, x.status];
+      })
+      .toEqual([2, 1, "LIVE"]);
+    await shot(page, "live-scoring");
+    expect(errors).toEqual([]);
+    await ctx.close();
+  });
+
+  it("analytics charts render", async () => {
+    const [ctx, page, errors] = await newPage({
+      viewport: { width: 1280, height: 900 },
+      deviceScaleFactor: 2,
+      colorScheme: "dark",
+    });
+    await login(page, users.teamAdmin);
+    await page.waitForURL("**/dashboard");
+    await page.goto("/analytics");
+    await page.getByText("Training attendance, last 12 weeks").waitFor();
+    await page.getByText(/Won \d+ of the last \d+/).waitFor();
+    await shot(page, "analytics-charts");
     expect(errors).toEqual([]);
     await ctx.close();
   });

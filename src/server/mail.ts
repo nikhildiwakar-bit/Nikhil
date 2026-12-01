@@ -4,11 +4,11 @@ import { AppError } from "@/server/errors";
 
 type Mail = { to: string; subject: string; text: string };
 
-const isConfigured = () => Boolean(serverEnv.RESEND_API_KEY && serverEnv.MAIL_FROM);
+export const isMailConfigured = () => Boolean(serverEnv.RESEND_API_KEY && serverEnv.MAIL_FROM);
 
 /** Call before creating records that depend on an e-mail being sent. */
 export function assertMailConfigured() {
-  if (!isConfigured() && process.env.NODE_ENV === "production") {
+  if (!isMailConfigured() && process.env.NODE_ENV === "production") {
     throw new AppError(
       "CONFIG_ERROR",
       "E-mail is not configured (RESEND_API_KEY / MAIL_FROM), so invitations can't be sent.",
@@ -22,7 +22,7 @@ export function assertMailConfigured() {
  * (clearly labelled); production refuses, so links are never silently lost.
  */
 export async function sendMail(mail: Mail) {
-  if (isConfigured()) {
+  if (isMailConfigured()) {
     const res = await fetch(serverEnv.RESEND_API_URL, {
       method: "POST",
       headers: {

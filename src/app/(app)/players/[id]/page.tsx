@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Trash2 } from "lucide-react";
 import { ActionButton } from "@/components/forms/action-button";
 import { ResourceForm } from "@/components/forms/resource-form";
+import { PhotoUpload } from "@/components/uploads/photo-upload";
+import { uploadsEnabled } from "@/server/services/uploads";
 import { AccountCard } from "@/components/people/account-card";
 import { PlayerProfile } from "@/components/players/player-profile";
 import { playerFields } from "@/components/players/player-fields";
@@ -52,7 +54,14 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
           />
         </div>
       )}
-      <PlayerProfile player={player} stats={stats} tz={tz} />
+      <PlayerProfile
+        player={player}
+        stats={stats}
+        tz={tz}
+        photoAction={
+          canManage && uploadsEnabled() ? <PhotoUpload playerId={id} self={false} /> : undefined
+        }
+      />
       {canManage && (
         <Card className="mt-6">
           <CardHeader>

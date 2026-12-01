@@ -74,8 +74,11 @@ export async function clearMail() {
   await fetch(`${MAIL}/messages`, { method: "DELETE" });
 }
 export async function tokenFromMail(to: string) {
-  const m = (await mails()).filter((x) => x.to === to).at(-1);
-  if (!m) throw new Error(`no mail to ${to}`);
+  // Other e-mails (e.g. notification copies) may arrive too: take the newest one with a link.
+  const m = (await mails())
+    .filter((x) => x.to === to && /reset-password\?token=/.test(x.text))
+    .at(-1);
+  if (!m) throw new Error(`no invite/reset mail to ${to}`);
   const link = /https?:\/\/\S+reset-password\?token=([\w-]+)/.exec(m.text);
   return { mail: m, token: link![1]! };
 }

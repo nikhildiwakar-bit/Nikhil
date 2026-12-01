@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { AppError, toAppError } from "./errors";
 import type { Actor } from "./auth/actor";
 import { requireApiActor } from "./auth/current-user";
+import { rateLimit } from "./auth/rate-limit";
 
 type Params = Record<string, string>;
 type Ctx<P extends Params> = { params: Promise<P> };
@@ -17,6 +18,7 @@ export type ApiContext<P extends Params> = {
 
 const MAX_BODY_BYTES = 1_000_000;
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+const WRITE_LIMIT = Number(process.env.WRITE_RATE_LIMIT_PER_MINUTE) || 120;
 
 export function clientInfo(req: NextRequest) {
   const ip =
@@ -85,6 +87,8 @@ export function route<P extends Params = Params>(
     try {
       assertSameOrigin(req);
       const actor = await requireApiActor();
+      // Abuse guard: state-changing requests per user per minute (default 120).
+      if (!SAFE_METHODS.has(req.method)) await rateLimit(`write:${actor.id}`, WRITE_LIMIT, 60);
       return wrap(await fn(actor, buildContext(req, await ctx.params)), opts.status ?? 200);
     } catch (err) {
       return errorResponse(err);
