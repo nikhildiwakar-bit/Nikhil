@@ -7,12 +7,16 @@ import { ROLE_LABELS } from "@/server/auth/permissions";
 import { unreadCount } from "@/server/services/notifications";
 import { getSettings } from "@/server/services/settings";
 import { hexToHslTriplet } from "@/lib/color";
+import { isOpenAccess } from "@/server/auth/mode";
 
 // Every page here depends on the signed-in user.
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: ReactNode }) {
   const actor = await requirePageActor();
+  const open = isOpenAccess();
+  // Account management doesn't exist without sign-in.
+  const hide = open ? ["/users"] : [];
   const [unread, settings] = await Promise.all([unreadCount(actor), getSettings(actor)]);
   // Team brand colours from Settings override the placeholder tokens (values are regex-validated hex).
   const primary = hexToHslTriplet(settings.primaryColor);
@@ -24,7 +28,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-dvh">
       {brandCss && <style>{brandCss}</style>}
-      <Sidebar role={actor.role} logoUrl={settings.logoUrl} />
+      <Sidebar role={actor.role} logoUrl={settings.logoUrl} hide={hide} />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar
           role={actor.role}
@@ -32,13 +36,15 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           name={actor.name}
           email={actor.email}
           unread={unread}
+          openAccess={open}
+          hide={hide}
           logoUrl={settings.logoUrl}
         />
         <main id="main" className="flex-1 px-4 pb-24 pt-6 sm:px-6 lg:px-8 lg:pb-10">
           <div className="mx-auto max-w-7xl">{children}</div>
         </main>
       </div>
-      <BottomNav role={actor.role} />
+      <BottomNav role={actor.role} hide={hide} />
     </div>
   );
 }

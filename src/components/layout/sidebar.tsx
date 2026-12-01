@@ -8,11 +8,19 @@ import { brand } from "@/config/brand";
 import { cn } from "@/lib/utils";
 import { Logo } from "./logo";
 
-export function NavLinks({ role, onNavigate }: { role: Role; onNavigate?: () => void }) {
+export function NavLinks({
+  role,
+  hide = [],
+  onNavigate,
+}: {
+  role: Role;
+  hide?: string[];
+  onNavigate?: () => void;
+}) {
   const pathname = usePathname();
   return (
     <nav aria-label="Main" className="flex flex-col gap-1">
-      {navForRole(role).map(({ href, title, icon: Icon }) => {
+      {navForRole(role, hide).map(({ href, title, icon: Icon }) => {
         const active = pathname === href || pathname.startsWith(`${href}/`);
         return (
           <Link
@@ -43,14 +51,22 @@ export function NavLinks({ role, onNavigate }: { role: Role; onNavigate?: () => 
   );
 }
 
-export function Sidebar({ role, logoUrl }: { role: Role; logoUrl?: string | null }) {
+export function Sidebar({
+  role,
+  logoUrl,
+  hide = [],
+}: {
+  role: Role;
+  logoUrl?: string | null;
+  hide?: string[];
+}) {
   return (
     <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r bg-surface px-4 py-6 lg:flex">
       <div className="mb-8 px-3">
         <Logo logoUrl={logoUrl} />
       </div>
       <div className="flex-1 overflow-y-auto">
-        <NavLinks role={role} />
+        <NavLinks role={role} hide={hide} />
       </div>
       <p className="px-3 text-xs text-muted-foreground">{brand.tagline}</p>
     </aside>

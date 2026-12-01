@@ -20,6 +20,10 @@ describe("navigation config", () => {
     expect(navForRole("TEAM_ADMIN").map((i) => i.href)).not.toContain("/settings");
     expect(navForRole("SUPER_ADMIN").map((i) => i.href)).toContain("/settings");
   });
+  it("can hide items (e.g. Users when there is no sign-in)", () => {
+    expect(navForRole("SUPER_ADMIN", ["/users"]).map((i) => i.href)).not.toContain("/users");
+    expect(navForRole("SUPER_ADMIN", ["/users"]).map((i) => i.href)).toContain("/settings");
+  });
   it("gives every role at most four mobile tabs", () => {
     for (const r of ["SUPER_ADMIN", "TEAM_ADMIN", "COACH", "PLAYER"] as const) {
       const items = mobileNavForRole(r);

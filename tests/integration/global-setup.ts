@@ -71,6 +71,8 @@ export async function setup(project: TestProject) {
       MAIL_FROM: "JUMBISH <noreply@test.local>",
       RESEND_API_URL: `http://localhost:${MAIL_PORT}/emails`,
       APP_URL: BASE,
+      // Most suites test sign-in and roles; open-access.test.ts starts its own open-mode server.
+      AUTH_MODE: "accounts",
       // The suite makes many writes per user; production keeps the default of 120/min.
       WRITE_RATE_LIMIT_PER_MINUTE: "5000",
       CLOUDINARY_CLOUD_NAME: "jumbish-test",

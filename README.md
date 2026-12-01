@@ -16,6 +16,9 @@ Team operations platform for JUMBISH: players, coaches, training and attendance,
 | 8 | E-mail notification copies + preferences, Cloudinary photo/video uploads, player photos | ✅ Done and tested |
 | 9 | Security headers (CSP, HSTS), write rate limit, deployment (Vercel, Docker, GitHub Actions) | ✅ Done; going live needs hosting accounts, see `docs/DEPLOYMENT.md` |
 
+## Access
+By default there is **no sign-in**: anyone who opens the app has full access (add, edit, delete), as the team owner chose. To bring back e-mail/password sign-in with roles, set `AUTH_MODE=accounts`. See `docs/adr/0010-open-access.md`.
+
 ## Getting started
 
 ```bash

@@ -9,6 +9,8 @@ const COOKIE_NAMES = ["__Host-jumbish_session", "jumbish_session"];
  * lookup, expiry, active user) happens in the (app) layout and every API route.
  */
 export function middleware(req: NextRequest) {
+  // Open-access mode (the default) has no sign-in, so nothing to redirect.
+  if (process.env.AUTH_MODE !== "accounts") return NextResponse.next();
   const { pathname, search } = req.nextUrl;
   if (PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`)))
     return NextResponse.next();

@@ -16,9 +16,20 @@ type Props = {
   email: string;
   unread: number;
   logoUrl?: string | null;
+  openAccess?: boolean;
+  hide?: string[];
 };
 
-export function Topbar({ role, roleLabel, name, email, unread, logoUrl }: Props) {
+export function Topbar({
+  role,
+  roleLabel,
+  name,
+  email,
+  unread,
+  logoUrl,
+  openAccess = false,
+  hide = [],
+}: Props) {
   const pathname = usePathname();
   const current = pathname.startsWith("/notifications")
     ? { title: "Notifications" }
@@ -27,7 +38,7 @@ export function Topbar({ role, roleLabel, name, email, unread, logoUrl }: Props)
       : findNavItem(pathname);
   return (
     <header className="sticky top-0 z-20 flex h-16 items-center gap-2 border-b bg-background/80 px-4 backdrop-blur sm:px-6">
-      <MobileDrawer role={role} logoUrl={logoUrl} />
+      <MobileDrawer role={role} logoUrl={logoUrl} hide={hide} />
       <div className="lg:hidden">
         <Logo className="text-xl" logoUrl={logoUrl} />
       </div>
@@ -46,7 +57,7 @@ export function Topbar({ role, roleLabel, name, email, unread, logoUrl }: Props)
           )}
         </Link>
         <ThemeToggle />
-        <UserMenu name={name} email={email} roleLabel={roleLabel} />
+        {!openAccess && <UserMenu name={name} email={email} roleLabel={roleLabel} />}
       </div>
     </header>
   );

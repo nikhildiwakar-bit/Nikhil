@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { isOpenAccess } from "@/server/auth/mode";
 import type { Metadata } from "next";
 import { Mail, ShieldCheck, Trash2, UserCheck, UserX } from "lucide-react";
 import { ActionButton } from "@/components/forms/action-button";
@@ -22,6 +24,8 @@ export default async function UsersPage({
 }: {
   searchParams: Promise<{ q?: string }>;
 }) {
+  // No accounts to manage without sign-in.
+  if (isOpenAccess()) redirect("/dashboard");
   const actor = await requirePageActor();
   const q = (await searchParams).q;
   const [{ items, total }, tz] = await Promise.all([

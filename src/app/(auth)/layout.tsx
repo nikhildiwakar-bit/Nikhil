@@ -1,8 +1,14 @@
 import type { ReactNode } from "react";
+import { redirect } from "next/navigation";
+import { isOpenAccess } from "@/server/auth/mode";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { brand } from "@/config/brand";
 
+export const dynamic = "force-dynamic";
+
 export default function AuthLayout({ children }: { children: ReactNode }) {
+  // No sign-in in open-access mode.
+  if (isOpenAccess()) redirect("/dashboard");
   return (
     <div className="relative flex min-h-dvh flex-col items-center justify-center px-4 py-10">
       <div className="absolute right-4 top-4">
