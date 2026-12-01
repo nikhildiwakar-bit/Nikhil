@@ -175,6 +175,12 @@ export const statsBulkSchema = z.object({
         blocks: z.coerce.number().int().min(0).max(99).default(0),
         catches: z.coerce.number().int().min(0).max(999).default(0),
         turnovers: z.coerce.number().int().min(0).max(99).default(0),
+        pointsPlayed: z.coerce.number().int().min(0).max(99).optional(),
+        oPoints: z.coerce.number().int().min(0).max(99).optional(),
+        dPoints: z.coerce.number().int().min(0).max(99).optional(),
+        hucks: z.coerce.number().int().min(0).max(99).optional(),
+        skies: z.coerce.number().int().min(0).max(99).optional(),
+        drops: z.coerce.number().int().min(0).max(99).optional(),
       }),
     )
     .min(1)
@@ -257,3 +263,25 @@ export const settingsUpdateSchema = z.object({
     }, "Unknown time zone")
     .optional(),
 });
+
+// ---- Live stat tracker ----
+export const TRACKED_STATS = [
+  "goals",
+  "assists",
+  "blocks",
+  "hucks",
+  "skies",
+  "catches",
+  "drops",
+  "turnovers",
+] as const;
+export type TrackedStat = (typeof TRACKED_STATS)[number];
+export const trackPointSchema = z.object({
+  line: z
+    .array(id)
+    .min(1, "Pick the players on the field")
+    .max(7, "At most 7 players on the field"),
+  start: z.enum(["O", "D"]),
+  scoredBy: z.enum(["us", "them"]),
+});
+export const trackStatSchema = z.object({ playerId: id, stat: z.enum(TRACKED_STATS) });

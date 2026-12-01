@@ -243,11 +243,21 @@ export async function saveMatchStats(actor: Actor, matchId: string, input: unkno
   if (allowed !== ids.length)
     throw new AppError("FORBIDDEN", "You can only record stats for your players");
   await db.$transaction(
-    stats.map(({ playerId, ...s }) =>
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- pointsPlayed is derived from O + D
+    stats.map(({ playerId, pointsPlayed: _pp, ...s }) =>
       db.matchStatistic.upsert({
         where: { matchId_playerId: { matchId, playerId } },
-        create: { matchId, playerId, ...s },
-        update: s,
+        // Points played is always O + D points (kept consistent by a DB check).
+        create: { matchId, playerId, ...s, pointsPlayed: (s.oPoints ?? 0) + (s.dPoints ?? 0) },
+        update:
+          s.oPoints !== undefined || s.dPoints !== undefined
+            ? {
+                ...s,
+                oPoints: s.oPoints ?? 0,
+                dPoints: s.dPoints ?? 0,
+                pointsPlayed: (s.oPoints ?? 0) + (s.dPoints ?? 0),
+              }
+            : s,
       }),
     ),
   );

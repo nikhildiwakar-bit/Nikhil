@@ -321,6 +321,7 @@ model Match {
   stats        MatchStatistic[]
   media        Media[]
   availability MatchAvailability[]
+  statEvents   StatEvent[]
 
   @@index([teamId, startsAt])
   @@index([tournamentId])
@@ -342,20 +343,40 @@ model MatchAvailability {
   @@index([playerId])
 }
 
+/// Every action recorded by the live stat tracker, so it can be undone and audited.
+model StatEvent {
+  id          String   @id @default(cuid())
+  matchId     String
+  match       Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  kind        String   @db.VarChar(20)
+  payload     Json
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  @@index([matchId, createdAt])
+}
+
 model MatchStatistic {
-  id        String   @id @default(cuid())
-  matchId   String
-  match     Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
-  playerId  String
-  player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
-  played    Boolean  @default(true)
-  goals     Int      @default(0)
-  assists   Int      @default(0)
-  blocks    Int      @default(0)
-  catches   Int      @default(0)
-  turnovers Int      @default(0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id           String   @id @default(cuid())
+  matchId      String
+  match        Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  playerId     String
+  player       Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  played       Boolean  @default(true)
+  goals        Int      @default(0)
+  assists      Int      @default(0)
+  blocks       Int      @default(0)
+  catches      Int      @default(0)
+  turnovers    Int      @default(0)
+  /// Points the player was on the field for, split by how the point started.
+  pointsPlayed Int      @default(0)
+  oPoints      Int      @default(0)
+  dPoints      Int      @default(0)
+  hucks        Int      @default(0)
+  skies        Int      @default(0)
+  drops        Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   @@unique([matchId, playerId])
   @@index([playerId])

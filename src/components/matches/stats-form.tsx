@@ -12,16 +12,38 @@ type Line = {
   blocks: number;
   catches: number;
   turnovers: number;
+  oPoints: number;
+  dPoints: number;
+  hucks: number;
+  skies: number;
+  drops: number;
 };
 type Row = { id: string; fullName: string; jerseyNumber: number | null; line: Line | null };
 const COLS = [
+  ["oPoints", "O pts"],
+  ["dPoints", "D pts"],
   ["goals", "G"],
   ["assists", "A"],
   ["blocks", "Blk"],
+  ["hucks", "Huck"],
+  ["skies", "Sky"],
   ["catches", "Catch"],
+  ["drops", "Drop"],
   ["turnovers", "TO"],
 ] as const;
-const empty: Line = { played: false, goals: 0, assists: 0, blocks: 0, catches: 0, turnovers: 0 };
+const empty: Line = {
+  played: false,
+  goals: 0,
+  assists: 0,
+  blocks: 0,
+  catches: 0,
+  turnovers: 0,
+  oPoints: 0,
+  dPoints: 0,
+  hucks: 0,
+  skies: 0,
+  drops: 0,
+};
 
 export function StatsForm({ matchId, rows }: { matchId: string; rows: Row[] }) {
   const [lines, setLines] = useState<Record<string, Line>>(() =>
@@ -55,7 +77,7 @@ export function StatsForm({ matchId, rows }: { matchId: string; rows: Row[] }) {
   return (
     <div>
       <div className="overflow-x-auto rounded-lg border">
-        <table className="w-full min-w-[640px] text-sm">
+        <table className="w-full min-w-[980px] text-sm">
           <thead className="border-b bg-muted/50 text-xs uppercase text-muted-foreground">
             <tr>
               <th className="px-3 py-2 text-left">Player</th>
