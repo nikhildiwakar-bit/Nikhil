@@ -17,8 +17,13 @@ export async function listMedia(actor: Actor, params: Record<string, unknown> = 
   const { skip, take, page, pageSize } = parsePagination(params);
   const isManager = can(actor.role, "media:manage");
   const pending = params.pending === "true" && isManager;
+  const type = params.type === "PHOTO" || params.type === "VIDEO" ? params.type : undefined;
   const where: Prisma.MediaWhereInput = {
     teamId: actor.teamId,
+    ...(type && { type }),
+    ...(typeof params.tournamentId === "string" &&
+      params.tournamentId && { tournamentId: params.tournamentId }),
+    ...(typeof params.matchId === "string" && params.matchId && { matchId: params.matchId }),
     // Non-managers see approved items plus their own pending ones.
     ...(pending
       ? { approved: false }

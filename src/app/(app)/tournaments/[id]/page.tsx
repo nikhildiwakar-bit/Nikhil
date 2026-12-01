@@ -13,7 +13,7 @@ import { requirePageActor } from "@/server/auth/current-user";
 import { can } from "@/server/auth/permissions";
 import { getTimezone, load } from "@/server/page";
 import { getTournament } from "@/server/services/tournaments";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate, formatTime } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Tournament" };
 
@@ -22,6 +22,19 @@ export default async function TournamentPage({ params }: { params: Promise<{ id:
   const actor = await requirePageActor();
   const [t, tz] = await Promise.all([load(getTournament(actor, id)), getTimezone(actor.teamId)]);
   const canManage = can(actor.role, "tournaments:manage");
+  // Fixtures grouped by day in the team's time zone.
+  const days = Object.entries(
+    t.matches.reduce<Record<string, typeof t.matches>>((acc, m) => {
+      const key = new Intl.DateTimeFormat("en-IN", {
+        timeZone: tz,
+        weekday: "long",
+        day: "numeric",
+        month: "short",
+      }).format(m.startsAt);
+      (acc[key] ??= []).push(m);
+      return acc;
+    }, {}),
+  );
   const completed = t.matches.filter(
     (m) => m.status === "COMPLETED" && m.ourScore != null && m.theirScore != null,
   );
@@ -68,20 +81,27 @@ export default async function TournamentPage({ params }: { params: Promise<{ id:
           isEmpty={!t.matches.length}
           empty="No fixtures added yet."
         >
-          {t.matches.map((m) => (
-            <ListRow
-              key={m.id}
-              href={`/matches/${m.id}`}
-              title={`vs ${m.opponentName}`}
-              meta={`${formatDateTime(m.startsAt, tz)}${m.round ? ` · ${m.round}` : ""}`}
-              right={
-                m.status === "COMPLETED" ? (
-                  <ResultBadge us={m.ourScore} them={m.theirScore} />
-                ) : (
-                  <MatchStatusBadge status={m.status} />
-                )
-              }
-            />
+          {days.map(([day, list]) => (
+            <div key={day} className="mb-3 last:mb-0">
+              <p className="px-2 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                {day}
+              </p>
+              {list.map((m) => (
+                <ListRow
+                  key={m.id}
+                  href={`/matches/${m.id}`}
+                  title={`vs ${m.opponentName}`}
+                  meta={`${formatTime(m.startsAt, tz)}${m.round ? ` · ${m.round}` : ""}`}
+                  right={
+                    m.status === "COMPLETED" ? (
+                      <ResultBadge us={m.ourScore} them={m.theirScore} />
+                    ) : (
+                      <MatchStatusBadge status={m.status} />
+                    )
+                  }
+                />
+              ))}
+            </div>
           ))}
         </Section>
         <Card>

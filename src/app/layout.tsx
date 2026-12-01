@@ -20,6 +20,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(env.NEXT_PUBLIC_APP_URL),
   title: { default: brand.name, template: `%s · ${brand.name}` },
   description: brand.tagline,
+  robots: { index: false, follow: false },
 };
 
 export const viewport: Viewport = {

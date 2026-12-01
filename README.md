@@ -11,7 +11,10 @@ Team operations platform for JUMBISH: players, coaches, training and attendance,
 | 3 | Authentication, sessions, invites, password reset, RBAC | ✅ Done and tested |
 | 4 | Player & coach management: import, logins for existing people, filters, self-service profile/account | ✅ Done and tested |
 | 5 | Training & attendance: RSVPs, weekly series, attendance report, player attendance history | ✅ Done and tested |
-| 6–9 | Matches & tournaments polish, analytics charts, media uploads (Cloudinary), deployment | Not started |
+| 6 | Matches: live scoring, availability, tournament schedule by day | ✅ Done and tested |
+| 7 | Analytics charts: results, top contributors, attendance trend | ✅ Done and tested |
+| 8 | E-mail notification copies + preferences, Cloudinary photo/video uploads, player photos | ✅ Done and tested |
+| 9 | Security headers (CSP, HSTS), write rate limit, deployment (Vercel, Docker, GitHub Actions) | ✅ Done; going live needs hosting accounts, see `docs/DEPLOYMENT.md` |
 
 ## Getting started
 
@@ -26,6 +29,14 @@ npm run dev                   # http://localhost:3000
 The seed creates no demo data. To get fictional demo players, matches and other records for local experiments, run `SEED_DEMO=true npm run db:seed` on an **empty** database. The integration tests do this automatically on their own throwaway database. Add the real roster from **Players → Import**.
 
 Without `RESEND_API_KEY`, development prints invite and reset e-mails, including their links, to the server console.
+
+### Quick local preview with Docker
+```bash
+docker compose up --build    # http://localhost:3000, admin from docker-compose.yml
+```
+
+## Deploying
+See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) (Vercel + Neon, GitHub Actions, or Docker).
 
 ## Scripts
 

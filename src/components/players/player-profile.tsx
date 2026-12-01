@@ -3,6 +3,7 @@ import { PlayerStatusBadge, ResultBadge } from "@/components/data/badges";
 import { StatCard } from "@/components/data/stat-card";
 import { Td, Th, THead, Table, Tr } from "@/components/data/table";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Avatar } from "@/components/ui/avatar";
 import { formatDate, formatDateTime, titleCase } from "@/lib/format";
 import type { getPlayerStats } from "@/server/services/players";
 
@@ -12,7 +13,10 @@ export function PlayerProfile({
   player,
   stats,
   tz,
+  photoAction,
 }: {
+  /** e.g. a "Change photo" button, shown beside the name. */
+  photoAction?: React.ReactNode;
   player: Player & { coaches?: { id: string; fullName: string }[] };
   stats: Stats;
   tz: string;
@@ -31,14 +35,18 @@ export function PlayerProfile({
     <div className="flex flex-col gap-6">
       <Card>
         <CardHeader className="flex-row items-center gap-4">
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-primary/15 font-display text-2xl font-bold text-primary">
-            {player.jerseyNumber ?? player.fullName[0]}
-          </div>
+          <Avatar
+            name={player.fullName}
+            photoUrl={player.photoUrl}
+            fallback={player.jerseyNumber}
+            className="h-16 w-16 text-2xl"
+          />
           <div>
             <CardTitle className="text-2xl">{player.fullName}</CardTitle>
             <div className="mt-1">
               <PlayerStatusBadge status={player.status} />
             </div>
+            {photoAction && <div className="mt-2">{photoAction}</div>}
           </div>
         </CardHeader>
         <CardContent>

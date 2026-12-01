@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Trash2 } from "lucide-react";
-import { MatchStatusBadge } from "@/components/data/badges";
+
 import { Td, Th, THead, Table, Tr } from "@/components/data/table";
 import { ActionButton } from "@/components/forms/action-button";
 import { ResourceForm } from "@/components/forms/resource-form";
@@ -12,7 +12,11 @@ import { PageHeader } from "@/components/ui/page-header";
 import { requirePageActor } from "@/server/auth/current-user";
 import { can } from "@/server/auth/permissions";
 import { getTimezone, load } from "@/server/page";
-import { getMatch, getMatchStats } from "@/server/services/matches";
+import { getMatch, getMatchAvailability, getMatchStats } from "@/server/services/matches";
+import { getSettings } from "@/server/services/settings";
+import { LiveScoreboard } from "@/components/matches/live-scoreboard";
+import { RsvpButtons } from "@/components/training/rsvp-buttons";
+import { Badge } from "@/components/ui/badge";
 import { listPlayers } from "@/server/services/players";
 import { listTournaments } from "@/server/services/tournaments";
 import { formatDateTime } from "@/lib/format";
@@ -38,7 +42,18 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
     canManage ? load(listTournaments(actor, { pageSize: 100 })).then((r) => r.items) : [],
   ]);
   const byPlayer = new Map(stats.map((s) => [s.playerId, s]));
-  const scored = m.ourScore != null && m.theirScore != null;
+  const [availability, settings] = await Promise.all([
+    load(getMatchAvailability(actor, id)),
+    getSettings(actor),
+  ]);
+  const mine = availability.find((p) => p.id === actor.playerId);
+  const availabilityOpen = m.status === "SCHEDULED" && m.startsAt.getTime() > Date.now();
+  const avail = {
+    GOING: availability.filter((p) => p.availability?.status === "GOING"),
+    MAYBE: availability.filter((p) => p.availability?.status === "MAYBE"),
+    NOT_GOING: availability.filter((p) => p.availability?.status === "NOT_GOING"),
+    NONE: availability.filter((p) => !p.availability),
+  };
 
   return (
     <>
@@ -60,30 +75,82 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
           )
         }
       />
-      <Card className="mb-6 flex flex-col items-center gap-2 p-6 sm:flex-row sm:justify-between">
-        <div className="text-center sm:text-left">
-          <MatchStatusBadge status={m.status} />
-          {m.tournament && (
-            <p className="mt-2 text-sm">
-              Part of{" "}
-              <Link
-                href={`/tournaments/${m.tournament.id}`}
-                className="font-medium text-primary hover:underline"
-              >
-                {m.tournament.name}
-              </Link>
-            </p>
-          )}
-        </div>
-        <p className="font-display text-5xl font-extrabold tabular-nums">
-          {scored ? `${m.ourScore} – ${m.theirScore}` : "– : –"}
+      {m.tournament && (
+        <p className="-mt-3 mb-4 text-sm">
+          Part of{" "}
+          <Link
+            href={`/tournaments/${m.tournament.id}`}
+            className="font-medium text-primary hover:underline"
+          >
+            {m.tournament.name}
+          </Link>
         </p>
-        {m.spiritScore != null ? (
-          <p className="text-sm text-muted-foreground">Spirit {m.spiritScore}/20</p>
-        ) : (
-          <span />
-        )}
-      </Card>
+      )}
+      <LiveScoreboard
+        match={m}
+        canScore={can(actor.role, "matches:score")}
+        teamName={settings.teamName}
+      />
+
+      {actor.playerId && availabilityOpen && (
+        <Card className="mb-6 flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="font-medium">Can you play?</p>
+            <p className="text-sm text-muted-foreground">
+              Helps the coach pick the squad. Tap again to clear.
+            </p>
+          </div>
+          <RsvpButtons
+            url={`/api/v1/matches/${id}/availability`}
+            current={mine?.availability?.status ?? null}
+            label="Can you play?"
+          />
+        </Card>
+      )}
+
+      {canStats && m.status !== "CANCELLED" && (
+        <Card className="mb-6">
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
+            <CardTitle>Availability</CardTitle>
+            <div className="flex gap-1.5">
+              <Badge tone="success">{avail.GOING.length} available</Badge>
+              <Badge tone="warning">{avail.MAYBE.length} maybe</Badge>
+              <Badge tone="danger">{avail.NOT_GOING.length} out</Badge>
+              <Badge>{avail.NONE.length} no reply</Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            {(
+              [
+                ["Available", avail.GOING],
+                ["Maybe", avail.MAYBE],
+                ["Can't play", avail.NOT_GOING],
+                ["No reply", avail.NONE],
+              ] as const
+            ).map(([label, list]) => (
+              <div key={label}>
+                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  {label}
+                </p>
+                {list.length ? (
+                  <ul className="space-y-0.5">
+                    {list.map((p) => (
+                      <li key={p.id}>
+                        {p.fullName}
+                        {p.availability?.note && (
+                          <span className="text-muted-foreground"> · {p.availability.note}</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-muted-foreground">—</p>
+                )}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       {canStats ? (
         <Card>

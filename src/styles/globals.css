@@ -52,3 +52,20 @@
     *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
   }
 }
+
+/* Chart palette (validated: dataviz validator, light + dark). Categorical slot 1 = goals, 2 = assists;
+   diverging pair for results: blue = won by, red = lost by. Text never uses these. */
+:root {
+  --viz-1: #257de0;
+  --viz-2: #f47230;
+  --viz-pos: #257de0;
+  --viz-neg: #ec4647;
+  --viz-grid: #e6e7ea;
+}
+.dark {
+  --viz-1: #338ced;
+  --viz-2: #e76624;
+  --viz-pos: #338ced;
+  --viz-neg: #eb6263;
+  --viz-grid: #2a303b;
+}

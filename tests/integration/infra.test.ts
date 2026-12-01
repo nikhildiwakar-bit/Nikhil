@@ -20,6 +20,7 @@ describe("database & infrastructure", () => {
       "check_constraints",
       "phase4_roster_fields",
       "phase5_rsvp_series",
+      "phase6_8_availability_prefs",
     ]);
     expect(rows.every((r) => r.finished_at)).toBe(true);
   });

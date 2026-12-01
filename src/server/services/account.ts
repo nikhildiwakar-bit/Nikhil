@@ -11,11 +11,11 @@ import { audit } from "./audit";
 
 /** Signed-in user updates their own display name. */
 export async function updateAccount(actor: Actor, input: unknown) {
-  const { name } = accountUpdateSchema.parse(input);
+  const data = accountUpdateSchema.parse(input);
   const user = await db.user.update({
     where: { id: actor.id },
-    data: { name },
-    select: { id: true, name: true, email: true },
+    data,
+    select: { id: true, name: true, email: true, emailNotifications: true },
   });
   await audit(actor.id, "update_self", "User", actor.id);
   return user;

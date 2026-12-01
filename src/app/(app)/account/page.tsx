@@ -5,11 +5,16 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { requirePageActor } from "@/server/auth/current-user";
 import { ROLE_LABELS } from "@/server/auth/permissions";
+import { db } from "@/server/db";
 
 export const metadata: Metadata = { title: "Account" };
 
 export default async function AccountPage() {
   const actor = await requirePageActor();
+  const prefs = await db.user.findUniqueOrThrow({
+    where: { id: actor.id },
+    select: { emailNotifications: true },
+  });
   return (
     <>
       <PageHeader title="Account" description="Your sign-in details." />
@@ -83,6 +88,32 @@ export default async function AccountPage() {
           </CardContent>
         </Card>
       </div>
+      <Card className="mt-6">
+        <CardHeader>
+          <CardTitle>Notifications</CardTitle>
+          <p className="text-sm text-muted-foreground">
+            You always get in-app notifications (the bell). E-mail copies are sent when the
+            team&apos;s e-mail service is set up.
+          </p>
+        </CardHeader>
+        <CardContent>
+          <ResourceForm
+            method="PATCH"
+            action="/api/auth/account"
+            submitLabel="Save preference"
+            successMessage="Notification preference saved"
+            fields={[
+              {
+                name: "emailNotifications",
+                label: "E-mail me about new training, matches and announcements",
+                type: "checkbox",
+                wide: true,
+                defaultValue: prefs.emailNotifications,
+              },
+            ]}
+          />
+        </CardContent>
+      </Card>
     </>
   );
 }

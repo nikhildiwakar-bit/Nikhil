@@ -15,13 +15,19 @@ const OPTIONS: { value: RsvpStatus; label: string; on: string }[] = [
 /** Player's RSVP for one upcoming session. Optimistic, with rollback on error. */
 export function RsvpButtons({
   trainingId,
+  url,
   current,
   size = "md",
+  label = "Are you coming?",
 }: {
-  trainingId: string;
+  trainingId?: string;
+  /** API endpoint (PUT to answer, DELETE to clear). Defaults to the training RSVP route. */
+  url?: string;
   current: RsvpStatus | null;
   size?: "sm" | "md";
+  label?: string;
 }) {
+  const endpoint = url ?? `/api/v1/training/${trainingId}/rsvp`;
   const [value, setValue] = useState(current);
   const [pending, setPending] = useState(false);
   const router = useRouter();
@@ -33,8 +39,8 @@ export function RsvpButtons({
     setValue(clearing ? null : next);
     setPending(true);
     try {
-      if (clearing) await api("DELETE", `/api/v1/training/${trainingId}/rsvp`);
-      else await api("PUT", `/api/v1/training/${trainingId}/rsvp`, { status: next });
+      if (clearing) await api("DELETE", endpoint);
+      else await api("PUT", endpoint, { status: next });
       toast.success(clearing ? "RSVP cleared" : "RSVP saved");
       router.refresh();
     } catch (e) {
@@ -46,7 +52,7 @@ export function RsvpButtons({
   }
 
   return (
-    <div role="radiogroup" aria-label="Are you coming?" className="inline-flex gap-1">
+    <div role="radiogroup" aria-label={label} className="inline-flex gap-1">
       {OPTIONS.map((o) => (
         <button
           key={o.value}

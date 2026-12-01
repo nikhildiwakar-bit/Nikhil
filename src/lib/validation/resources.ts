@@ -55,6 +55,7 @@ export const playerUpdateSchema = playerCreateSchema.omit({ createAccount: true 
 
 /** Fields a player may edit on their own profile. */
 export const playerSelfUpdateSchema = z.object({
+  photoUrl: z.preprocess((v) => (v === "" ? null : v), z.url().max(1000).nullable().optional()),
   phone: optionalText(32),
   email: optionalEmail,
   emergencyContact: optionalText(200),
@@ -92,7 +93,11 @@ export const coachUpdateSchema = coachCreateSchema.omit({ createAccount: true })
 export const coachAssignSchema = z.object({ playerIds: z.array(id).max(500) });
 
 // ---- Account (self-service) ----
-export const accountUpdateSchema = z.object({ name: requiredText(120) });
+export const accountUpdateSchema = z
+  .object({ name: requiredText(120).optional(), emailNotifications: bool.optional() })
+  .refine((d) => d.name !== undefined || d.emailNotifications !== undefined, {
+    message: "Nothing to update",
+  });
 
 // ---- Training ----
 const trainingBase = z.object({
@@ -153,6 +158,11 @@ export const matchCreateSchema = z.object({
   spiritScore: optionalInt(0, 20),
 });
 export const matchUpdateSchema = matchCreateSchema.partial();
+export const matchScoreSchema = z.object({
+  team: z.enum(["us", "them"]),
+  delta: z.union([z.literal(1), z.literal(-1)]),
+});
+export const matchStatusSchema = z.object({ status: z.enum(["SCHEDULED", "LIVE", "COMPLETED"]) });
 
 export const statsBulkSchema = z.object({
   stats: z

@@ -24,5 +24,5 @@ export function middleware(req: NextRequest) {
 
 export const config = {
   // Pages only: API routes return 401 JSON themselves; skip static assets.
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|brand/).*)"],
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|robots.txt|brand/).*)"],
 };
