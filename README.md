@@ -54,6 +54,7 @@ See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) (Vercel + Neon, GitHub Actions, o
 | `npm run test:integration` | API, auth, RBAC and browser tests against a real build and a throwaway PostgreSQL database. Run `npm run build` first. |
 | `npm run db:migrate` / `db:deploy` / `db:seed` / `db:studio` | Prisma |
 | `npm run db:roster` | Add the JUMBISH roster from `prisma/roster.json` (safe to re-run; also part of `db:seed`) |
+| `npm run db:remove-demo` | Remove the fictional demo records (matches only exact demo names; the real roster is never touched) |
 
 ## Architecture
 

@@ -25,7 +25,7 @@ export function Logo({
     >
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element -- admin-configured URL on any host
-        <img src={src} alt={brand.name} className="h-9 w-auto" />
+        <img src={src} alt={brand.name} width={215} height={51} className="h-8 w-auto" />
       ) : (
         <>
           <DiscMark />
