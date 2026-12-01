@@ -1,5 +1,6 @@
 import type { Role } from "@prisma/client";
 import {
+  Activity,
   BarChart3,
   CalendarDays,
   Disc3,
@@ -76,6 +77,14 @@ export const navItems: NavItem[] = [
     icon: Trophy,
     roles: ALL,
     description: "Tournaments, entrants, fixtures and results.",
+  },
+  {
+    title: "Statistics",
+    href: "/stats",
+    icon: Activity,
+    roles: ALL,
+    description:
+      "Every player's numbers: points, O/D, goals, assists, blocks, hucks, skies, drops, turnovers.",
   },
   {
     title: "Analytics",

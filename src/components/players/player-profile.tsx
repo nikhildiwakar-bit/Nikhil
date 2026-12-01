@@ -60,12 +60,24 @@ export function PlayerProfile({
           </dl>
         </CardContent>
       </Card>
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <StatCard label="Matches" value={stats.matchesPlayed} />
+        <StatCard
+          label="Points played"
+          value={stats.pointsPlayed}
+          hint={`${stats.oPoints} O · ${stats.dPoints} D`}
+        />
         <StatCard label="Goals" value={stats.goals} />
         <StatCard label="Assists" value={stats.assists} />
         <StatCard label="Blocks" value={stats.blocks} />
-        <StatCard label="Catches" value={stats.catches} />
+        <StatCard label="Hucks" value={stats.hucks} />
+        <StatCard label="Skies" value={stats.skies} />
+        <StatCard label="Catches" value={stats.catches} hint={`${stats.drops} drops`} />
+        <StatCard label="Turnovers" value={stats.turnovers} />
+        <StatCard
+          label="Plus/minus"
+          value={`${stats.goals + stats.assists + stats.blocks - stats.turnovers - stats.drops > 0 ? "+" : ""}${stats.goals + stats.assists + stats.blocks - stats.turnovers - stats.drops}`}
+        />
       </div>
       <div>
         <h2 className="mb-3 text-lg font-semibold">Recent matches</h2>
@@ -79,10 +91,13 @@ export function PlayerProfile({
               <tr>
                 <Th>Match</Th>
                 <Th>Result</Th>
+                <Th>Pts</Th>
                 <Th>G</Th>
                 <Th>A</Th>
                 <Th>Blk</Th>
-                <Th>Catch</Th>
+                <Th>Huck</Th>
+                <Th>Sky</Th>
+                <Th>Drop</Th>
                 <Th>TO</Th>
               </tr>
             </THead>
@@ -98,10 +113,13 @@ export function PlayerProfile({
                   <Td>
                     <ResultBadge us={s.match.ourScore} them={s.match.theirScore} />
                   </Td>
+                  <Td>{s.pointsPlayed}</Td>
                   <Td>{s.goals}</Td>
                   <Td>{s.assists}</Td>
                   <Td>{s.blocks}</Td>
-                  <Td>{s.catches}</Td>
+                  <Td>{s.hucks}</Td>
+                  <Td>{s.skies}</Td>
+                  <Td>{s.drops}</Td>
                   <Td>{s.turnovers}</Td>
                 </Tr>
               ))}

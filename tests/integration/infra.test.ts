@@ -21,6 +21,7 @@ describe("database & infrastructure", () => {
       "phase4_roster_fields",
       "phase5_rsvp_series",
       "phase6_8_availability_prefs",
+      "performance_stats",
     ]);
     expect(rows.every((r) => r.finished_at)).toBe(true);
   });

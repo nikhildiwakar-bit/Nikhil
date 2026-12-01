@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Trash2 } from "lucide-react";
+import { Activity, BarChart3, Trash2 } from "lucide-react";
+import { LinkButton } from "@/components/ui/link-button";
 
 import { Td, Th, THead, Table, Tr } from "@/components/data/table";
 import { ActionButton } from "@/components/forms/action-button";
@@ -61,18 +62,31 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
         title={`vs ${m.opponentName}`}
         description={`${formatDateTime(m.startsAt, tz)} · ${m.location}${m.round ? ` · ${m.round}` : ""}`}
         actions={
-          canManage && (
-            <ActionButton
-              variant="danger"
-              method="DELETE"
-              url={`/api/v1/matches/${id}`}
-              confirm="Delete this match and its stats?"
-              successMessage="Match deleted"
-              redirectTo="/matches"
+          <>
+            {canStats && m.status !== "COMPLETED" && m.status !== "CANCELLED" && (
+              <LinkButton href={`/matches/${id}/track`}>
+                <Activity className="h-4 w-4" /> Track live stats
+              </LinkButton>
+            )}
+            <LinkButton
+              href={`/stats?matchId=${id}`}
+              className="bg-muted text-foreground hover:bg-muted/70"
             >
-              <Trash2 className="h-4 w-4" /> Delete
-            </ActionButton>
-          )
+              <BarChart3 className="h-4 w-4" /> Stats & export
+            </LinkButton>
+            {canManage && (
+              <ActionButton
+                variant="danger"
+                method="DELETE"
+                url={`/api/v1/matches/${id}`}
+                confirm="Delete this match and its stats?"
+                successMessage="Match deleted"
+                redirectTo="/matches"
+              >
+                <Trash2 className="h-4 w-4" /> Delete
+              </ActionButton>
+            )}
+          </>
         }
       />
       {m.tournament && (
@@ -174,10 +188,16 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
           <THead>
             <tr>
               <Th>Player</Th>
+              <Th>Pts</Th>
+              <Th>O</Th>
+              <Th>D</Th>
               <Th>G</Th>
               <Th>A</Th>
               <Th>Blk</Th>
+              <Th>Huck</Th>
+              <Th>Sky</Th>
               <Th>Catch</Th>
+              <Th>Drop</Th>
               <Th>TO</Th>
             </tr>
           </THead>
@@ -185,10 +205,16 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
             {stats.map((s) => (
               <Tr key={s.id}>
                 <Td>{s.player.fullName}</Td>
+                <Td>{s.pointsPlayed}</Td>
+                <Td>{s.oPoints}</Td>
+                <Td>{s.dPoints}</Td>
                 <Td>{s.goals}</Td>
                 <Td>{s.assists}</Td>
                 <Td>{s.blocks}</Td>
+                <Td>{s.hucks}</Td>
+                <Td>{s.skies}</Td>
                 <Td>{s.catches}</Td>
+                <Td>{s.drops}</Td>
                 <Td>{s.turnovers}</Td>
               </Tr>
             ))}

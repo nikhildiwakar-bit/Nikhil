@@ -290,6 +290,60 @@ describe("browser: Phases 6–7", () => {
   });
 });
 
+describe("browser: performance statistics", () => {
+  it("coach tracks a point and a goal on the sideline tracker", async () => {
+    const team = await db.team.findFirstOrThrow({ where: { name: "JUMBISH" } });
+    const m = await db.match.create({
+      data: {
+        teamId: team.id,
+        opponentName: `Tracker ${uniq()}`,
+        location: "Field 2",
+        startsAt: new Date(Date.now() + 3600_000),
+      },
+    });
+    const [ctx, page, errors] = await newPage({ ...devices["iPhone 13"], colorScheme: "dark" });
+    await login(page, users.coach);
+    await page.waitForURL("**/training");
+    await page.goto(`/matches/${m.id}/track`);
+    await page
+      .getByRole("button", { name: /Demo Player 1$/ })
+      .first()
+      .click();
+    await page
+      .getByRole("button", { name: /Demo Player 2$/ })
+      .first()
+      .click();
+    await page.getByRole("button", { name: "We scored" }).click();
+    await page.getByText("JUMBISH scored · O line of 2", { exact: true }).waitFor();
+    await page.getByRole("radio", { name: /Demo$/ }).first().click();
+    await page.getByRole("button", { name: "Goal" }).click();
+    await page.getByText("Goal · Demo Player 1", { exact: true }).waitFor();
+    await expect
+      .poll(async () => (await db.match.findUniqueOrThrow({ where: { id: m.id } })).ourScore)
+      .toBe(1);
+    await shot(page, "stat-tracker-mobile");
+    expect(errors).toEqual([]);
+    await ctx.close();
+  });
+
+  it("statistics page lists every player with export", async () => {
+    const [ctx, page, errors] = await newPage({
+      viewport: { width: 1440, height: 900 },
+      deviceScaleFactor: 2,
+      colorScheme: "dark",
+    });
+    await login(page, users.teamAdmin);
+    await page.waitForURL("**/dashboard");
+    await page.goto("/stats");
+    await page.getByRole("heading", { name: "Performance statistics" }).waitFor();
+    await page.getByRole("link", { name: "Export CSV" }).waitFor();
+    expect(await page.locator("tbody tr").count()).toBeGreaterThanOrEqual(14);
+    await shot(page, "performance-stats");
+    expect(errors).toEqual([]);
+    await ctx.close();
+  });
+});
+
 describe("browser: responsive layout", () => {
   it("works on a phone: no horizontal scroll, bottom nav, drawer navigation", async () => {
     const [ctx, page, errors] = await newPage({ ...devices["iPhone 13"], colorScheme: "dark" });

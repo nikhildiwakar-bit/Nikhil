@@ -155,7 +155,19 @@ export async function getPlayerStats(actor: Actor, id: string) {
   const [totals, matches] = await db.$transaction([
     db.matchStatistic.aggregate({
       where: { playerId: id, played: true },
-      _sum: { goals: true, assists: true, blocks: true, catches: true, turnovers: true },
+      _sum: {
+        goals: true,
+        assists: true,
+        blocks: true,
+        catches: true,
+        turnovers: true,
+        pointsPlayed: true,
+        oPoints: true,
+        dPoints: true,
+        hucks: true,
+        skies: true,
+        drops: true,
+      },
       _count: { _all: true },
     }),
     db.matchStatistic.findMany({
@@ -182,6 +194,12 @@ export async function getPlayerStats(actor: Actor, id: string) {
     blocks: totals._sum.blocks ?? 0,
     catches: totals._sum.catches ?? 0,
     turnovers: totals._sum.turnovers ?? 0,
+    pointsPlayed: totals._sum.pointsPlayed ?? 0,
+    oPoints: totals._sum.oPoints ?? 0,
+    dPoints: totals._sum.dPoints ?? 0,
+    hucks: totals._sum.hucks ?? 0,
+    skies: totals._sum.skies ?? 0,
+    drops: totals._sum.drops ?? 0,
     recent: matches,
   };
 }
