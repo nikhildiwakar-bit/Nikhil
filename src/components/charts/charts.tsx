@@ -68,10 +68,22 @@ export function MarginChart({ rows }: { rows: ResultRow[] }) {
                 {(() => {
                   const pct = (Math.abs(r.margin) / max) * 50;
                   const inside = pct > 38; // long bars carry their label inside the end
-                  const offset = inside ? `calc(50% + ${pct}% - 2.25rem)` : `calc(50% + ${pct}% + 0.25rem)`;
+                  const offset = inside
+                    ? `calc(50% + ${pct}% - 2.25rem)`
+                    : `calc(50% + ${pct}% + 0.25rem)`;
                   return (
                     <span
-                      className={cn("absolute top-1/2 w-8 -translate-y-1/2 text-xs font-semibold tabular-nums", inside ? "text-white" : "text-foreground", r.margin >= 0 ? (inside ? "text-right" : "text-left") : inside ? "text-left" : "text-right")}
+                      className={cn(
+                        "absolute top-1/2 w-8 -translate-y-1/2 text-xs font-semibold tabular-nums",
+                        inside ? "text-white" : "text-foreground",
+                        r.margin >= 0
+                          ? inside
+                            ? "text-right"
+                            : "text-left"
+                          : inside
+                            ? "text-left"
+                            : "text-right",
+                      )}
                       style={r.margin >= 0 ? { left: offset } : { right: offset }}
                     >
                       {r.margin > 0 ? `+${r.margin}` : r.margin}

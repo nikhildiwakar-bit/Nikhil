@@ -1,3 +1,4 @@
+import { isOpenAccess } from "@/server/auth/mode";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Plus, UserCog } from "lucide-react";
@@ -17,6 +18,7 @@ export default async function CoachesPage() {
   const actor = await requirePageActor();
   const coaches = await load(listCoaches(actor));
   const canManage = can(actor.role, "coaches:manage");
+  const open = isOpenAccess();
   return (
     <>
       <PageHeader
@@ -45,8 +47,8 @@ export default async function CoachesPage() {
               <Card className="h-full p-5 transition-colors group-hover:border-primary/50">
                 <p className="font-display text-xl font-bold">{c.fullName}</p>
                 {c.email && <p className="text-sm text-muted-foreground">{c.email}</p>}
-                {c.account === "NONE" && <Badge className="mt-2">No login</Badge>}
-                {c.account === "INVITED" && (
+                {!open && c.account === "NONE" && <Badge className="mt-2">No login</Badge>}
+                {!open && c.account === "INVITED" && (
                   <Badge tone="warning" className="mt-2">
                     Invite pending
                   </Badge>

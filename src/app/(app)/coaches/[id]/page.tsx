@@ -1,3 +1,4 @@
+import { isOpenAccess } from "@/server/auth/mode";
 import type { Metadata } from "next";
 import { Trash2 } from "lucide-react";
 import { AccountCard } from "@/components/people/account-card";
@@ -43,7 +44,7 @@ export default async function CoachPage({ params }: { params: Promise<{ id: stri
           )
         }
       />
-      {canManage && (
+      {canManage && !isOpenAccess() && (
         <div className="mb-6">
           <AccountCard
             state={coach.account}

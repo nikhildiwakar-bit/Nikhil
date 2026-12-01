@@ -1,3 +1,4 @@
+import { isOpenAccess } from "@/server/auth/mode";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ResourceForm } from "@/components/forms/resource-form";
@@ -18,7 +19,7 @@ export default async function NewPlayerPage() {
       <Card>
         <CardContent className="pt-5">
           <ResourceForm
-            fields={playerFields(null, { allowAccount: true })}
+            fields={playerFields(null, { allowAccount: !isOpenAccess() })}
             method="POST"
             action="/api/v1/players"
             submitLabel="Add player"

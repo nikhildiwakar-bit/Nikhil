@@ -88,7 +88,8 @@ export function route<P extends Params = Params>(
       assertSameOrigin(req);
       const actor = await requireApiActor();
       // Abuse guard: state-changing requests per user per minute (default 120).
-      if (!SAFE_METHODS.has(req.method)) await rateLimit(`write:${actor.id}`, WRITE_LIMIT, 60);
+      if (!SAFE_METHODS.has(req.method))
+        await rateLimit(`write:${actor.id}:${clientInfo(req).ip}`, WRITE_LIMIT, 60);
       return wrap(await fn(actor, buildContext(req, await ctx.params)), opts.status ?? 200);
     } catch (err) {
       return errorResponse(err);

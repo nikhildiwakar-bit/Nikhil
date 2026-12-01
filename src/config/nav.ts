@@ -117,12 +117,13 @@ export const navItems: NavItem[] = [
 /** Bottom bar on mobile shows these (first four the role can see); the rest live in the drawer. */
 export const mobilePrimaryHrefs = ["/dashboard", "/me", "/training", "/matches", "/players"];
 
-export function navForRole(role: Role) {
-  return navItems.filter((i) => i.roles.includes(role));
+/** Items a role can see; `hide` removes hrefs (e.g. /users when there is no sign-in). */
+export function navForRole(role: Role, hide: readonly string[] = []) {
+  return navItems.filter((i) => i.roles.includes(role) && !hide.includes(i.href));
 }
 
-export function mobileNavForRole(role: Role) {
-  const visible = navForRole(role);
+export function mobileNavForRole(role: Role, hide: readonly string[] = []) {
+  const visible = navForRole(role, hide);
   return mobilePrimaryHrefs
     .map((h) => visible.find((i) => i.href === h))
     .filter((i): i is NavItem => Boolean(i))

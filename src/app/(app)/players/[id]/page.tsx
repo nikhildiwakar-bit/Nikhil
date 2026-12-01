@@ -1,3 +1,4 @@
+import { isOpenAccess } from "@/server/auth/mode";
 import type { Metadata } from "next";
 import { Trash2 } from "lucide-react";
 import { ActionButton } from "@/components/forms/action-button";
@@ -44,7 +45,7 @@ export default async function PlayerPage({ params }: { params: Promise<{ id: str
           )
         }
       />
-      {canManage && (
+      {canManage && !isOpenAccess() && (
         <div className="mb-6">
           <AccountCard
             state={player.account}

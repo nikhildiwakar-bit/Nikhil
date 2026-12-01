@@ -1,3 +1,4 @@
+import { isOpenAccess } from "@/server/auth/mode";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -38,6 +39,8 @@ export default async function PlayersPage({
   const page = Math.max(1, Number(params.page) || 1);
   const { items, total } = await load(listPlayers(actor, { ...params, page, pageSize: PAGE_SIZE }));
   const canManage = can(actor.role, "players:manage");
+  // Login status only matters when sign-in is enabled.
+  const showLogin = canManage && !isOpenAccess();
   const filtered = Boolean(params.q || params.status || params.position || params.gender);
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const pageHref = (p: number) => `/players?${new URLSearchParams({ ...params, page: String(p) })}`;
@@ -159,7 +162,7 @@ export default async function PlayersPage({
                 <Th>Position</Th>
                 <Th className="hidden sm:table-cell">Gender</Th>
                 <Th>Status</Th>
-                {canManage && <Th className="hidden md:table-cell">App</Th>}
+                {showLogin && <Th className="hidden md:table-cell">App</Th>}
               </tr>
             </THead>
             <tbody>
@@ -187,7 +190,7 @@ export default async function PlayersPage({
                   <Td>
                     <PlayerStatusBadge status={p.status} />
                   </Td>
-                  {canManage && (
+                  {showLogin && (
                     <Td className="hidden md:table-cell">
                       {ACCOUNT[p.account] ?? (
                         <span className="text-xs text-muted-foreground">No login</span>

@@ -1,3 +1,4 @@
+import { isOpenAccess } from "@/server/auth/mode";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ResourceForm } from "@/components/forms/resource-form";
@@ -36,12 +37,16 @@ export default async function NewCoachPage() {
                 help: "Comma-separated",
               },
               { name: "bio", label: "Bio", type: "textarea", maxLength: 2000 },
-              {
-                name: "createAccount",
-                label: "Create a login and e-mail an invite (needs e-mail)",
-                type: "checkbox",
-                wide: true,
-              },
+              ...(isOpenAccess()
+                ? []
+                : [
+                    {
+                      name: "createAccount",
+                      label: "Create a login and e-mail an invite (needs e-mail)",
+                      type: "checkbox" as const,
+                      wide: true,
+                    },
+                  ]),
             ]}
           />
         </CardContent>

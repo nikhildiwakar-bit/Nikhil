@@ -12,7 +12,15 @@ import { cn } from "@/lib/utils";
 import { NavLinks } from "./sidebar";
 import { Logo } from "./logo";
 
-export function MobileDrawer({ role, logoUrl }: { role: Role; logoUrl?: string | null }) {
+export function MobileDrawer({
+  role,
+  logoUrl,
+  hide = [],
+}: {
+  role: Role;
+  logoUrl?: string | null;
+  hide?: string[];
+}) {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const pathname = usePathname();
@@ -75,7 +83,7 @@ export function MobileDrawer({ role, logoUrl }: { role: Role; logoUrl?: string |
                       <X className="h-5 w-5" />
                     </Button>
                   </div>
-                  <NavLinks role={role} onNavigate={() => setOpen(false)} />
+                  <NavLinks role={role} hide={hide} onNavigate={() => setOpen(false)} />
                 </motion.div>
               </>
             )}
@@ -86,9 +94,9 @@ export function MobileDrawer({ role, logoUrl }: { role: Role; logoUrl?: string |
   );
 }
 
-export function BottomNav({ role }: { role: Role }) {
+export function BottomNav({ role, hide = [] }: { role: Role; hide?: string[] }) {
   const pathname = usePathname();
-  const items = mobileNavForRole(role);
+  const items = mobileNavForRole(role, hide);
   return (
     <nav
       aria-label="Quick"

@@ -1,3 +1,5 @@
+import { redirect } from "next/navigation";
+import { isOpenAccess } from "@/server/auth/mode";
 import type { Metadata } from "next";
 import { ResourceForm } from "@/components/forms/resource-form";
 import { Badge } from "@/components/ui/badge";
@@ -10,6 +12,8 @@ import { db } from "@/server/db";
 export const metadata: Metadata = { title: "Account" };
 
 export default async function AccountPage() {
+  // No accounts to manage without sign-in.
+  if (isOpenAccess()) redirect("/dashboard");
   const actor = await requirePageActor();
   const prefs = await db.user.findUniqueOrThrow({
     where: { id: actor.id },
