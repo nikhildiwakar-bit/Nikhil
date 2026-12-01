@@ -10,7 +10,8 @@ Team operations platform for JUMBISH: players, coaches, training and attendance,
 | 2 | PostgreSQL + Prisma, services, REST API, real data in the UI | ✅ Done and tested |
 | 3 | Authentication, sessions, invites, password reset, RBAC | ✅ Done and tested |
 | 4 | Player & coach management: import, logins for existing people, filters, self-service profile/account | ✅ Done and tested |
-| 5–9 | Training/RSVP, matches & tournaments polish, analytics charts, media uploads (Cloudinary), deployment | Not started |
+| 5 | Training & attendance: RSVPs, weekly series, attendance report, player attendance history | ✅ Done and tested |
+| 6–9 | Matches & tournaments polish, analytics charts, media uploads (Cloudinary), deployment | Not started |
 
 ## Getting started
 

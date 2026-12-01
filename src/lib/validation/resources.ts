@@ -104,15 +104,33 @@ const trainingBase = z.object({
   coachId: z.preprocess((v) => (v === "" ? null : v), id.nullable().optional()),
   cancelled: bool.optional(),
 });
-export const trainingCreateSchema = trainingBase.refine((d) => d.endsAt > d.startsAt, {
-  path: ["endsAt"],
-  message: "End must be after start",
-});
+export const trainingCreateSchema = trainingBase
+  .extend({
+    /** Create the same session every week for this many weeks (1 = just once). */
+    repeatWeeks: optionalInt(1, 26),
+  })
+  .refine((d) => d.endsAt > d.startsAt, {
+    path: ["endsAt"],
+    message: "End must be after start",
+  });
 export const trainingUpdateSchema = trainingBase
   .partial()
   .refine((d) => !d.startsAt || !d.endsAt || d.endsAt > d.startsAt, {
     path: ["endsAt"],
     message: "End must be after start",
+  });
+
+export const RSVP_STATUSES = ["GOING", "MAYBE", "NOT_GOING"] as const;
+export const rsvpSchema = z.object({ status: z.enum(RSVP_STATUSES), note: optionalText(300) });
+
+export const attendanceReportSchema = z
+  .object({
+    from: z.preprocess((v) => (v === "" ? undefined : v), dateOnly.optional()),
+    to: z.preprocess((v) => (v === "" ? undefined : v), dateOnly.optional()),
+  })
+  .refine((d) => !d.from || !d.to || d.to >= d.from, {
+    path: ["to"],
+    message: "End date can't be before start",
   });
 
 export const attendanceBulkSchema = z.object({

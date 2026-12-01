@@ -4,8 +4,11 @@ import { db } from "@/server/db";
 import { AppError, notFound } from "@/server/errors";
 import { type Actor, assertCan } from "@/server/auth/actor";
 import { can } from "@/server/auth/permissions";
+import { randomUUID } from "node:crypto";
 import {
   attendanceBulkSchema,
+  attendanceReportSchema,
+  rsvpSchema,
   trainingCreateSchema,
   trainingUpdateSchema,
 } from "@/lib/validation/resources";
@@ -38,13 +41,28 @@ export async function listTrainings(actor: Actor, params: Record<string, unknown
       include: {
         coach: { select: { id: true, fullName: true } },
         _count: { select: { attendance: true } },
+        rsvps: { select: { status: true, playerId: true } },
       },
       skip,
       take,
     }),
     db.trainingSession.count({ where }),
   ]);
-  return { items, total, page, pageSize };
+  return {
+    // Everyone sees the RSVP totals; only the player's own answer is returned individually.
+    items: items.map(({ rsvps, ...t }) => ({
+      ...t,
+      rsvpCounts: {
+        GOING: rsvps.filter((r) => r.status === "GOING").length,
+        MAYBE: rsvps.filter((r) => r.status === "MAYBE").length,
+        NOT_GOING: rsvps.filter((r) => r.status === "NOT_GOING").length,
+      },
+      myRsvp: rsvps.find((r) => r.playerId === actor.playerId)?.status ?? null,
+    })),
+    total,
+    page,
+    pageSize,
+  };
 }
 
 export async function getTraining(actor: Actor, id: string) {
@@ -57,21 +75,39 @@ export async function getTraining(actor: Actor, id: string) {
   return t;
 }
 
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Creates one session, or a weekly series when `repeatWeeks` > 1. Returns the first session. */
 export async function createTraining(actor: Actor, input: unknown) {
   assertCan(actor, "training:manage");
-  const data = trainingCreateSchema.parse(input);
+  const { repeatWeeks, ...data } = trainingCreateSchema.parse(input);
   await assertCoachInTeam(actor, data.coachId);
-  const t = await db.trainingSession.create({
-    data: { ...data, coachId: data.coachId ?? actor.coachId, teamId: actor.teamId },
-  });
+  const weeks = repeatWeeks ?? 1;
+  const seriesId = weeks > 1 ? randomUUID() : null;
+  const base = { ...data, coachId: data.coachId ?? actor.coachId, teamId: actor.teamId, seriesId };
+  const sessions = await db.$transaction(
+    Array.from({ length: weeks }, (_, i) =>
+      db.trainingSession.create({
+        data: {
+          ...base,
+          startsAt: new Date(data.startsAt.getTime() + i * WEEK_MS),
+          endsAt: new Date(data.endsAt.getTime() + i * WEEK_MS),
+        },
+      }),
+    ),
+  );
+  const first = sessions[0]!;
   await notifyTeam(actor, {
     type: "TRAINING",
-    title: `New training: ${t.title}`,
-    body: `${t.location}`,
-    link: `/training/${t.id}`,
+    title:
+      weeks > 1
+        ? `New weekly training: ${first.title} (${weeks} sessions)`
+        : `New training: ${first.title}`,
+    body: first.location,
+    link: `/training/${first.id}`,
   });
-  await audit(actor.id, "create", "TrainingSession", t.id);
-  return t;
+  await audit(actor.id, "create", "TrainingSession", first.id, { sessions: weeks });
+  return { ...first, sessionsCreated: weeks };
 }
 
 export async function updateTraining(actor: Actor, id: string, input: unknown) {
@@ -97,11 +133,20 @@ export async function updateTraining(actor: Actor, id: string, input: unknown) {
   return t;
 }
 
-export async function deleteTraining(actor: Actor, id: string) {
+/** Deletes one session, or with scope "series" this and all later sessions of its series. */
+export async function deleteTraining(actor: Actor, id: string, scope: "one" | "series" = "one") {
   assertCan(actor, "training:manage");
-  await getTraining(actor, id);
+  const t = await getTraining(actor, id);
+  if (scope === "series" && t.seriesId) {
+    const res = await db.trainingSession.deleteMany({
+      where: { teamId: actor.teamId, seriesId: t.seriesId, startsAt: { gte: t.startsAt } },
+    });
+    await audit(actor.id, "delete_series", "TrainingSession", id, { count: res.count });
+    return { deleted: res.count };
+  }
   await db.trainingSession.delete({ where: { id } });
   await audit(actor.id, "delete", "TrainingSession", id);
+  return { deleted: 1 };
 }
 
 /**
@@ -119,9 +164,14 @@ export async function getAttendance(actor: Actor, trainingId: string) {
       jerseyNumber: true,
       status: true,
       attendance: { where: { trainingId }, select: { status: true, note: true } },
+      rsvps: { where: { trainingId }, select: { status: true, note: true } },
     },
   });
-  return players.map(({ attendance, ...p }) => ({ ...p, attendance: attendance[0] ?? null }));
+  return players.map(({ attendance, rsvps, ...p }) => ({
+    ...p,
+    attendance: attendance[0] ?? null,
+    rsvp: rsvps[0] ?? null,
+  }));
 }
 
 export async function saveAttendance(actor: Actor, trainingId: string, input: unknown) {
@@ -179,4 +229,84 @@ export async function attendanceSummary(actor: Actor, days = 30) {
   const total = groups.reduce((s, g) => s + g._count._all, 0);
   const attended = (counts.PRESENT ?? 0) + (counts.LATE ?? 0);
   return { total, attended, rate: total ? Math.round((attended / total) * 100) : null, counts };
+}
+
+/** A player answers whether they're coming to an upcoming session. */
+export async function setRsvp(actor: Actor, trainingId: string, input: unknown) {
+  if (!actor.playerId) throw new AppError("BAD_REQUEST", "Only players can RSVP");
+  const { status, note } = rsvpSchema.parse(input);
+  const t = await getTraining(actor, trainingId);
+  if (t.cancelled) throw new AppError("BAD_REQUEST", "This session is cancelled");
+  if (t.startsAt.getTime() <= Date.now())
+    throw new AppError("BAD_REQUEST", "RSVP has closed for this session");
+  const rsvp = await db.rsvp.upsert({
+    where: { trainingId_playerId: { trainingId, playerId: actor.playerId } },
+    create: { trainingId, playerId: actor.playerId, status, note: note ?? null },
+    update: { status, note: note ?? null },
+  });
+  return rsvp;
+}
+
+export async function clearRsvp(actor: Actor, trainingId: string) {
+  if (!actor.playerId) throw new AppError("BAD_REQUEST", "Only players can RSVP");
+  await getTraining(actor, trainingId);
+  await db.rsvp.deleteMany({ where: { trainingId, playerId: actor.playerId } });
+}
+
+/**
+ * Per-player attendance over a date range (default: last 90 days), limited to
+ * the players the actor may see. Only sessions that have started count.
+ */
+export async function attendanceReport(actor: Actor, params: Record<string, unknown> = {}) {
+  const { from, to } = attendanceReportSchema.parse(params);
+  const end = to ? new Date(to.getTime() + 24 * 60 * 60 * 1000) : new Date();
+  const start = from ?? new Date(end.getTime() - 90 * 24 * 60 * 60 * 1000);
+  const sessionWhere: Prisma.TrainingSessionWhereInput = {
+    teamId: actor.teamId,
+    cancelled: false,
+    startsAt: { gte: start, lt: end.getTime() < Date.now() ? end : new Date() },
+  };
+  const scope = can(actor.role, "attendance:read:all")
+    ? playerScope(actor)
+    : { id: actor.playerId ?? "__none__" };
+  const [sessions, players, groups] = await Promise.all([
+    db.trainingSession.count({ where: sessionWhere }),
+    db.player.findMany({
+      where: { AND: [scope, { status: { not: "ALUMNI" } }] },
+      orderBy: [{ jerseyNumber: { sort: "asc", nulls: "last" } }, { fullName: "asc" }],
+      select: { id: true, fullName: true, jerseyNumber: true, status: true },
+    }),
+    db.attendance.groupBy({
+      by: ["playerId", "status"],
+      where: { training: sessionWhere, player: scope },
+      _count: { _all: true },
+    }),
+  ]);
+  const rows = players.map((p) => {
+    const c = { PRESENT: 0, LATE: 0, EXCUSED: 0, ABSENT: 0 };
+    for (const g of groups) if (g.playerId === p.id) c[g.status] = g._count._all;
+    const marked = c.PRESENT + c.LATE + c.EXCUSED + c.ABSENT;
+    return {
+      player: p,
+      ...c,
+      marked,
+      rate: marked ? Math.round(((c.PRESENT + c.LATE) / marked) * 100) : null,
+    };
+  });
+  return { from: start, to: new Date(end.getTime() - 1), sessions, rows };
+}
+
+/** The signed-in player's own recent attendance and RSVPs. */
+export async function myAttendance(actor: Actor, take = 20) {
+  if (!actor.playerId) return [];
+  return db.attendance.findMany({
+    where: { playerId: actor.playerId, training: { teamId: actor.teamId } },
+    orderBy: { training: { startsAt: "desc" } },
+    take,
+    select: {
+      status: true,
+      note: true,
+      training: { select: { id: true, title: true, startsAt: true } },
+    },
+  });
 }

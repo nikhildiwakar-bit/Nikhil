@@ -47,8 +47,7 @@ function splitCsv(line: string) {
     else if (ch === "," && !quoted) {
       out.push(cur);
       cur = "";
-    }
-    else cur += ch;
+    } else cur += ch;
   }
   out.push(cur);
   return out.map((s) => s.trim());

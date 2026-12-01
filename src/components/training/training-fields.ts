@@ -44,6 +44,16 @@ export function trainingFields(
     },
     { name: "notes", label: "Notes", type: "textarea", maxLength: 4000, defaultValue: t?.notes },
   ];
+  if (!t)
+    fields.push({
+      name: "repeatWeeks",
+      label: "Repeat weekly for (weeks)",
+      type: "number",
+      min: 1,
+      max: 26,
+      defaultValue: 1,
+      help: "1 = just this session. Up to 26 weeks; each week gets its own session.",
+    });
   if (t)
     fields.push({
       name: "cancelled",

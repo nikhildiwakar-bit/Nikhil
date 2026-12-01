@@ -183,7 +183,7 @@ describe("training & attendance", () => {
 
     const cancel = await admin.patch(`/api/v1/training/${id}`, { cancelled: true });
     expect(cancel.data.cancelled).toBe(true);
-    expect((await admin.del(`/api/v1/training/${id}`)).status).toBe(204);
+    expect((await admin.del(`/api/v1/training/${id}`)).status).toBe(200);
     expect(await db.attendance.count({ where: { trainingId: id } })).toBe(0);
   });
 

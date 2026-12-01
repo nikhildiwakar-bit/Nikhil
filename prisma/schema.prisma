@@ -53,6 +53,12 @@ enum Gender {
   OTHER
 }
 
+enum RsvpStatus {
+  GOING
+  MAYBE
+  NOT_GOING
+}
+
 enum MediaType {
   PHOTO
   VIDEO
@@ -179,6 +185,7 @@ model Player {
   updatedAt        DateTime         @updatedAt
   coaches          Coach[]          @relation("CoachPlayers")
   attendance       Attendance[]
+  rsvps            Rsvp[]
   stats            MatchStatistic[]
 
   // Jersey numbers may repeat (the team has duplicates), so indexed, not unique.
@@ -217,11 +224,15 @@ model TrainingSession {
   location   String       @db.VarChar(200)
   notes      String?      @db.VarChar(4000)
   cancelled  Boolean      @default(false)
+  /// Shared by sessions created together as a weekly series.
+  seriesId   String?      @db.VarChar(40)
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt
   attendance Attendance[]
+  rsvps      Rsvp[]
 
   @@index([teamId, startsAt])
+  @@index([seriesId])
 }
 
 model Attendance {
@@ -236,6 +247,22 @@ model Attendance {
   markedBy   User?            @relation("AttendanceMarkedBy", fields: [markedById], references: [id], onDelete: SetNull)
   createdAt  DateTime         @default(now())
   updatedAt  DateTime         @updatedAt
+
+  @@unique([trainingId, playerId])
+  @@index([playerId])
+}
+
+/// A player's answer to "are you coming?" for an upcoming session.
+model Rsvp {
+  id         String          @id @default(cuid())
+  trainingId String
+  training   TrainingSession @relation(fields: [trainingId], references: [id], onDelete: Cascade)
+  playerId   String
+  player     Player          @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  status     RsvpStatus
+  note       String?         @db.VarChar(300)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
 
   @@unique([trainingId, playerId])
   @@index([playerId])

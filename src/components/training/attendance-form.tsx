@@ -12,7 +12,13 @@ type Row = {
   fullName: string;
   jerseyNumber: number | null;
   attendance: { status: AttendanceStatus } | null;
+  rsvp?: { status: "GOING" | "MAYBE" | "NOT_GOING" } | null;
 };
+const RSVP_HINT = {
+  GOING: "said going",
+  MAYBE: "said maybe",
+  NOT_GOING: "said can't come",
+} as const;
 const STATUSES: { value: AttendanceStatus; label: string; cls: string }[] = [
   {
     value: "PRESENT",
@@ -83,6 +89,11 @@ export function AttendanceForm({ trainingId, rows }: { trainingId: string; rows:
                 {r.jerseyNumber ?? "–"}
               </span>
               {r.fullName}
+              {r.rsvp && (
+                <span className="ml-2 text-xs font-normal text-muted-foreground">
+                  ({RSVP_HINT[r.rsvp.status]})
+                </span>
+              )}
             </span>
             <div
               role="radiogroup"

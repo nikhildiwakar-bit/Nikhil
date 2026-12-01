@@ -2,6 +2,11 @@ import type { Metadata } from "next";
 import { UserCircle } from "lucide-react";
 import { ResourceForm } from "@/components/forms/resource-form";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import Link from "next/link";
+import { AttendanceBadge } from "@/components/data/badges";
+import { Badge } from "@/components/ui/badge";
+import { myAttendance } from "@/server/services/training";
+import { formatDateTime } from "@/lib/format";
 import { PlayerProfile } from "@/components/players/player-profile";
 import { EmptyState } from "@/components/ui/states";
 import { PageHeader } from "@/components/ui/page-header";
@@ -30,10 +35,50 @@ export default async function MePage() {
     load(getPlayerStats(actor, actor.playerId)),
     getTimezone(actor.teamId),
   ]);
+  const history = await myAttendance(actor);
+  const attended = history.filter((h) => h.status === "PRESENT" || h.status === "LATE").length;
+  const myRate = history.length ? Math.round((attended / history.length) * 100) : null;
   return (
     <>
       <PageHeader title="My profile" description="Your details and match statistics." />
       <PlayerProfile player={player} stats={stats} tz={tz} />
+      <Card className="mt-6">
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
+          <CardTitle>My training attendance</CardTitle>
+          {myRate != null && (
+            <Badge tone={myRate >= 75 ? "success" : myRate >= 50 ? "warning" : "danger"}>
+              {myRate}% attended
+            </Badge>
+          )}
+        </CardHeader>
+        <CardContent>
+          {history.length === 0 ? (
+            <p className="py-4 text-center text-sm text-muted-foreground">
+              No attendance recorded yet.
+            </p>
+          ) : (
+            <ul className="divide-y">
+              {history.map((h) => (
+                <li
+                  key={h.training.id}
+                  className="flex items-center justify-between gap-3 py-2 text-sm"
+                >
+                  <Link
+                    href={`/training/${h.training.id}`}
+                    className="min-w-0 truncate hover:text-primary hover:underline"
+                  >
+                    {h.training.title}{" "}
+                    <span className="text-muted-foreground">
+                      · {formatDateTime(h.training.startsAt, tz)}
+                    </span>
+                  </Link>
+                  <AttendanceBadge status={h.status} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardContent>
+      </Card>
       <Card className="mt-6">
         <CardHeader>
           <CardTitle>My contact details</CardTitle>

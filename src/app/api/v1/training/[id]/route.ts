@@ -6,4 +6,6 @@ export const GET = route<P>(async (actor, { params }) => getTraining(actor, para
 export const PATCH = route<P>(async (actor, { params, body }) =>
   updateTraining(actor, params.id, await body()),
 );
-export const DELETE = route<P>(async (actor, { params }) => deleteTraining(actor, params.id));
+export const DELETE = route<P>(async (actor, { params, query }) =>
+  deleteTraining(actor, params.id, query.scope === "series" ? "series" : "one"),
+);

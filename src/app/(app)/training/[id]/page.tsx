@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { Trash2 } from "lucide-react";
+import { Repeat, Trash2 } from "lucide-react";
+import { RsvpButtons } from "@/components/training/rsvp-buttons";
 import { AttendanceBadge } from "@/components/data/badges";
 import { ActionButton } from "@/components/forms/action-button";
 import { ResourceForm } from "@/components/forms/resource-form";
@@ -30,6 +31,11 @@ export default async function TrainingDetailPage({ params }: { params: Promise<{
   const attendanceOpen = t.startsAt.getTime() <= Date.now() + 24 * 60 * 60 * 1000;
   const coaches = canManage ? await load(listCoaches(actor)) : [];
   const mine = rows.find((r) => r.id === actor.playerId);
+  const rsvpOpen = !t.cancelled && t.startsAt.getTime() > Date.now();
+  const going = rows.filter((r) => r.rsvp?.status === "GOING");
+  const maybe = rows.filter((r) => r.rsvp?.status === "MAYBE");
+  const out = rows.filter((r) => r.rsvp?.status === "NOT_GOING");
+  const noReply = rows.filter((r) => !r.rsvp);
   return (
     <>
       <PageHeader
@@ -37,16 +43,30 @@ export default async function TrainingDetailPage({ params }: { params: Promise<{
         description={`${formatDateTime(t.startsAt, tz)}–${formatTime(t.endsAt, tz)} · ${t.location}${t.coach ? ` · Coach: ${t.coach.fullName}` : ""}`}
         actions={
           canManage && (
-            <ActionButton
-              variant="danger"
-              method="DELETE"
-              url={`/api/v1/training/${id}`}
-              confirm="Delete this session and its attendance records?"
-              successMessage="Session deleted"
-              redirectTo="/training"
-            >
-              <Trash2 className="h-4 w-4" /> Delete
-            </ActionButton>
+            <>
+              {t.seriesId && (
+                <ActionButton
+                  variant="outline"
+                  method="DELETE"
+                  url={`/api/v1/training/${id}?scope=series`}
+                  confirm="Delete this session and every later session in this weekly series (with their attendance and RSVPs)?"
+                  successMessage="Series sessions deleted"
+                  redirectTo="/training"
+                >
+                  <Repeat className="h-4 w-4" /> Delete this & later
+                </ActionButton>
+              )}
+              <ActionButton
+                variant="danger"
+                method="DELETE"
+                url={`/api/v1/training/${id}`}
+                confirm="Delete this session and its attendance records?"
+                successMessage="Session deleted"
+                redirectTo="/training"
+              >
+                <Trash2 className="h-4 w-4" /> Delete
+              </ActionButton>
+            </>
           )
         }
       />
@@ -56,6 +76,60 @@ export default async function TrainingDetailPage({ params }: { params: Promise<{
         </Badge>
       )}
       {t.notes && <Card className="mb-6 whitespace-pre-wrap p-5 text-sm">{t.notes}</Card>}
+
+      {actor.playerId && rsvpOpen && (
+        <Card className="mb-6 flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="font-medium">Are you coming?</p>
+            <p className="text-sm text-muted-foreground">Tap again to clear your answer.</p>
+          </div>
+          <RsvpButtons trainingId={id} current={mine?.rsvp?.status ?? null} />
+        </Card>
+      )}
+
+      {canMark && !t.cancelled && (
+        <Card className="mb-6">
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
+            <CardTitle>RSVPs</CardTitle>
+            <div className="flex gap-1.5">
+              <Badge tone="success">{going.length} going</Badge>
+              <Badge tone="warning">{maybe.length} maybe</Badge>
+              <Badge tone="danger">{out.length} out</Badge>
+              <Badge>{noReply.length} no reply</Badge>
+            </div>
+          </CardHeader>
+          <CardContent className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            {(
+              [
+                ["Going", going],
+                ["Maybe", maybe],
+                ["Can't make it", out],
+                ["No reply", noReply],
+              ] as const
+            ).map(([label, list]) => (
+              <div key={label}>
+                <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  {label}
+                </p>
+                {list.length ? (
+                  <ul className="space-y-0.5">
+                    {list.map((p) => (
+                      <li key={p.id}>
+                        {p.fullName}
+                        {p.rsvp?.note && (
+                          <span className="text-muted-foreground"> · {p.rsvp.note}</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-muted-foreground">—</p>
+                )}
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       {canMark ? (
         <Card>

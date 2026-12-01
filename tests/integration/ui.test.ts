@@ -199,6 +199,44 @@ describe("browser: Phase 4 management", () => {
   });
 });
 
+describe("browser: Phase 5 training", () => {
+  it("player RSVPs from the training list", async () => {
+    const [ctx, page, errors] = await newPage({
+      viewport: { width: 1280, height: 900 },
+      deviceScaleFactor: 2,
+      colorScheme: "dark",
+    });
+    await login(page, users.player);
+    await page.waitForURL("**/me");
+    await page.goto("/training");
+    const group = page.getByRole("radiogroup", { name: "Are you coming?" }).first();
+    await group.getByRole("radio", { name: "Going" }).click();
+    await page.getByText("RSVP saved").waitFor();
+    await expect
+      .poll(() => group.getByRole("radio", { name: "Going" }).getAttribute("aria-checked"))
+      .toBe("true");
+    await shot(page, "training-rsvp-player");
+    expect(errors).toEqual([]);
+    await ctx.close();
+  });
+
+  it("coach sees the attendance report", async () => {
+    const [ctx, page, errors] = await newPage({
+      viewport: { width: 1280, height: 900 },
+      deviceScaleFactor: 2,
+      colorScheme: "dark",
+    });
+    await login(page, users.coach);
+    await page.waitForURL("**/training");
+    expect(await page.getByRole("link", { name: "Attendance report" }).getAttribute("href")).toBe("/training/report");
+    await page.goto("/training/report");
+    await page.getByText("Team attendance").waitFor();
+    await shot(page, "attendance-report");
+    expect(errors).toEqual([]);
+    await ctx.close();
+  });
+});
+
 describe("browser: responsive layout", () => {
   it("works on a phone: no horizontal scroll, bottom nav, drawer navigation", async () => {
     const [ctx, page, errors] = await newPage({ ...devices["iPhone 13"], colorScheme: "dark" });
