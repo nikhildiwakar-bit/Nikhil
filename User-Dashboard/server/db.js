@@ -1,0 +1,221 @@
+'use strict';
+// Database layer: schema, constraints and a small transaction helper.
+// All timestamps are UTC ISO-8601 strings. work_date / dates are 'YYYY-MM-DD' in the org timezone.
+process.removeAllListeners('warning'); // silence node:sqlite ExperimentalWarning only
+const { DatabaseSync } = require('node:sqlite');
+
+const SCHEMA = `
+PRAGMA foreign_keys = ON;
+PRAGMA journal_mode = WAL;
+
+CREATE TABLE IF NOT EXISTS organization (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  name TEXT NOT NULL,
+  timezone TEXT NOT NULL DEFAULT 'Asia/Kolkata',
+  working_days TEXT NOT NULL DEFAULT '1,2,3,4,5',      -- ISO weekdays, 1 = Monday
+  default_shift_id INTEGER REFERENCES shifts(id) ON DELETE SET NULL,
+  allow_self_checkin INTEGER NOT NULL DEFAULT 1 CHECK (allow_self_checkin IN (0,1)),
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS departments (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 80),
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS departments_name_ci ON departments(lower(name));
+
+CREATE TABLE IF NOT EXISTS shifts (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 60),
+  start_time TEXT NOT NULL CHECK (start_time GLOB '[0-2][0-9]:[0-5][0-9]'),
+  end_time TEXT NOT NULL CHECK (end_time GLOB '[0-2][0-9]:[0-5][0-9]'),
+  break_minutes INTEGER NOT NULL DEFAULT 0 CHECK (break_minutes BETWEEN 0 AND 240),
+  grace_minutes INTEGER NOT NULL DEFAULT 0 CHECK (grace_minutes BETWEEN 0 AND 120),
+  full_day_minutes INTEGER NOT NULL CHECK (full_day_minutes BETWEEN 1 AND 1440),
+  half_day_minutes INTEGER NOT NULL CHECK (half_day_minutes BETWEEN 1 AND 1440),
+  active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+  created_at TEXT NOT NULL,
+  CHECK (half_day_minutes <= full_day_minutes)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS shifts_name_ci ON shifts(lower(name));
+
+CREATE TABLE IF NOT EXISTS employees (
+  id INTEGER PRIMARY KEY,
+  code TEXT NOT NULL CHECK (length(trim(code)) BETWEEN 1 AND 20),
+  full_name TEXT NOT NULL CHECK (length(trim(full_name)) BETWEEN 1 AND 100),
+  department_id INTEGER REFERENCES departments(id) ON DELETE RESTRICT,
+  designation TEXT NOT NULL DEFAULT '' CHECK (length(designation) <= 80),
+  email TEXT NOT NULL CHECK (length(email) <= 254),
+  phone TEXT NOT NULL DEFAULT '' CHECK (length(phone) <= 20),
+  joining_date TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','on_notice','inactive')),
+  shift_id INTEGER REFERENCES shifts(id) ON DELETE RESTRICT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS employees_code_ci ON employees(lower(code));
+CREATE UNIQUE INDEX IF NOT EXISTS employees_email_ci ON employees(lower(email));
+
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY,
+  username TEXT NOT NULL CHECK (length(username) BETWEEN 3 AND 32
+    AND username NOT GLOB '*[^a-z0-9._-]*'),            -- lowercase letters, digits, . _ -
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('super_admin','hr_admin','employee')),
+  employee_id INTEGER UNIQUE REFERENCES employees(id) ON DELETE SET NULL,
+  display_name TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+  must_change_password INTEGER NOT NULL DEFAULT 0 CHECK (must_change_password IN (0,1)),
+  created_at TEXT NOT NULL,
+  last_login_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS users_username ON users(username);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS role_permissions (
+  role TEXT NOT NULL CHECK (role IN ('hr_admin','employee')),
+  permission TEXT NOT NULL,
+  PRIMARY KEY (role, permission)
+);
+
+CREATE TABLE IF NOT EXISTS attendance (
+  id INTEGER PRIMARY KEY,
+  employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+  work_date TEXT NOT NULL,
+  shift_id INTEGER REFERENCES shifts(id) ON DELETE SET NULL,
+  check_in_at TEXT,
+  check_out_at TEXT,
+  status TEXT NOT NULL CHECK (status IN ('present','half_day','absent','on_leave')),
+  late_minutes INTEGER NOT NULL DEFAULT 0 CHECK (late_minutes >= 0),
+  early_minutes INTEGER NOT NULL DEFAULT 0 CHECK (early_minutes >= 0),
+  worked_minutes INTEGER NOT NULL DEFAULT 0 CHECK (worked_minutes >= 0),
+  leave_request_id INTEGER REFERENCES leave_requests(id) ON DELETE SET NULL,
+  source TEXT NOT NULL CHECK (source IN ('self','admin','correction','leave')),
+  corrected INTEGER NOT NULL DEFAULT 0 CHECK (corrected IN (0,1)),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (employee_id, work_date),
+  CHECK (check_out_at IS NULL OR check_in_at IS NOT NULL),
+  CHECK (check_out_at IS NULL OR check_out_at > check_in_at)
+);
+-- Business rule: an employee cannot have more than one active (open) check-in session.
+CREATE UNIQUE INDEX IF NOT EXISTS attendance_one_open_session
+  ON attendance(employee_id) WHERE check_in_at IS NOT NULL AND check_out_at IS NULL;
+CREATE INDEX IF NOT EXISTS attendance_date ON attendance(work_date);
+
+CREATE TABLE IF NOT EXISTS leave_types (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 60),
+  annual_quota INTEGER NOT NULL CHECK (annual_quota BETWEEN 0 AND 365),
+  paid INTEGER NOT NULL DEFAULT 1 CHECK (paid IN (0,1)),
+  active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS leave_types_name_ci ON leave_types(lower(name));
+
+CREATE TABLE IF NOT EXISTS leave_requests (
+  id INTEGER PRIMARY KEY,
+  employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+  leave_type_id INTEGER NOT NULL REFERENCES leave_types(id) ON DELETE RESTRICT,
+  from_date TEXT NOT NULL,
+  to_date TEXT NOT NULL,
+  days INTEGER NOT NULL CHECK (days >= 1),
+  reason TEXT NOT NULL CHECK (length(trim(reason)) BETWEEN 1 AND 500),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','cancelled')),
+  decided_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  decided_at TEXT,
+  decision_note TEXT CHECK (decision_note IS NULL OR length(decision_note) <= 500),
+  created_at TEXT NOT NULL,
+  CHECK (to_date >= from_date)
+);
+CREATE INDEX IF NOT EXISTS leave_requests_emp ON leave_requests(employee_id, status);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id INTEGER PRIMARY KEY,
+  at TEXT NOT NULL,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  user_name TEXT NOT NULL,
+  action TEXT NOT NULL,
+  entity TEXT NOT NULL,
+  entity_id INTEGER,
+  before_json TEXT,
+  after_json TEXT,
+  reason TEXT
+);
+CREATE INDEX IF NOT EXISTS audit_at ON audit_log(at);
+-- The audit log is append-only.
+CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit_log
+  BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit_log
+  BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END;
+`;
+
+// Numbered migrations, applied once each in order (tracked in PRAGMA user_version).
+const MIGRATIONS = [
+  // 1: office locations, geofenced check-in, GPS evidence on every attendance row.
+  `CREATE TABLE IF NOT EXISTS locations (
+     id INTEGER PRIMARY KEY,
+     name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 80),
+     address TEXT NOT NULL DEFAULT '' CHECK (length(address) <= 200),
+     latitude REAL NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+     longitude REAL NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+     radius_m INTEGER NOT NULL CHECK (radius_m BETWEEN 20 AND 5000),
+     active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0,1)),
+     created_at TEXT NOT NULL
+   );
+   CREATE UNIQUE INDEX IF NOT EXISTS locations_name_ci ON locations(lower(name));
+   ALTER TABLE employees ADD COLUMN location_id INTEGER REFERENCES locations(id) ON DELETE RESTRICT;
+   ALTER TABLE organization ADD COLUMN require_location INTEGER NOT NULL DEFAULT 1 CHECK (require_location IN (0,1));
+   ALTER TABLE organization ADD COLUMN max_accuracy_m INTEGER NOT NULL DEFAULT 100 CHECK (max_accuracy_m BETWEEN 10 AND 1000);
+   ALTER TABLE attendance ADD COLUMN check_in_location_id INTEGER REFERENCES locations(id) ON DELETE SET NULL;
+   ALTER TABLE attendance ADD COLUMN check_in_lat REAL;
+   ALTER TABLE attendance ADD COLUMN check_in_lng REAL;
+   ALTER TABLE attendance ADD COLUMN check_in_accuracy_m INTEGER;
+   ALTER TABLE attendance ADD COLUMN check_in_distance_m INTEGER;
+   ALTER TABLE attendance ADD COLUMN check_out_location_id INTEGER REFERENCES locations(id) ON DELETE SET NULL;
+   ALTER TABLE attendance ADD COLUMN check_out_lat REAL;
+   ALTER TABLE attendance ADD COLUMN check_out_lng REAL;
+   ALTER TABLE attendance ADD COLUMN check_out_accuracy_m INTEGER;
+   ALTER TABLE attendance ADD COLUMN check_out_distance_m INTEGER;
+   CREATE INDEX IF NOT EXISTS employees_location ON employees(location_id);`,
+  // 2: HR/Admin gets the new locations permission on databases that already had a permission matrix.
+  `INSERT OR IGNORE INTO role_permissions (role, permission)
+     SELECT 'hr_admin', 'locations.manage' WHERE EXISTS (SELECT 1 FROM role_permissions);`,
+];
+
+function openDb(file) {
+  const db = new DatabaseSync(file);
+  db.exec(SCHEMA);
+  let version = db.prepare('PRAGMA user_version').get().user_version;
+  while (version < MIGRATIONS.length) {
+    tx(db, () => {
+      db.exec(MIGRATIONS[version]);
+      db.exec(`PRAGMA user_version = ${version + 1}`);
+    });
+    version += 1;
+  }
+  return db;
+}
+
+// Run fn inside a transaction; rolls back on any throw.
+function tx(db, fn) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const out = fn();
+    db.exec('COMMIT');
+    return out;
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
+}
+
+const nowIso = () => new Date().toISOString();
+
+module.exports = { openDb, tx, nowIso };

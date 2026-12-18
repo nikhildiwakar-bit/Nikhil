@@ -1,0 +1,47 @@
+'use strict';
+// Role-based access control. Super Admin has every permission (not editable).
+// HR/Admin and Employee permissions live in role_permissions and are editable by a Super Admin.
+
+const PERMISSIONS = {
+  'dashboard.org': 'View the organization dashboard',
+  'employees.view': 'View employees',
+  'employees.manage': 'Add and edit employees',
+  'attendance.self': 'Check in / check out and view own attendance',
+  'attendance.view_all': 'View everyone\'s attendance',
+  'attendance.correct': 'Correct attendance records (audited)',
+  'leave.apply': 'Apply for leave and view own leave',
+  'leave.approve': 'Approve or reject leave requests',
+  'leave_types.manage': 'Manage leave types',
+  'shifts.manage': 'Create shifts and assign them',
+  'locations.manage': 'Manage office locations (geofences)',
+  'reports.view': 'View reports',
+  'reports.export': 'Export reports to Excel and PDF',
+  'audit.view': 'View the audit log',
+  'settings.manage': 'Change organization settings and attendance rules',
+  'users.manage': 'Manage user accounts, roles and permissions',
+};
+
+// Permissions only a Super Admin may ever hold (cannot be granted to other roles).
+const SUPER_ONLY = new Set(['settings.manage', 'users.manage']);
+
+const DEFAULTS = {
+  hr_admin: Object.keys(PERMISSIONS).filter((p) => !SUPER_ONLY.has(p)),
+  employee: ['attendance.self', 'leave.apply'],
+};
+
+const ROLES = { super_admin: 'Super Admin', hr_admin: 'HR/Admin', employee: 'Employee' };
+
+function seedPermissions(db) {
+  const count = db.prepare('SELECT COUNT(*) c FROM role_permissions').get().c;
+  if (count > 0) return;
+  const ins = db.prepare('INSERT INTO role_permissions (role, permission) VALUES (?, ?)');
+  for (const [role, perms] of Object.entries(DEFAULTS)) for (const p of perms) ins.run(role, p);
+}
+
+function permissionsFor(db, role) {
+  if (role === 'super_admin') return Object.keys(PERMISSIONS);
+  return db.prepare('SELECT permission FROM role_permissions WHERE role = ?').all(role)
+    .map((r) => r.permission).filter((p) => PERMISSIONS[p]);
+}
+
+module.exports = { PERMISSIONS, SUPER_ONLY, DEFAULTS, ROLES, seedPermissions, permissionsFor };

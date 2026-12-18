@@ -1,0 +1,228 @@
+'use strict';
+const { tx, nowIso } = require('../db');
+const { validate, HttpError } = require('../validate');
+const rules = require('../rules');
+const { localToUtcMs, hhmmToMin, isValidDate, addDays } = require('../time');
+const { buildDays, todayLocal, shiftFor } = require('../services/roster');
+const geo = require('../geo');
+
+const MAX_OPEN_HOURS = 20; // an open session older than this can only be closed by a correction
+
+module.exports = function attendanceRoutes(api, ctx) {
+  const { db, can } = ctx;
+
+  function myEmployee(req) {
+    if (!req.user.employee_id) throw new HttpError(409, 'Your account is not linked to an employee record, so you cannot check in.');
+    const e = db.prepare('SELECT * FROM employees WHERE id = ?').get(req.user.employee_id);
+    if (!e) throw new HttpError(409, 'Your employee record was not found.');
+    return e;
+  }
+
+  // Locations this employee may check in at: their own, or every active location when none is assigned.
+  function allowedLocations(e) {
+    if (e.location_id) return db.prepare('SELECT * FROM locations WHERE id = ? AND active = 1').all(e.location_id);
+    return db.prepare('SELECT * FROM locations WHERE active = 1').all();
+  }
+
+  // Server-side geofence decision. Refused attempts are written to the audit log, then refused.
+  function locate(req, e, org, action) {
+    const sent = req.body && req.body.latitude != null;
+    if (!org.require_location) {
+      if (!sent) return {};
+      const pos = geo.readPosition(req.body);
+      if (pos.error) return {};
+      const g = geo.checkGeofence(pos, allowedLocations(e), 100000);
+      return { location_id: g.ok ? g.location.id : null, lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy, distance: g.distance_m ?? null };
+    }
+    const pos = geo.readPosition(req.body);
+    if (pos.error) throw new HttpError(400, pos.error);
+    const g = geo.checkGeofence(pos, allowedLocations(e), org.max_accuracy_m);
+    if (!g.ok) {
+      ctx.audit(req, `${action}_refused`, 'attendance', null, null,
+        { employee_id: e.id, latitude: pos.lat, longitude: pos.lng, accuracy_m: pos.accuracy, nearest: g.nearest ? g.nearest.name : null, distance_m: g.distance_m ?? null }, g.message);
+      throw new HttpError(403, g.message);
+    }
+    return { location_id: g.location.id, location_name: g.location.name, lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy, distance: g.distance_m };
+  }
+
+  const openSession = (employeeId) =>
+    db.prepare('SELECT * FROM attendance WHERE employee_id = ? AND check_in_at IS NOT NULL AND check_out_at IS NULL').get(employeeId);
+
+  // ---------- Self check-in / check-out (server clock only) ----------
+  api.get('/attendance/me/today', can('attendance.self'), (req, res) => {
+    if (!req.user.employee_id) return res.json({ linked: false });
+    const e = myEmployee(req);
+    const org = ctx.org();
+    const shift = shiftFor(db, e, org);
+    const today = todayLocal(ctx);
+    const open = openSession(e.id);
+    const rec = open || db.prepare('SELECT * FROM attendance WHERE employee_id = ? AND work_date = ?').get(e.id, today);
+    const locs = allowedLocations(e).map((l) => ({ id: l.id, name: l.name, address: l.address, latitude: l.latitude, longitude: l.longitude, radius_m: l.radius_m }));
+    const recLoc = rec && rec.check_in_location_id ? db.prepare('SELECT name FROM locations WHERE id = ?').get(rec.check_in_location_id) : null;
+    res.json({ linked: true, today, shift, record: rec ? { ...rec, check_in_location_name: recLoc ? recLoc.name : null } : null, open: !!open,
+      allow_self_checkin: !!org.allow_self_checkin, require_location: !!org.require_location, max_accuracy_m: org.max_accuracy_m,
+      locations: locs, employee: { code: e.code, full_name: e.full_name }, server_time: new Date(ctx.now()).toISOString() });
+  });
+
+  api.post('/attendance/check-in', can('attendance.self'), (req, res) => {
+    const e = myEmployee(req);
+    const org = ctx.org();
+    if (!org.allow_self_checkin) throw new HttpError(403, 'Self check-in is turned off. Ask HR to record your attendance.');
+    if (e.status === 'inactive') throw new HttpError(403, 'Inactive employees cannot check in.');
+    const nowMs = ctx.now();
+    const tz = org.timezone;
+    const shift = shiftFor(db, e, org);
+    const workDate = rules.workDateFor(nowMs, shift, tz);
+    if (workDate < e.joining_date) throw new HttpError(409, 'You cannot check in before your joining date.');
+    if (openSession(e.id)) throw new HttpError(409, 'You are already checked in. Check out first.');
+    const where = locate(req, e, org, 'check_in');
+    const rec = tx(db, () => {
+      if (openSession(e.id)) throw new HttpError(409, 'You are already checked in. Check out first.');
+      const existing = db.prepare('SELECT * FROM attendance WHERE employee_id = ? AND work_date = ?').get(e.id, workDate);
+      if (existing) {
+        if (existing.status === 'on_leave') throw new HttpError(409, 'You are on approved leave today. Ask HR to cancel the leave to check in.');
+        throw new HttpError(409, 'You have already checked in and out today. Ask HR if this needs correcting.');
+      }
+      const ev = rules.evaluate({ checkInMs: nowMs, checkOutMs: null, shift, workDate, tz });
+      const at = new Date(nowMs).toISOString();
+      const r = db.prepare(`INSERT INTO attendance (employee_id, work_date, shift_id, check_in_at, status, late_minutes, source,
+                              check_in_location_id, check_in_lat, check_in_lng, check_in_accuracy_m, check_in_distance_m, created_at, updated_at)
+                            VALUES (?, ?, ?, ?, ?, ?, 'self', ?, ?, ?, ?, ?, ?, ?)`)
+        .run(e.id, workDate, shift ? shift.id : null, at, ev.status, ev.late_minutes,
+          where.location_id ?? null, where.lat ?? null, where.lng ?? null, where.accuracy ?? null, where.distance ?? null, nowIso(), nowIso());
+      const row = db.prepare('SELECT * FROM attendance WHERE id = ?').get(r.lastInsertRowid);
+      ctx.audit(req, 'check_in', 'attendance', row.id, null, { employee_id: e.id, work_date: workDate, check_in_at: at, late_minutes: ev.late_minutes,
+        location: where.location_name || null, distance_m: where.distance ?? null, accuracy_m: where.accuracy ?? null });
+      return row;
+    });
+    res.status(201).json(rec);
+  });
+
+  api.post('/attendance/check-out', can('attendance.self'), (req, res) => {
+    const e = myEmployee(req);
+    const nowMs = ctx.now();
+    const org = ctx.org();
+    const tz = org.timezone;
+    if (!openSession(e.id)) throw new HttpError(409, 'You are not checked in. Check-out must follow a check-in.');
+    const where = locate(req, e, org, 'check_out');
+    const rec = tx(db, () => {
+      const open = openSession(e.id);
+      if (!open) throw new HttpError(409, 'You are not checked in. Check-out must follow a check-in.');
+      const inMs = Date.parse(open.check_in_at);
+      if (nowMs <= inMs) throw new HttpError(409, 'Check-out time must be after check-in time.');
+      if (nowMs - inMs > MAX_OPEN_HOURS * 3600000) {
+        throw new HttpError(409, `This check-in is more than ${MAX_OPEN_HOURS} hours old. Ask HR to correct the record.`);
+      }
+      const shift = open.shift_id ? db.prepare('SELECT * FROM shifts WHERE id = ?').get(open.shift_id) : null;
+      const ev = rules.evaluate({ checkInMs: inMs, checkOutMs: nowMs, shift, workDate: open.work_date, tz });
+      const at = new Date(nowMs).toISOString();
+      db.prepare(`UPDATE attendance SET check_out_at = ?, status = ?, late_minutes = ?, early_minutes = ?, worked_minutes = ?,
+                    check_out_location_id = ?, check_out_lat = ?, check_out_lng = ?, check_out_accuracy_m = ?, check_out_distance_m = ?, updated_at = ? WHERE id = ?`)
+        .run(at, ev.status, ev.late_minutes, ev.early_minutes, ev.worked_minutes,
+          where.location_id ?? null, where.lat ?? null, where.lng ?? null, where.accuracy ?? null, where.distance ?? null, nowIso(), open.id);
+      ctx.audit(req, 'check_out', 'attendance', open.id, null, { employee_id: e.id, work_date: open.work_date, check_out_at: at, ...ev,
+        location: where.location_name || null, distance_m: where.distance ?? null, accuracy_m: where.accuracy ?? null });
+      return db.prepare('SELECT * FROM attendance WHERE id = ?').get(open.id);
+    });
+    res.json(rec);
+  });
+
+  // ---------- Records ----------
+  function rangeFromQuery(q) {
+    const today = todayLocal(ctx);
+    const from = isValidDate(q.from) ? q.from : (isValidDate(q.date) ? q.date : today);
+    const to = isValidDate(q.to) ? q.to : (isValidDate(q.date) ? q.date : from);
+    if (to < from) throw new HttpError(400, '"To" date must be on or after "From" date.');
+    if (addDays(from, 366) < to) throw new HttpError(400, 'Choose a range of at most one year.');
+    return { from, to };
+  }
+
+  // Everyone's records (with computed absences). Employees without view_all only see themselves.
+  api.get('/attendance', can('attendance.view_all', 'attendance.self'), (req, res) => {
+    const { from, to } = rangeFromQuery(req.query);
+    let employeeId = req.query.employee_id ? Number(req.query.employee_id) : null;
+    if (!req.perms.has('attendance.view_all')) {
+      if (!req.user.employee_id) return res.json({ from, to, rows: [] });
+      employeeId = req.user.employee_id;
+    }
+    let rows = buildDays(ctx, { from, to, employeeId, departmentId: req.query.department_id ? Number(req.query.department_id) : null });
+    if (req.query.status) rows = rows.filter((r) => r.status === req.query.status);
+    if (req.query.late === '1') rows = rows.filter((r) => r.late_minutes > 0);
+    if (req.query.q) {
+      const q = String(req.query.q).toLowerCase();
+      rows = rows.filter((r) => r.full_name.toLowerCase().includes(q) || r.code.toLowerCase().includes(q));
+    }
+    rows.sort((a, b) => (b.date.localeCompare(a.date)) || a.code.localeCompare(b.code));
+    res.json({ from, to, rows });
+  });
+
+  // ---------- Manual correction (audited) ----------
+  // mode 'times': set check-in (and optional check-out); status is calculated from the shift rules.
+  // mode 'absent': mark the day absent (clears times).
+  api.put('/attendance/correct', can('attendance.correct'), (req, res) => {
+    const v = validate(req.body, {
+      employee_id: { type: 'int', required: true, min: 1, label: 'Employee' },
+      work_date: { type: 'date', required: true, label: 'Date' },
+      mode: { type: 'enum', required: true, values: ['times', 'absent'], label: 'Correction type' },
+      check_in: { type: 'datetime', label: 'Check-in' },
+      check_out: { type: 'datetime', label: 'Check-out' },
+      reason: { type: 'string', required: true, min: 5, max: 500, label: 'Reason' },
+    });
+    const fieldErr = (f) => new HttpError(400, 'Please fix the highlighted fields.', f);
+    const e = db.prepare('SELECT * FROM employees WHERE id = ?').get(v.employee_id);
+    if (!e) throw fieldErr({ employee_id: 'Employee not found.' });
+    if (req.user.employee_id === e.id) throw new HttpError(403, 'You cannot correct your own attendance. Ask another administrator.');
+    const today = todayLocal(ctx);
+    if (v.work_date > today) throw fieldErr({ work_date: 'You cannot correct a future date.' });
+    if (v.work_date < e.joining_date) throw fieldErr({ work_date: 'This date is before the employee joined.' });
+    const org = ctx.org();
+    const tz = org.timezone;
+    const nowMs = ctx.now();
+
+    const result = tx(db, () => {
+      const before = db.prepare('SELECT * FROM attendance WHERE employee_id = ? AND work_date = ?').get(e.id, v.work_date) || null;
+      if (before && before.status === 'on_leave') throw new HttpError(409, 'This day is approved leave. Cancel the leave request instead.');
+      const shift = before && before.shift_id ? db.prepare('SELECT * FROM shifts WHERE id = ?').get(before.shift_id) : shiftFor(db, e, org);
+      let fields;
+      if (v.mode === 'absent') {
+        fields = { check_in_at: null, check_out_at: null, status: 'absent', late_minutes: 0, early_minutes: 0, worked_minutes: 0 };
+      } else {
+        if (!v.check_in) throw fieldErr({ check_in: 'Check-in is required.' });
+        const inMs = localToUtcMs(v.check_in.slice(0, 10), hhmmToMin(v.check_in.slice(11)), tz);
+        const outMs = v.check_out ? localToUtcMs(v.check_out.slice(0, 10), hhmmToMin(v.check_out.slice(11)), tz) : null;
+        if (inMs > nowMs) throw fieldErr({ check_in: 'Check-in cannot be in the future.' });
+        if (outMs != null && outMs > nowMs) throw fieldErr({ check_out: 'Check-out cannot be in the future.' });
+        if (outMs != null && outMs <= inMs) throw fieldErr({ check_out: 'Check-out must be after check-in.' });
+        if (outMs != null && outMs - inMs > 24 * 3600000) throw fieldErr({ check_out: 'A session cannot be longer than 24 hours.' });
+        if (rules.workDateFor(inMs, shift, tz) !== v.work_date) throw fieldErr({ check_in: `Check-in must fall on ${v.work_date} (or inside that date's overnight shift).` });
+        const ev = rules.evaluate({ checkInMs: inMs, checkOutMs: outMs, shift, workDate: v.work_date, tz });
+        fields = { check_in_at: new Date(inMs).toISOString(), check_out_at: outMs != null ? new Date(outMs).toISOString() : null, ...ev };
+        if (outMs == null) {
+          const other = openSession(e.id);
+          if (other && (!before || other.id !== before.id)) throw new HttpError(409, `This employee already has an open check-in on ${other.work_date}. Close it first.`);
+        }
+      }
+      let id;
+      if (before) {
+        db.prepare(`UPDATE attendance SET check_in_at=?, check_out_at=?, status=?, late_minutes=?, early_minutes=?, worked_minutes=?, source='correction', corrected=1, updated_at=? WHERE id=?`)
+          .run(fields.check_in_at, fields.check_out_at, fields.status, fields.late_minutes, fields.early_minutes, fields.worked_minutes, nowIso(), before.id);
+        id = before.id;
+      } else {
+        const r = db.prepare(`INSERT INTO attendance (employee_id, work_date, shift_id, check_in_at, check_out_at, status, late_minutes, early_minutes, worked_minutes, source, corrected, created_at, updated_at)
+                              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'correction', 1, ?, ?)`)
+          .run(e.id, v.work_date, shift ? shift.id : null, fields.check_in_at, fields.check_out_at, fields.status, fields.late_minutes, fields.early_minutes, fields.worked_minutes, nowIso(), nowIso());
+        id = Number(r.lastInsertRowid);
+      }
+      const after = db.prepare('SELECT * FROM attendance WHERE id = ?').get(id);
+      ctx.audit(req, 'correct', 'attendance', id, before, after, v.reason);
+      return after;
+    });
+    res.json(result);
+  });
+
+  // Audit trail of one attendance record (for the correction dialog).
+  api.get('/attendance/:id/history', can('attendance.view_all'), (req, res) => {
+    res.json(db.prepare("SELECT * FROM audit_log WHERE entity = 'attendance' AND entity_id = ? ORDER BY id DESC").all(Number(req.params.id)));
+  });
+
+};

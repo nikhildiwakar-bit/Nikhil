@@ -1,0 +1,63 @@
+'use strict';
+const { tx, nowIso } = require('../db');
+const { validate, HttpError } = require('../validate');
+
+module.exports = function locationRoutes(api, ctx) {
+  const { db, can } = ctx;
+  const fieldErr = (f) => new HttpError(400, 'Please fix the highlighted fields.', f);
+
+  const spec = {
+    name: { type: 'string', required: true, max: 80, label: 'Location name' },
+    address: { type: 'string', max: 200, default: '', label: 'Address' },
+    radius_m: { type: 'int', required: true, min: 20, max: 5000, label: 'Allowed radius (metres)' },
+    active: { type: 'bool', default: true },
+  };
+  function coords(body) {
+    const f = {};
+    const lat = Number(body.latitude); const lng = Number(body.longitude);
+    if (body.latitude === '' || body.latitude == null || !Number.isFinite(lat) || lat < -90 || lat > 90) f.latitude = 'Latitude must be a number between -90 and 90, e.g. 21.170240.';
+    if (body.longitude === '' || body.longitude == null || !Number.isFinite(lng) || lng < -180 || lng > 180) f.longitude = 'Longitude must be a number between -180 and 180, e.g. 72.831062.';
+    return { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6, f };
+  }
+  function both(body) {
+    let v = null; const f = {};
+    try { v = validate(body, spec); } catch (e) { if (!e.fields) throw e; Object.assign(f, e.fields); }
+    const c = coords(body); Object.assign(f, c.f);
+    if (Object.keys(f).length) throw fieldErr(f);
+    return { ...v, latitude: c.lat, longitude: c.lng };
+  }
+
+  // Any signed-in user may read locations (the phone app shows the distance to the office).
+  api.get('/locations', (req, res) => {
+    res.json(db.prepare(`SELECT l.*, (SELECT COUNT(*) FROM employees e WHERE e.location_id = l.id AND e.status <> 'inactive') AS employee_count
+                         FROM locations l ORDER BY l.active DESC, l.name COLLATE NOCASE`).all());
+  });
+
+  api.post('/locations', can('locations.manage'), (req, res) => {
+    const v = both(req.body);
+    const id = tx(db, () => {
+      const r = db.prepare('INSERT INTO locations (name, address, latitude, longitude, radius_m, active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(v.name, v.address || '', v.latitude, v.longitude, v.radius_m, v.active ? 1 : 0, nowIso());
+      const id = Number(r.lastInsertRowid);
+      ctx.audit(req, 'create', 'location', id, null, v);
+      return id;
+    });
+    res.status(201).json({ id });
+  });
+
+  api.put('/locations/:id', can('locations.manage'), (req, res) => {
+    const before = db.prepare('SELECT * FROM locations WHERE id = ?').get(req.params.id);
+    if (!before) throw new HttpError(404, 'Location not found.');
+    const v = both(req.body);
+    if (!v.active && before.active) {
+      const n = db.prepare("SELECT COUNT(*) c FROM employees WHERE location_id = ? AND status <> 'inactive'").get(before.id).c;
+      if (n) throw new HttpError(409, `${n} employee(s) are assigned to this location. Move them first.`);
+    }
+    tx(db, () => {
+      db.prepare('UPDATE locations SET name=?, address=?, latitude=?, longitude=?, radius_m=?, active=? WHERE id=?')
+        .run(v.name, v.address || '', v.latitude, v.longitude, v.radius_m, v.active ? 1 : 0, before.id);
+      ctx.audit(req, 'update', 'location', before.id, before, v);
+    });
+    res.json({ ok: true });
+  });
+};

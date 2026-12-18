@@ -1,0 +1,112 @@
+import { api, qs } from '../api.js';
+import { html, $, $$, badge, fmtDate, fmtTime, fmtDateTime, fmtMinutes, dataTable, modal, field, formValues, toast, toLocalInput, STATUS_LABEL, todayOrg, busy } from '../ui.js';
+
+// Where the phone was at check-in / check-out, with a map link to the exact point.
+function where(r) {
+  const one = (label, name, lat, lng, dist, acc) => (lat == null ? '' : html`<div class="where small"><span class="muted">${label}</span> <a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank" rel="noopener" title="${acc != null ? `GPS accuracy ±${acc} m` : ''}">${name || 'Outside locations'}</a>${dist != null ? html` <span class="muted">${dist} m</span>` : ''}</div>`);
+  const a = one('In', r.check_in_location_name, r.check_in_lat, r.check_in_lng, r.check_in_distance_m, r.check_in_accuracy_m);
+  const b = one('Out', r.check_out_location_name, r.check_out_lat, r.check_out_lng, r.check_out_distance_m, r.check_out_accuracy_m);
+  if (!a && !b) return r.check_in_at ? html`<span class="muted small">${r.source === 'correction' ? 'Set by HR' : 'Not recorded'}</span>` : '—';
+  return html`${a}${b}`;
+}
+
+function correctionDialog(row, onSaved) {
+  const m = modal({
+    title: `Correct attendance · ${row.full_name}`, submitLabel: 'Save correction', busyLabel: 'Saving…', wide: true,
+    body: html`
+      <p class="muted">${row.code} · ${fmtDate(row.date)} · currently ${badge(row.status)} ${row.check_in_at ? `${fmtTime(row.check_in_at)} – ${fmtTime(row.check_out_at)}` : ''}</p>
+      ${field({ name: 'mode', label: 'Correction', type: 'radio', required: true, value: row.check_in_at ? 'times' : 'times', options: [{ value: 'times', label: 'Set check-in / check-out times' }, { value: 'absent', label: 'Mark absent' }] })}
+      <div class="grid-2" data-times>
+        ${field({ name: 'check_in', label: 'Check-in', type: 'datetime-local', required: true, value: toLocalInput(row.check_in_at) || `${row.date}T09:00` })}
+        ${field({ name: 'check_out', label: 'Check-out', type: 'datetime-local', value: toLocalInput(row.check_out_at), hint: 'Leave empty to keep the session open.' })}
+      </div>
+      <p class="muted small">Times are in the organization's timezone. Status, late and early minutes are recalculated from the shift rules.</p>
+      ${field({ name: 'reason', label: 'Reason', type: 'textarea', required: true, maxLength: 500, placeholder: 'e.g. Biometric device was offline; confirmed with the manager.', hint: 'Required. Saved in the audit log with the before and after values.' })}
+      ${row.record_id ? html`<details class="history"><summary>Change history</summary><div data-history>Loading…</div></details>` : ''}`,
+    onSubmit: async (form) => {
+      const v = formValues(form);
+      await api.put('/attendance/correct', { employee_id: row.employee_id, work_date: row.date, ...v });
+      toast('Attendance corrected and logged.');
+      await onSaved();
+    },
+  });
+  const sync = () => {
+    const absent = $('[name=mode]:checked', m.form)?.value === 'absent';
+    $$('[data-times] input', m.form).forEach((i) => { i.disabled = absent; });
+    $('[data-times]', m.form).classList.toggle('is-disabled', absent);
+  };
+  m.form.addEventListener('change', (e) => { if (e.target.name === 'mode') sync(); });
+  sync();
+  const hist = $('[data-history]', m.el);
+  if (hist) {
+    api.get(`/attendance/${row.record_id}/history`).then((h) => {
+      hist.innerHTML = String(h.length ? html`<ul class="simple-list">${h.map((a) => html`<li><span>${fmtDateTime(a.at)} · <strong>${a.user_name}</strong> · ${a.action.replace('_', ' ')}</span>${a.reason ? html`<em class="muted">${a.reason}</em>` : ''}</li>`)}</ul>` : 'No changes.');
+    }).catch((e) => { hist.textContent = e.message; });
+  }
+}
+
+export async function render(el, c) {
+  const today = todayOrg();
+  const q = c.query;
+  let from = q.from || q.date || today; let to = q.to || q.date || today;
+  const [departments, locations] = await Promise.all([api.get('/departments'), api.get('/locations')]);
+  el.innerHTML = String(html`
+    <form class="range-bar card" data-range novalidate>
+      ${field({ name: 'from', label: 'From', type: 'date', value: from, max: today, min: '2000-01-01' })}
+      ${field({ name: 'to', label: 'To', type: 'date', value: to, max: today, min: '2000-01-01' })}
+      <div class="range-bar__quick"><button type="button" class="btn btn--sm" data-quick="today">Today</button><button type="button" class="btn btn--sm" data-quick="yesterday">Yesterday</button><button type="button" class="btn btn--sm" data-quick="week">Last 7 days</button></div>
+      <button class="btn btn--primary" type="submit">Show</button>
+    </form>
+    <p class="muted small">Working days with no record are shown as <strong>Absent</strong>. ${c.can('attendance.correct') ? 'Use Correct to fix a record; every correction needs a reason and is logged.' : ''}</p>
+    <section class="card" data-table></section>`);
+  const tableEl = $('[data-table]', el);
+  const load = () => api.get(`/attendance${qs({ from, to })}`);
+  let data = await load();
+  const table = dataTable(tableEl, {
+    rows: data.rows, noun: 'record', searchKeys: ['code', 'full_name'], searchPlaceholder: 'Search by ID or name…',
+    initialSort: { key: 'date', dir: 'desc' },
+    filters: [
+      { key: 'status', label: 'Status', options: ['present', 'half_day', 'absent', 'on_leave'].map((v) => ({ value: v, label: STATUS_LABEL[v] })), value: q.status || '' },
+      { key: 'location_id', label: 'Location', options: locations.map((l) => ({ value: l.id, label: l.name })), value: q.location_id || '' },
+      { key: 'department_id', label: 'Department', options: departments.map((d) => ({ value: d.id, label: d.name })), value: q.department_id || '' },
+      { key: 'late', label: 'Late', options: [{ value: '1', label: 'Late arrivals' }], value: q.late || '', match: (r) => r.late_minutes > 0 },
+      { key: 'early', label: 'Early', options: [{ value: '1', label: 'Left early' }], match: (r) => r.early_minutes > 0 },
+    ],
+    emptyTitle: 'No attendance in this range', emptyText: 'Add employees first, or pick another date range.',
+    columns: [
+      { key: 'date', label: 'Date', render: (r) => fmtDate(r.date) },
+      { key: 'code', label: 'Employee ID' },
+      { key: 'full_name', label: 'Name', render: (r) => html`<a href="#/employees/${r.employee_id}">${r.full_name}</a>` },
+      { key: 'department_name', label: 'Department' },
+      { key: 'status', label: 'Status', render: (r) => html`${badge(r.status)}${r.corrected ? html` <span class="tag" title="Corrected by HR">corrected</span>` : ''}` },
+      { key: 'check_in_at', label: 'Check-in', render: (r) => fmtTime(r.check_in_at) },
+      { key: 'check_out_at', label: 'Check-out', render: (r) => (r.open ? html`<span class="text-green">In</span>` : fmtTime(r.check_out_at)) },
+      { key: 'check_in_location_name', label: 'Where', render: (r) => where(r) },
+      { key: 'late_minutes', label: 'Late', render: (r) => (r.late_minutes ? html`<span class="text-amber">${r.late_minutes} min</span>` : '—') },
+      { key: 'early_minutes', label: 'Early', render: (r) => (r.early_minutes ? `${r.early_minutes} min` : '—') },
+      { key: 'worked_minutes', label: 'Worked', render: (r) => fmtMinutes(r.worked_minutes) },
+      ...(c.can('attendance.correct') ? [{ key: '_a', label: 'Actions', sortable: false, render: (r) => (r.status === 'on_leave' ? html`<span class="muted small">Leave</span>` : html`<button class="btn btn--sm" data-correct="${r.employee_id}|${r.date}">Correct</button>`) }] : []),
+    ],
+  });
+  const refresh = async () => { data = await load(); table.setRows(data.rows); };
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-correct]');
+    if (b) { const [eid, d] = b.dataset.correct.split('|'); correctionDialog(data.rows.find((r) => String(r.employee_id) === eid && r.date === d), refresh); }
+    const qb = e.target.closest('[data-quick]');
+    if (qb) {
+      const f = $('[data-range]', el);
+      const shift = (n) => { const [y, m, d] = today.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
+      const map = { today: [today, today], yesterday: [shift(-1), shift(-1)], week: [shift(-6), today] };
+      [f.from.value, f.to.value] = map[qb.dataset.quick];
+      f.requestSubmit();
+    }
+  });
+  $('[data-range]', el).addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    if (!f.from.value || !f.to.value) return toast('Choose both dates.', 'error');
+    if (f.to.value < f.from.value) return toast('"To" must be on or after "From".', 'error');
+    from = f.from.value; to = f.to.value;
+    try { await busy($('button[type=submit]', f), 'Loading…', refresh); history.replaceState(null, '', `#/attendance${qs({ from, to })}`); } catch (err) { toast(err.message, 'error'); }
+  });
+}
