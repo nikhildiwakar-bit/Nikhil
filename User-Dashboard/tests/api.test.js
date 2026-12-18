@@ -256,3 +256,44 @@ test('location-wise report and filters', async () => {
   const list = (await s.admin.get(`/api/employees?location_id=${s.office}`).expect(200)).body;
   assert.equal(list.length, 1);
 });
+
+// ---------- Events and event duty (tournament travel) ----------
+test('event duty: In the day they leave, Out the day they return; days between count as On event', async () => {
+  const s = await makeSystem(); // Mon 14-Dec-2026
+  const a = await s.addEmployee('C-1', 'coach.one', { location_id: s.office });
+  const b = await s.addEmployee('C-2', 'coach.two', { location_id: s.office });
+  const ev = (await s.admin.post('/api/events').send({ name: 'Nationals', kind: 'tournament', venue: 'Pune', start_date: '2026-12-14', end_date: '2026-12-17', member_ids: [a.id] }).expect(201)).body;
+  // Only the assigned coach sees the event; the other coach neither sees nor can start it.
+  assert.equal((await a.session.get('/api/events').expect(200)).body.length, 1);
+  assert.equal((await b.session.get('/api/events').expect(200)).body.length, 0);
+  await b.session.post(`/api/events/${ev.id}/start`).expect(404);
+  await b.session.get(`/api/events/${ev.id}`).expect(403);
+  // In
+  await a.session.post(`/api/events/${ev.id}/start`).expect(201);
+  await a.session.post(`/api/events/${ev.id}/start`).expect(409);
+  // A normal session check-in is refused while away; the phone shows the trip.
+  await a.session.post('/api/attendance/check-in').send(HERE).expect(409);
+  assert.equal((await a.session.get('/api/attendance/me/today').expect(200)).body.trip.event_name, 'Nationals');
+  // Two days later the days in between are On event, not absent.
+  s.at('2026-12-16T05:00:00Z');
+  const rows = (await s.admin.get(`/api/attendance?from=2026-12-14&to=2026-12-16&employee_id=${a.id}`).expect(200)).body.rows;
+  assert.deepEqual(rows.map((r) => r.status).sort(), ['on_event', 'on_event', 'on_event']);
+  // Out
+  await a.session.post('/api/trips/end').expect(200);
+  await a.session.post('/api/trips/end').expect(409);
+  const after = (await s.admin.get(`/api/attendance?from=2026-12-17&to=2026-12-17&employee_id=${a.id}`).expect(200)).body.rows;
+  assert.equal(after.length, 0); // not yet 17th; nothing recorded beyond the return day
+  // An admin correction needs a reason.
+  const trip = (await s.admin.get(`/api/events/${ev.id}`).expect(200)).body.members[0];
+  await s.admin.put(`/api/trips/${trip.trip_id}`).send({ start_date: '2026-12-14', end_date: '2026-12-15' }).expect(400);
+  await s.admin.put(`/api/trips/${trip.trip_id}`).send({ start_date: '2026-12-14', end_date: '2026-12-15', reason: 'Travel dates fixed' }).expect(200);
+  assert.equal((await s.admin.get('/api/audit?q=event_trip_set').expect(200)).body.rows.length >= 1, true);
+});
+
+test('sign in with the email as well as the username', async () => {
+  const s = await makeSystem();
+  await s.admin.post('/api/users').send({ username: 'mail.admin', display_name: 'Mail Admin', email: 'Mail.Admin@example.org', role: 'hr_admin', password: 'Welcome12345' }).expect(201);
+  await s.agent().post('/api/auth/login').send({ username: 'MAIL.admin@example.org', password: 'Welcome12345' }).expect(200);
+  await s.agent().post('/api/auth/login').send({ username: 'mail.admin', password: 'Welcome12345' }).expect(200);
+  await s.admin.post('/api/users').send({ username: 'second.one', display_name: 'S', email: 'mail.admin@example.org', role: 'hr_admin', password: 'Welcome12345' }).expect(409);
+});

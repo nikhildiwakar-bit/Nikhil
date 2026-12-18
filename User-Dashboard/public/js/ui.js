@@ -43,8 +43,8 @@ export function toLocalInput(instant) {
 }
 export const fmtMinutes = (m) => (m ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : '0h 00m');
 export const fmtPct = (v) => (v == null ? '—' : `${v}%`);
-export const STATUS_LABEL = { present: 'Present', half_day: 'Half day', absent: 'Absent', on_leave: 'On leave', pending: 'Pending', approved: 'Approved', rejected: 'Rejected', cancelled: 'Cancelled', active: 'Active', on_notice: 'On notice', inactive: 'Inactive' };
-const STATUS_TONE = { present: 'green', approved: 'green', active: 'green', half_day: 'amber', pending: 'amber', on_notice: 'amber', absent: 'red', rejected: 'red', inactive: 'grey', cancelled: 'grey', on_leave: 'blue' };
+export const STATUS_LABEL = { present: 'Present', half_day: 'Half day', absent: 'Absent', on_leave: 'On leave', on_event: 'On event', pending: 'Pending', approved: 'Approved', rejected: 'Rejected', cancelled: 'Cancelled', active: 'Active', on_notice: 'On notice', inactive: 'Inactive' };
+const STATUS_TONE = { present: 'green', approved: 'green', active: 'green', half_day: 'amber', pending: 'amber', on_notice: 'amber', absent: 'red', rejected: 'red', inactive: 'grey', cancelled: 'grey', on_leave: 'blue', on_event: 'lime' };
 export const badge = (status, label) => html`<span class="badge badge--${STATUS_TONE[status] || 'grey'}">${label || STATUS_LABEL[status] || status}</span>`;
 
 // ---------- Feedback ----------

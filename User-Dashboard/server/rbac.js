@@ -14,6 +14,7 @@ const PERMISSIONS = {
   'leave_types.manage': 'Manage leave types',
   'shifts.manage': 'Create shifts and assign them',
   'locations.manage': 'Manage office locations (geofences)',
+  'events.manage': 'Manage events and tournament duty',
   'reports.view': 'View reports',
   'reports.export': 'Export reports to Excel and PDF',
   'audit.view': 'View the audit log',

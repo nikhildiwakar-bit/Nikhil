@@ -25,6 +25,7 @@ export async function render(el, c) {
       ${stat({ label: 'Absent today', value: k.absent, hint: 'Includes not yet checked in', tone: 'red', href: day({ status: 'absent' }) })}
       ${stat({ label: 'Late arrivals', value: k.late, hint: 'After grace period', tone: 'amber', href: day({ late: 1 }) })}
       ${stat({ label: 'On leave', value: k.on_leave, tone: 'blue', href: day({ status: 'on_leave' }) })}
+      ${stat({ label: 'On event duty', value: k.on_event, tone: 'indigo', hint: 'Away at a tournament or camp', href: day({ status: 'on_event' }) })}
       ${stat({ label: 'Attendance today', value: fmtPct(k.attendance_pct), hint: `This month: ${fmtPct(k.month_attendance_pct)}`, tone: 'indigo', href: `#/reports${qs({ type: 'monthly', location_id: locationId })}` })}
       ${stat({ label: 'Refused check-ins', value: d.refused_24h, hint: 'Outside location or poor GPS, last 24 h', tone: d.refused_24h ? 'red' : '', href: '#/audit?q=refused' })}
     </div>

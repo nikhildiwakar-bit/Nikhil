@@ -187,6 +187,43 @@ const MIGRATIONS = [
   // 2: HR/Admin gets the new locations permission on databases that already had a permission matrix.
   `INSERT OR IGNORE INTO role_permissions (role, permission)
      SELECT 'hr_admin', 'locations.manage' WHERE EXISTS (SELECT 1 FROM role_permissions);`,
+  // 3: sign in with an email as well as a username; events (tournaments, camps) and event duty (travel) trips.
+  `ALTER TABLE users ADD COLUMN email TEXT;
+   CREATE UNIQUE INDEX IF NOT EXISTS users_email_ci ON users(lower(email)) WHERE email IS NOT NULL;
+   CREATE TABLE IF NOT EXISTS events (
+     id INTEGER PRIMARY KEY,
+     name TEXT NOT NULL CHECK (length(trim(name)) BETWEEN 1 AND 80),
+     kind TEXT NOT NULL CHECK (kind IN ('tournament','camp','other')),
+     venue TEXT NOT NULL DEFAULT '' CHECK (length(venue) <= 120),
+     start_date TEXT NOT NULL,
+     end_date TEXT NOT NULL,
+     notes TEXT NOT NULL DEFAULT '' CHECK (length(notes) <= 500),
+     created_at TEXT NOT NULL,
+     CHECK (end_date >= start_date)
+   );
+   CREATE TABLE IF NOT EXISTS event_members (
+     event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+     employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+     PRIMARY KEY (event_id, employee_id)
+   );
+   CREATE TABLE IF NOT EXISTS event_trips (
+     id INTEGER PRIMARY KEY,
+     event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+     employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+     start_date TEXT NOT NULL,
+     start_at TEXT NOT NULL,
+     end_date TEXT,
+     end_at TEXT,
+     source TEXT NOT NULL DEFAULT 'self' CHECK (source IN ('self','admin')),
+     created_at TEXT NOT NULL,
+     CHECK (end_date IS NULL OR end_date >= start_date),
+     CHECK ((end_date IS NULL) = (end_at IS NULL))
+   );
+   CREATE UNIQUE INDEX IF NOT EXISTS event_trips_one_open ON event_trips(employee_id) WHERE end_at IS NULL;
+   CREATE UNIQUE INDEX IF NOT EXISTS event_trips_one_per_event ON event_trips(event_id, employee_id);
+   CREATE INDEX IF NOT EXISTS event_trips_emp ON event_trips(employee_id, start_date);
+   INSERT OR IGNORE INTO role_permissions (role, permission)
+     SELECT 'hr_admin', 'events.manage' WHERE EXISTS (SELECT 1 FROM role_permissions);`,
 ];
 
 function openDb(file) {

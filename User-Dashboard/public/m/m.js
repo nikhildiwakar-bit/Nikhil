@@ -2,10 +2,11 @@
 import { api, qs, setUnauthorizedHandler } from '/js/api.js';
 import { html, $, $$, state, field, formValues, clearErrors, showErrors, busy, toast, modal, confirmDialog,
   fmtDate, fmtTime, fmtMinutes, fmtPct, fmtMonth, badge, todayOrg, loading, errorState, emptyState, STATUS_LABEL } from '/js/ui.js';
+import { discMark, themeToggleButton, wireThemeToggles } from '/js/theme.js';
 
 const root = $('#m-app');
 const app = { me: null, watch: null, timers: [] };
-const ADMIN_PERMS = ['dashboard.org', 'employees.view', 'attendance.view_all', 'leave.approve', 'reports.view', 'settings.manage', 'users.manage'];
+const ADMIN_PERMS = ['dashboard.org', 'employees.view', 'attendance.view_all', 'leave.approve', 'reports.view', 'settings.manage', 'users.manage', 'events.manage'];
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/m/sw.js', { scope: '/m/' }).catch(() => {});
 setUnauthorizedHandler(() => { app.me = null; showLogin(); });
@@ -47,14 +48,14 @@ async function boot() {
 }
 
 function authCard(title, sub, body) {
-  return html`<div class="m-auth"><div class="m-auth__brand"><span class="brand__mark" aria-hidden="true">A</span><h1>${title}</h1><p>${sub}</p></div>${body}</div>`;
+  return html`<div class="m-auth"><div class="m-auth__brand"><span class="brand__mark" aria-hidden="true">${discMark()}</span><h1>${title}</h1><p>${sub}</p></div>${body}</div><div class="auth-theme">${themeToggleButton()}</div>`;
 }
 
 function showLogin() {
   stopWatch(); clearTimers();
   root.className = 'm-public';
-  root.innerHTML = String(authCard('Attendance', 'Sign in to check in and out', html`<form novalidate class="m-form">
-    ${field({ name: 'username', label: 'Username', required: true, maxLength: 32, autocomplete: 'username' })}
+  root.innerHTML = String(authCard('Coaches Attendance', 'Ultimate Frisbee · sign in to check in and out', html`<form novalidate class="m-form">
+    ${field({ name: 'username', label: 'Username or email', required: true, maxLength: 254, autocomplete: 'username' })}
     ${field({ name: 'password', label: 'Password', type: 'password', required: true, maxLength: 128, autocomplete: 'current-password' })}
     <p class="form-error" role="alert" hidden></p>
     <button class="btn btn--primary btn--block btn--xl" type="submit">Sign in</button>
@@ -146,8 +147,9 @@ async function pageToday(el) {
   const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: state.tz, hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
   const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const onLeave = r && r.status === 'on_leave';
+  const trip = t.trip;
   const done = r && r.check_out_at;
-  const action = onLeave || done || (!t.open && r) ? null : t.open ? 'check-out' : 'check-in';
+  const action = onLeave || trip || done || (!t.open && r) ? null : t.open ? 'check-out' : 'check-in';
   const locNames = t.locations.map((l) => l.name).join(', ');
 
   el.innerHTML = String(html`
@@ -158,13 +160,19 @@ async function pageToday(el) {
       <p class="m-hero__shift">${t.shift ? `${t.shift.name} shift · ${t.shift.start_time}–${t.shift.end_time}` : 'No shift'}</p>
     </header>
     <section class="m-card m-status">
-      ${onLeave ? html`<div class="m-status__row">${badge('on_leave')} <span>You are on approved leave today.</span></div>`
+      ${trip ? html`<div class="m-status__row">${badge('on_event')} <span><strong>${trip.event_name}</strong>${trip.venue ? ` · ${trip.venue}` : ''}</span></div><p class="m-worked">Left on <strong>${fmtDate(trip.start_date)}</strong>. Every day until you return counts as event duty.</p>`
+        : onLeave ? html`<div class="m-status__row">${badge('on_leave')} <span>You are on approved leave today.</span></div>`
         : t.open ? html`<div class="m-status__row">${badge('present', 'Checked in')} <span>at <strong>${fmtTime(r.check_in_at)}</strong>${r.check_in_location_name ? ` · ${r.check_in_location_name}` : ''}</span></div>
           ${r.late_minutes ? html`<p class="text-amber small">${fmtMinutes(r.late_minutes)} late</p>` : ''}<p class="m-worked">Time since check-in: <strong data-elapsed></strong></p>`
         : done ? html`<div class="m-status__row">${badge(r.status)} <span>${fmtTime(r.check_in_at)} – ${fmtTime(r.check_out_at)}</span></div><p class="m-worked">Worked <strong>${fmtMinutes(r.worked_minutes)}</strong>${r.late_minutes ? ` · ${fmtMinutes(r.late_minutes)} late` : ''}${r.early_minutes ? ` · left ${fmtMinutes(r.early_minutes)} early` : ''}</p>`
         : r ? html`<div class="m-status__row">${badge(r.status)} <span>Recorded by HR.</span></div>`
         : html`<div class="m-status__row"><span class="muted">You have not checked in yet today.</span></div>`}
     </section>
+    ${trip ? html`<section class="m-trip"><h3>You are away: ${trip.event_name}</h3><p class="muted small">Press the button on the day you are back. It records your return date.</p>
+      <button class="btn btn--primary btn--block btn--xl" data-trip-end type="button">I am back: end event duty</button></section>` : ''}
+    ${!trip && !t.open && t.events_to_start.length ? html`<section class="m-trip"><h3>Going to an event?</h3>${t.events_to_start.map((ev) => html`<div class="m-ev"><div><strong>${ev.name}</strong><br><span class="muted small">${ev.venue ? `${ev.venue} · ` : ''}${fmtDate(ev.start_date)} → ${fmtDate(ev.end_date)}</span></div>
+      <button class="btn btn--primary btn--sm" data-trip-start="${ev.id}" type="button">I am leaving</button></div>`)}
+      <p class="muted small">Press this on the day you leave. No daily check-in is needed until you return.</p></section>` : ''}
     ${action ? html`
       <section class="m-card m-geo" data-geo>
         <div class="m-geo__icon" aria-hidden="true"></div>
@@ -174,6 +182,7 @@ async function pageToday(el) {
       ${t.allow_self_checkin ? html`<button class="m-punch m-punch--${action}" data-punch="${action}" type="button"><span class="m-punch__label">${action === 'check-in' ? 'Check in' : 'Check out'}</span><span class="m-punch__sub">${action === 'check-in' ? 'Start your day' : 'End your day'}</span></button>`
         : html`<p class="m-card muted">Self check-in is turned off. HR records attendance.</p>`}
       <p class="muted small center">The time comes from the server and your location is checked by the server.</p>` : ''}
+    ${!trip && t.events_upcoming.length ? html`<section class="m-card"><h2 class="m-card__title">Coming up</h2><ul class="m-list">${t.events_upcoming.map((ev) => html`<li><div><strong>${ev.name}</strong><br><span class="muted small">${ev.venue ? `${ev.venue} · ` : ''}${fmtDate(ev.start_date)} → ${fmtDate(ev.end_date)}</span></div></li>`)}</ul></section>` : ''}
     ${t.locations.length ? html`<section class="m-card"><h2 class="m-card__title">Your office location${t.locations.length > 1 ? 's' : ''}</h2>
       <ul class="m-list">${t.locations.map((l) => html`<li><div><strong>${l.name}</strong><br><span class="muted small">${l.address || ''} · within ${l.radius_m} m</span></div>
       <a class="btn btn--sm" href="https://www.google.com/maps?q=${l.latitude},${l.longitude}" target="_blank" rel="noopener">Map</a></li>`)}</ul></section>` : ''}`);
@@ -186,6 +195,13 @@ async function pageToday(el) {
     if (ela && r) { const m = Math.max(0, Math.floor((Date.now() - Date.parse(r.check_in_at)) / 60000)); ela.textContent = fmtMinutes(m); }
   };
   tick(); app.timers.push(setInterval(tick, 1000));
+  el.addEventListener('click', async (e) => {
+    const st = e.target.closest('[data-trip-start]'); const en = e.target.closest('[data-trip-end]');
+    try {
+      if (st) { await busy(st, 'Saving…', () => api.post(`/events/${st.dataset.tripStart}/start`)); toast('Event duty started. Safe travels!'); route(); }
+      if (en) { await busy(en, 'Saving…', () => api.post('/trips/end')); toast('Welcome back. Event duty ended.'); route(); }
+    } catch (err) { toast(err.message, 'error'); }
+  });
   if (!action) return;
 
   // Live location status (a hint for the person; the server makes the real decision).
@@ -257,10 +273,10 @@ async function pageHistory(el, q) {
   const last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
   const data = await api.get(`/attendance${qs({ from: `${month}-01`, to: `${month}-${String(last).padStart(2, '0')}` })}`);
   const rows = data.rows.sort((a, b) => b.date.localeCompare(a.date));
-  const s = { present: 0, half_day: 0, absent: 0, on_leave: 0, late: 0, worked: 0 };
+  const s = { present: 0, half_day: 0, absent: 0, on_leave: 0, on_event: 0, late: 0, worked: 0 };
   rows.forEach((r) => { if (s[r.status] !== undefined) s[r.status] += 1; if (r.late_minutes > 0) s.late += 1; s.worked += r.worked_minutes; });
-  const base = s.present + s.half_day + s.absent;
-  const pct = base ? Math.round(((s.present + s.half_day / 2) / base) * 1000) / 10 : null;
+  const base = s.present + s.on_event + s.half_day + s.absent;
+  const pct = base ? Math.round(((s.present + s.on_event + s.half_day / 2) / base) * 1000) / 10 : null; // event duty counts as present
   const shift = (d) => { const dt = new Date(Date.UTC(y, mo - 1 + d, 1)); return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}`; };
   const filter = q.status || '';
   const shown = rows.filter((r) => !filter || (filter === 'late' ? r.late_minutes > 0 : r.status === filter));
@@ -270,11 +286,11 @@ async function pageHistory(el, q) {
       <nav class="m-month" aria-label="Month"><a class="btn btn--sm" href="#history?month=${shift(-1)}" aria-label="Previous month">‹</a><strong>${fmtMonth(month)}</strong>
       ${month < today.slice(0, 7) ? html`<a class="btn btn--sm" href="#history?month=${shift(1)}" aria-label="Next month">›</a>` : html`<span class="btn btn--sm is-disabled" aria-hidden="true">›</span>`}</nav></header>
     <section class="m-card m-summary"><div><span class="m-big">${fmtPct(pct)}</span><span class="muted small">attendance</span></div><div><span class="m-big">${fmtMinutes(s.worked)}</span><span class="muted small">worked</span></div></section>
-    <div class="m-chips" role="group" aria-label="Filter days">${chip('present', 'Present', s.present)}${chip('half_day', 'Half', s.half_day)}${chip('absent', 'Absent', s.absent)}${chip('late', 'Late', s.late)}${chip('on_leave', 'Leave', s.on_leave)}</div>
+    <div class="m-chips" role="group" aria-label="Filter days">${chip('present', 'Present', s.present)}${chip('half_day', 'Half', s.half_day)}${chip('absent', 'Absent', s.absent)}${chip('late', 'Late', s.late)}${chip('on_leave', 'Leave', s.on_leave)}${chip('on_event', 'Event', s.on_event)}</div>
     <p class="count-line" role="status">${filter ? `Showing ${shown.length} of ${rows.length} days` : `${rows.length} days`}</p>
     ${shown.length ? html`<ul class="m-days">${shown.map((r) => html`<li class="m-day m-day--${r.status}">
       <div class="m-day__date"><strong>${r.date.slice(8)}</strong><span>${new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' }).format(new Date(`${r.date}T00:00:00Z`))}</span></div>
-      <div class="m-day__body"><div>${badge(r.status)}${r.corrected ? html` <span class="tag">corrected by HR</span>` : ''}${r.late_minutes ? html` <span class="tag tag--amber">${fmtMinutes(r.late_minutes)} late</span>` : ''}</div>
+      <div class="m-day__body"><div>${badge(r.status)}${r.corrected ? html` <span class="tag">corrected by HR</span>` : ''}${r.late_minutes ? html` <span class="tag tag--amber">${fmtMinutes(r.late_minutes)} late</span>` : ''}${r.event_name ? html` <span class="tag">${r.event_name}</span>` : ''}</div>
         ${r.check_in_at ? html`<p>${fmtTime(r.check_in_at)} – ${r.open ? 'now' : fmtTime(r.check_out_at)} · ${fmtMinutes(r.worked_minutes)}</p>` : ''}
         ${r.check_in_location_name ? html`<p class="muted small">${r.check_in_location_name}${r.check_in_distance_m != null ? ` · ${fmtDist(r.check_in_distance_m)}` : ''}</p>` : ''}</div></li>`)}</ul>`
       : emptyState(filter ? 'No matching days' : 'No attendance this month', filter ? 'Tap the filter again to clear it.' : '')}`);
@@ -340,10 +356,12 @@ async function pageMe(el) {
       <div><dt>Email</dt><dd>${e.email}</dd></div><div><dt>Phone</dt><dd>${e.phone}</dd></div><div><dt>Joined</dt><dd>${fmtDate(e.joining_date)}</dd></div>
     </dl></section>
     <section class="m-card"><h2 class="m-card__title">Install on your phone</h2><p class="small muted">Android (Chrome): menu ⋮ → <strong>Add to Home screen</strong>. iPhone (Safari): Share → <strong>Add to Home Screen</strong>. It then opens like an app.</p></section>
+    <section class="m-card m-theme-row"><div><strong>Appearance</strong><br><span class="muted small">Dark or light, remembered on this phone.</span></div>${themeToggleButton()}</section>
     <div class="m-actions"><button class="btn btn--block" data-pw>Change password</button>
       ${admin ? html`<a class="btn btn--block" href="/">Open admin website</a>` : ''}
       <button class="btn btn--block btn--ghost" data-logout>Sign out</button></div>
     `);
+  wireThemeToggles(el);
   $('[data-logout]', el).addEventListener('click', logout);
   $('[data-pw]', el).addEventListener('click', () => {
     modal({ title: 'Change password', submitLabel: 'Save', busyLabel: 'Saving…',

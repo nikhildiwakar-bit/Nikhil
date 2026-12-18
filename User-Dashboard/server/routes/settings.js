@@ -106,7 +106,7 @@ module.exports = function settingsRoutes(api, ctx) {
 
   // ---------- Users ----------
   api.get('/users', can('users.manage'), (req, res) => {
-    res.json(db.prepare(`SELECT u.id, u.username, u.display_name, u.role, u.active, u.must_change_password, u.last_login_at, u.created_at,
+    res.json(db.prepare(`SELECT u.id, u.username, u.email, u.display_name, u.role, u.active, u.must_change_password, u.last_login_at, u.created_at,
                                 u.employee_id, e.code AS employee_code, e.full_name AS employee_name
                          FROM users u LEFT JOIN employees e ON e.id = u.employee_id ORDER BY u.username`).all());
   });
@@ -122,6 +122,7 @@ module.exports = function settingsRoutes(api, ctx) {
     const v = validate(req.body, {
       username: { ...USERNAME, required: true },
       display_name: { type: 'string', required: true, max: 100, label: 'Display name' },
+      email: { type: 'email', label: 'Email' },
       role: { type: 'enum', required: true, values: Object.keys(ROLES), label: 'Role' },
       employee_id: { type: 'int', min: 1, label: 'Employee' },
       password: { type: 'password', required: true, label: 'Temporary password' },
@@ -131,8 +132,8 @@ module.exports = function settingsRoutes(api, ctx) {
     if (v.role === 'employee' && !v.employee_id) throw fieldErr({ employee_id: 'An Employee login must be linked to an employee record.' });
     linkableEmployee(v.employee_id);
     const id = tx(db, () => {
-      const r = db.prepare(`INSERT INTO users (username, password_hash, role, employee_id, display_name, must_change_password, created_at)
-                            VALUES (?, ?, ?, ?, ?, 1, ?)`).run(v.username, auth.hashPassword(v.password), v.role, v.employee_id, v.display_name, nowIso());
+      const r = db.prepare(`INSERT INTO users (username, password_hash, role, employee_id, display_name, email, must_change_password, created_at)
+                            VALUES (?, ?, ?, ?, ?, ?, 1, ?)`).run(v.username, auth.hashPassword(v.password), v.role, v.employee_id, v.display_name, v.email || null, nowIso());
       const id = Number(r.lastInsertRowid);
       ctx.audit(req, 'create', 'user', id, null, { username: v.username, role: v.role, employee_id: v.employee_id });
       return id;

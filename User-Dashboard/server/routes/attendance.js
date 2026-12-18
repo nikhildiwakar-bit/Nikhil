@@ -5,6 +5,7 @@ const rules = require('../rules');
 const { localToUtcMs, hhmmToMin, isValidDate, addDays } = require('../time');
 const { buildDays, todayLocal, shiftFor } = require('../services/roster');
 const geo = require('../geo');
+const trips = require('../services/trips');
 
 const MAX_OPEN_HOURS = 20; // an open session older than this can only be closed by a correction
 
@@ -61,7 +62,8 @@ module.exports = function attendanceRoutes(api, ctx) {
     const recLoc = rec && rec.check_in_location_id ? db.prepare('SELECT name FROM locations WHERE id = ?').get(rec.check_in_location_id) : null;
     res.json({ linked: true, today, shift, record: rec ? { ...rec, check_in_location_name: recLoc ? recLoc.name : null } : null, open: !!open,
       allow_self_checkin: !!org.allow_self_checkin, require_location: !!org.require_location, max_accuracy_m: org.max_accuracy_m,
-      locations: locs, employee: { code: e.code, full_name: e.full_name }, server_time: new Date(ctx.now()).toISOString() });
+      locations: locs, trip: trips.openTrip(db, e.id) || null, events_to_start: trips.startableEvents(db, e.id, today),
+      events_upcoming: trips.upcomingEvents(db, e.id, today), employee: { code: e.code, full_name: e.full_name }, server_time: new Date(ctx.now()).toISOString() });
   });
 
   api.post('/attendance/check-in', can('attendance.self'), (req, res) => {
@@ -75,6 +77,8 @@ module.exports = function attendanceRoutes(api, ctx) {
     const workDate = rules.workDateFor(nowMs, shift, tz);
     if (workDate < e.joining_date) throw new HttpError(409, 'You cannot check in before your joining date.');
     if (openSession(e.id)) throw new HttpError(409, 'You are already checked in. Check out first.');
+    const away = trips.openTrip(db, e.id);
+    if (away) throw new HttpError(409, `You are on event duty (${away.event_name}). Press "I am back" when you return.`);
     const where = locate(req, e, org, 'check_in');
     const rec = tx(db, () => {
       if (openSession(e.id)) throw new HttpError(409, 'You are already checked in. Check out first.');

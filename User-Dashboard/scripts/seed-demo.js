@@ -49,6 +49,11 @@ const PEOPLE = [
   await admin('POST', '/setup', { org_name: 'Ultimate Frisbee Team', timezone: 'Asia/Kolkata', display_name: 'Nikhil Diwakar', username: 'nikhil.diwakar', password: PASSWORD });
   await admin('POST', '/auth/login', { username: 'nikhil.diwakar', password: PASSWORD });
   await admin('POST', '/auth/password', { current_password: PASSWORD, new_password: PASSWORD }).catch(() => {});
+  // The three admins who see every coach. Swati and Hitesh are not coaches, so they have no employee record.
+  const ADMIN_EMAILS = { 'nikhil.diwakar': 'nikhil.diwakar@fsksurat.in', 'swati.lamba': 'swati.lamba@fountainheadschools.org', 'hitesh.surati': 'hitesh.surati@suratultimate.org' };
+  db.prepare('UPDATE users SET email = ? WHERE username = ?').run(ADMIN_EMAILS['nikhil.diwakar'], 'nikhil.diwakar');
+  await admin('POST', '/users', { username: 'swati.lamba', display_name: 'Swati Lamba', email: ADMIN_EMAILS['swati.lamba'], role: 'super_admin', password: PASSWORD });
+  await admin('POST', '/users', { username: 'hitesh.surati', display_name: 'Hitesh Surati', email: ADMIN_EMAILS['hitesh.surati'], role: 'super_admin', password: PASSWORD });
   const dept = (await admin('POST', '/departments', { name: 'Ultimate Frisbee' })).id;
   // PLACEHOLDER position (Surat city centre). Replace it in Locations with the real ground: stand there and press "Use my current location".
   const loc = (await admin('POST', '/locations', { name: 'Practice Ground', address: 'Set the real ground location in Locations', latitude: 21.1702, longitude: 72.8311, radius_m: 150 })).id;
@@ -56,7 +61,7 @@ const PEOPLE = [
   for (const [code, name, username] of PEOPLE) {
     const isAdmin = username === 'nikhil.diwakar';
     const r = await admin('POST', '/employees', {
-      code, full_name: name, department_id: dept, designation: 'Player',
+      code, full_name: name, department_id: dept, designation: 'Coach',
       // The app requires an email and a contact number. These are NOT real: fill them in under Employees → Edit.
       email: `${username}@update-me.invalid`, phone: '+91 00000 00000', joining_date: today, status: 'active', location_id: loc,
       ...(isAdmin ? {} : { create_login: true, username, password: PASSWORD }),
@@ -67,8 +72,11 @@ const PEOPLE = [
     }
   }
   server.close();
-  console.log(`Created ${dbFile} with 6 people and no invented records.
-  Super Admin (web + phone): nikhil.diwakar / ${PASSWORD}
-  Players (phone):           krishna.damor, sagar.sharma, ritika.solanki, shraddha.chaudhary, vishal.rathod / ${PASSWORD}
-  PLACEHOLDERS to replace: the ground location (Locations) and each person's email and contact number (Employees → Edit).`);
+  console.log(`Created ${dbFile} with 8 accounts and no invented records.
+  Admins (web, see every coach): nikhil.diwakar@fsksurat.in, swati.lamba@fountainheadschools.org, hitesh.surati@suratultimate.org
+     (sign in with the email or the part before the @), password ${PASSWORD}
+  Coaches (phone, see only themselves): krishna.damor, sagar.sharma, ritika.solanki, shraddha.chaudhary, vishal.rathod / ${PASSWORD}
+  Nikhil is both: admin on the web and a coach on the phone.
+  PLACEHOLDERS to replace: the ground location (Locations), each coach's email and contact number, and each coach's timing
+  (Employees → Edit → Shift; make one under Shifts per timing).`);
 })().catch((e) => { console.error(e); server.close(); process.exit(1); });

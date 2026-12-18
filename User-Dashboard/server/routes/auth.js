@@ -45,12 +45,12 @@ module.exports = function authRoutes(api, ctx) {
 
   api.post('/auth/login', (req, res) => {
     const v = validate(req.body, {
-      username: { type: 'string', required: true, max: 32, lower: true, label: 'Username' },
+      username: { type: 'string', required: true, max: 254, lower: true, label: 'Username or email' },
       password: { type: 'password', required: true, max: 128, label: 'Password' },
     });
     const ip = req.ip;
     if (throttle.blocked(v.username, ip)) throw new HttpError(429, 'Too many failed attempts. Try again in 15 minutes.');
-    const u = db.prepare('SELECT * FROM users WHERE username = ?').get(v.username);
+    const u = db.prepare('SELECT * FROM users WHERE username = ? OR lower(email) = ?').get(v.username, v.username);
     const ok = auth.verifyPassword(v.password, u ? u.password_hash : auth.DUMMY_HASH);
     if (!u || !ok || !u.active) {
       throttle.fail(v.username, ip);
@@ -76,7 +76,7 @@ module.exports = function authRoutes(api, ctx) {
       ? db.prepare('SELECT id, code, full_name FROM employees WHERE id = ?').get(req.user.employee_id) : null;
     res.json({
       user: {
-        id: req.user.id, username: req.user.username, display_name: req.user.display_name,
+        id: req.user.id, username: req.user.username, email: req.user.email || null, display_name: req.user.display_name,
         role: req.user.role, role_label: ROLES[req.user.role], must_change_password: !!req.user.must_change_password,
         employee: emp || null,
       },

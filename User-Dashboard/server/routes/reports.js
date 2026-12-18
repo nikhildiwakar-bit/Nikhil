@@ -6,7 +6,7 @@ const { toLocal, minToHhmm } = require('../time');
 const { HttpError } = require('../validate');
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const STATUS = { present: 'Present', half_day: 'Half day', absent: 'Absent', on_leave: 'On leave' };
+const STATUS = { present: 'Present', half_day: 'Half day', absent: 'Absent', on_leave: 'On leave', on_event: 'On event duty' };
 
 const fmtDate = (iso) => (iso ? `${iso.slice(8, 10)}-${MONTHS[Number(iso.slice(5, 7)) - 1]}-${iso.slice(0, 4)}` : '');
 const fmtMinutes = (m) => (m ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : '0h 00m');

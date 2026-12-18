@@ -66,7 +66,7 @@ export async function render(el, c) {
     rows: data.rows, noun: 'record', searchKeys: ['code', 'full_name'], searchPlaceholder: 'Search by ID or name…',
     initialSort: { key: 'date', dir: 'desc' },
     filters: [
-      { key: 'status', label: 'Status', options: ['present', 'half_day', 'absent', 'on_leave'].map((v) => ({ value: v, label: STATUS_LABEL[v] })), value: q.status || '' },
+      { key: 'status', label: 'Status', options: ['present', 'half_day', 'absent', 'on_leave', 'on_event'].map((v) => ({ value: v, label: STATUS_LABEL[v] })), value: q.status || '' },
       { key: 'location_id', label: 'Location', options: locations.map((l) => ({ value: l.id, label: l.name })), value: q.location_id || '' },
       { key: 'department_id', label: 'Department', options: departments.map((d) => ({ value: d.id, label: d.name })), value: q.department_id || '' },
       { key: 'late', label: 'Late', options: [{ value: '1', label: 'Late arrivals' }], value: q.late || '', match: (r) => r.late_minutes > 0 },

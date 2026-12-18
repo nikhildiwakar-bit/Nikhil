@@ -50,14 +50,14 @@ export async function render(el, c) {
       ${q.type === 'late' ? html`<div class="stats">${stat({ label: 'Late arrivals', value: s.late_count, tone: 'amber' })}${stat({ label: 'Total late time', value: fmtMinutes(s.late_minutes), tone: 'amber' })}</div>`
         : html`<div class="stats">
           ${stat({ label: 'Present', value: s.present, tone: 'green' })}${stat({ label: 'Half days', value: s.half_day, tone: 'amber' })}
-          ${stat({ label: 'Absent', value: s.absent, tone: 'red' })}${stat({ label: 'On leave', value: s.on_leave, tone: 'blue' })}
+          ${stat({ label: 'Absent', value: s.absent, tone: 'red' })}${stat({ label: 'On leave', value: s.on_leave, tone: 'blue' })}${stat({ label: 'On event', value: s.on_event, tone: 'indigo' })}
           ${stat({ label: 'Late', value: s.late_count, tone: 'amber' })}${stat({ label: 'Hours worked', value: fmtMinutes(s.worked_minutes), hint: `Average ${fmtMinutes(s.avg_worked_minutes)} per day worked` })}
           ${stat({ label: 'Attendance', value: fmtPct(s.attendance_pct), hint: '(present + ½ half day) ÷ (present + half day + absent)', tone: 'indigo' })}</div>`}
       <section class="card" data-table></section>`);
     const searchKeys = ['code', 'full_name', 'department_name'].filter((k) => r.columns.some((col) => col.key === k));
     dataTable($('[data-table]', result), {
       rows: r.rows, noun: 'row', searchKeys, searchPlaceholder: 'Search in this report…',
-      filters: r.columns.some((col) => col.key === 'status') ? [{ key: 'status', label: 'Status', options: [['present', 'Present'], ['half_day', 'Half day'], ['absent', 'Absent'], ['on_leave', 'On leave']].map(([value, label]) => ({ value, label })) }] : [],
+      filters: r.columns.some((col) => col.key === 'status') ? [{ key: 'status', label: 'Status', options: [['present', 'Present'], ['half_day', 'Half day'], ['absent', 'Absent'], ['on_leave', 'On leave'], ['on_event', 'On event duty']].map(([value, label]) => ({ value, label })) }] : [],
       emptyTitle: 'No data for this period', emptyText: 'Try another date range or department.',
       columns: r.columns.map((col) => ({ key: col.key, label: col.label, render: (row) => cell(col, row), className: ['int', 'pct', 'minutes'].includes(col.type) ? 'num' : '' })),
     });

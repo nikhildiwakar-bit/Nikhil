@@ -66,7 +66,7 @@ module.exports = function dashboardRoutes(api, ctx) {
       kpis: {
         total_employees: totalEmployees,
         present: t.present + t.half_day, checked_in_now: checkedIn,
-        absent: t.absent, late: t.late_count, on_leave: t.on_leave,
+        absent: t.absent, late: t.late_count, on_leave: t.on_leave, on_event: t.on_event,
         attendance_pct: t.attendance_pct, month_attendance_pct: month.attendance_pct,
         pending_leave: db.prepare("SELECT COUNT(*) c FROM leave_requests WHERE status = 'pending'").get().c,
       },

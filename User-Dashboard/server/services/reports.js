@@ -22,20 +22,21 @@ function pct(present, half, absent) {
 }
 
 function summarise(rows) {
-  const s = { working_days: 0, present: 0, half_day: 0, absent: 0, on_leave: 0, late_count: 0, late_minutes: 0, early_count: 0, worked_minutes: 0 };
+  const s = { working_days: 0, present: 0, half_day: 0, absent: 0, on_leave: 0, on_event: 0, late_count: 0, late_minutes: 0, early_count: 0, worked_minutes: 0 };
   for (const r of rows) {
     if (r.working_day) s.working_days += 1;
     if (r.status === 'present') s.present += 1;
     else if (r.status === 'half_day') s.half_day += 1;
     else if (r.status === 'absent') s.absent += 1;
     else if (r.status === 'on_leave') s.on_leave += 1;
+    else if (r.status === 'on_event') s.on_event += 1;
     if (r.late_minutes > 0) { s.late_count += 1; s.late_minutes += r.late_minutes; }
     if (r.early_minutes > 0) s.early_count += 1;
     s.worked_minutes += r.worked_minutes;
   }
   const daysWorked = s.present + s.half_day;
   s.avg_worked_minutes = daysWorked ? Math.round(s.worked_minutes / daysWorked) : 0;
-  s.attendance_pct = pct(s.present, s.half_day, s.absent);
+  s.attendance_pct = pct(s.present + s.on_event, s.half_day, s.absent); // event duty counts as present
   return s;
 }
 
@@ -47,7 +48,7 @@ function groupBy(rows, keyFn) {
 
 const C = (key, label, type = 'text') => ({ key, label, type });
 const SUMMARY_COLS = [
-  C('present', 'Present', 'int'), C('half_day', 'Half day', 'int'), C('absent', 'Absent', 'int'), C('on_leave', 'On leave', 'int'),
+  C('present', 'Present', 'int'), C('half_day', 'Half day', 'int'), C('absent', 'Absent', 'int'), C('on_leave', 'On leave', 'int'), C('on_event', 'On event', 'int'),
   C('late_count', 'Late', 'int'), C('early_count', 'Left early', 'int'), C('worked_minutes', 'Hours worked', 'minutes'),
   C('attendance_pct', 'Attendance %', 'pct'),
 ];

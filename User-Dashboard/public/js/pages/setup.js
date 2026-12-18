@@ -1,4 +1,5 @@
 import { api } from '../api.js';
+import { discMark, themeToggleButton, wireThemeToggles } from '../theme.js';
 import { html, $, field, formValues, clearErrors, showErrors, busy } from '../ui.js';
 
 export async function render(root, { onDone }) {
@@ -6,8 +7,9 @@ export async function render(root, { onDone }) {
   const listed = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : ['UTC'];
   const zones = [...new Set([guess, 'Asia/Kolkata', ...listed])].sort(); // the guess may be an alias not in the list
   root.innerHTML = String(html`
+    <div class="auth-theme">${themeToggleButton()}</div>
     <div class="auth-card auth-card--wide">
-      <div class="brand brand--center"><span class="brand__mark" aria-hidden="true">A</span><span><strong>Welcome</strong><small>First-time setup: create your organization and the Super Admin account</small></span></div>
+      <div class="brand brand--center"><span class="brand__mark" aria-hidden="true">${discMark()}</span><span><strong>Welcome</strong><small>First-time setup: create your organization and the Super Admin account</small></span></div>
       <form novalidate class="grid-2">
         ${field({ name: 'org_name', label: 'Organization name', required: true, maxLength: 100, full: true })}
         ${field({ name: 'timezone', label: 'Timezone', type: 'select', required: true, value: guess, placeholder: false, options: zones.map((z) => ({ value: z, label: z })), hint: 'All times are shown and calculated in this timezone.', full: true })}
@@ -20,6 +22,7 @@ export async function render(root, { onDone }) {
         <button class="btn btn--primary btn--block field--full" type="submit">Create organization</button>
       </form>
     </div>`);
+  wireThemeToggles(root);
   const form = $('form', root);
   form.addEventListener('submit', async (e) => {
     e.preventDefault(); clearErrors(form);

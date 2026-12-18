@@ -42,6 +42,13 @@ function buildDays(ctx, { from, to, departmentId = null, employeeId = null, loca
     .all(from, end, ...(employeeId ? [employeeId] : []));
   const byKey = new Map(recs.map((r) => [`${r.employee_id}|${r.work_date}`, r]));
 
+  // Event duty: every calendar day from the day they left to the day they returned (or today while still away).
+  const trips = db.prepare(`SELECT t.*, ev.name AS event_name FROM event_trips t JOIN events ev ON ev.id = t.event_id
+    WHERE t.start_date <= ? AND COALESCE(t.end_date, '9999-12-31') >= ? ${employeeId ? 'AND t.employee_id = ?' : ''}`)
+    .all(end, from, ...(employeeId ? [employeeId] : []));
+  const tripsBy = new Map();
+  for (const t of trips) { if (!tripsBy.has(t.employee_id)) tripsBy.set(t.employee_id, []); tripsBy.get(t.employee_id).push(t); }
+
   const dates = dateRange(from, end);
   for (const e of employees) {
     for (const d of dates) {
@@ -56,6 +63,10 @@ function buildDays(ctx, { from, to, departmentId = null, employeeId = null, loca
           check_in_accuracy_m: r.check_in_accuracy_m, check_in_distance_m: r.check_in_distance_m,
           check_out_location_name: r.check_out_location_name, check_out_lat: r.check_out_lat, check_out_lng: r.check_out_lng,
           check_out_accuracy_m: r.check_out_accuracy_m, check_out_distance_m: r.check_out_distance_m });
+      } else if ((tripsBy.get(e.id) || []).find((t) => t.start_date <= d && d <= (t.end_date || today))) {
+        const t = tripsBy.get(e.id).find((x) => x.start_date <= d && d <= (x.end_date || today));
+        out.push({ ...pick(e), date: d, working_day: working, record_id: null, status: 'on_event', event_name: t.event_name, check_in_at: null, check_out_at: null,
+          late_minutes: 0, early_minutes: 0, worked_minutes: 0, shift_name: null, corrected: false, source: 'event', open: false });
       } else if (working && d >= e.joining_date && e.status !== 'inactive') {
         out.push({ ...pick(e), date: d, working_day: true, record_id: null, status: 'absent', check_in_at: null, check_out_at: null,
           late_minutes: 0, early_minutes: 0, worked_minutes: 0, shift_name: null, corrected: false, source: null, open: false });
