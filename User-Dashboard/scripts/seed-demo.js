@@ -46,7 +46,7 @@ const PEOPLE = [
   const admin = client();
   const today = new Date().toISOString().slice(0, 10);
   // Nikhil is the Super Admin; his employee record is linked below so he can also check in on the phone.
-  await admin('POST', '/setup', { org_name: 'Ultimate Frisbee Team', timezone: 'Asia/Kolkata', display_name: 'Nikhil Diwakar', username: 'nikhil.diwakar', password: PASSWORD });
+  await admin('POST', '/setup', { org_name: 'Ultimate Sports and Education Trust', timezone: 'Asia/Kolkata', display_name: 'Nikhil Diwakar', username: 'nikhil.diwakar', password: PASSWORD });
   await admin('POST', '/auth/login', { username: 'nikhil.diwakar', password: PASSWORD });
   await admin('POST', '/auth/password', { current_password: PASSWORD, new_password: PASSWORD }).catch(() => {});
   // The three admins who see every coach. Swati and Hitesh are not coaches, so they have no employee record.
