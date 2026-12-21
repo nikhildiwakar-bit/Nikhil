@@ -2,7 +2,7 @@
 import { api, qs, setUnauthorizedHandler } from '/js/api.js';
 import { html, $, $$, state, field, formValues, clearErrors, showErrors, busy, toast, modal, confirmDialog,
   fmtDate, fmtTime, fmtMinutes, fmtPct, fmtMonth, badge, todayOrg, loading, errorState, emptyState, STATUS_LABEL } from '/js/ui.js';
-import { discMark, themeToggleButton, wireThemeToggles } from '/js/theme.js';
+import { fullLogo, themeToggleButton, wireThemeToggles } from '/js/theme.js';
 
 const root = $('#m-app');
 const app = { me: null, watch: null, timers: [] };
@@ -48,7 +48,7 @@ async function boot() {
 }
 
 function authCard(title, sub, body) {
-  return html`<div class="m-auth"><div class="m-auth__brand"><span class="brand__mark" aria-hidden="true">${discMark()}</span><h1>${title}</h1><p>${sub}</p></div>${body}</div><div class="auth-theme">${themeToggleButton()}</div>`;
+  return html`<div class="m-auth"><div class="m-auth__brand">${fullLogo()}<h1>${title}</h1><p>${sub}</p></div>${body}</div><div class="auth-theme">${themeToggleButton()}</div>`;
 }
 
 function showLogin() {

@@ -65,3 +65,12 @@ body { letter-spacing: -.003em; }
 .m-trip h3 { font-size: 16px; }
 .m-ev { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--border); }
 .m-ev:last-child { border-bottom: 0; }
+
+/* Trust logo */
+.brand__mark img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.brand__mark { background: transparent !important; }
+.logo-plate { display: block; background: #fff; border-radius: 14px; padding: 12px 16px; margin: 0 auto 14px; max-width: 320px; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
+.logo-plate img { display: block; width: 100%; height: auto; }
+.m-auth__brand .logo-plate { margin-bottom: 16px; }
+.brand--center { justify-content: center; text-align: center; }
+.m-public { align-items: flex-start; padding-top: 9vh; background: linear-gradient(180deg, var(--hero-1) 0, var(--hero-2) 340px, var(--bg) 340px); }

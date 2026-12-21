@@ -18,5 +18,6 @@ export const themeToggleButton = () => html`<button type="button" class="theme-t
 document.addEventListener('click', (e) => { if (e.target.closest('[data-theme-toggle]')) toggleTheme(); });
 export const wireThemeToggles = () => {};
 
-// Frisbee disc logo (inline so it follows the theme colour).
-export const discMark = () => raw('<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="currentColor"/><circle cx="24" cy="24" r="15" fill="none" stroke="#0a1204" stroke-opacity=".55" stroke-width="2"/><circle cx="24" cy="24" r="8" fill="none" stroke="#0a1204" stroke-opacity=".55" stroke-width="2"/><path d="M6 30c9 5 27 5 36-4" fill="none" stroke="#0a1204" stroke-opacity=".35" stroke-width="2" stroke-linecap="round"/></svg>');
+// Ultimate Sports and Education Trust emblem (small) and full logo (for sign-in screens).
+export const discMark = () => raw('<img src="/img/emblem.png" alt="" width="38" height="38">');
+export const fullLogo = () => raw('<span class="logo-plate"><img src="/img/logo.png" alt="Ultimate Sports and Education Trust" width="300"></span>');

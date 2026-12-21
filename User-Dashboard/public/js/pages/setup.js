@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { discMark, themeToggleButton, wireThemeToggles } from '../theme.js';
+import { discMark, fullLogo, themeToggleButton, wireThemeToggles } from '../theme.js';
 import { html, $, field, formValues, clearErrors, showErrors, busy } from '../ui.js';
 
 export async function render(root, { onDone }) {
@@ -9,7 +9,8 @@ export async function render(root, { onDone }) {
   root.innerHTML = String(html`
     <div class="auth-theme">${themeToggleButton()}</div>
     <div class="auth-card auth-card--wide">
-      <div class="brand brand--center"><span class="brand__mark" aria-hidden="true">${discMark()}</span><span><strong>Welcome</strong><small>First-time setup: create your organization and the Super Admin account</small></span></div>
+      ${fullLogo()}
+      <div class="brand brand--center"><span><strong>Welcome</strong><small>First-time setup: create your organization and the Super Admin account</small></span></div>
       <form novalidate class="grid-2">
         ${field({ name: 'org_name', label: 'Organization name', required: true, maxLength: 100, full: true })}
         ${field({ name: 'timezone', label: 'Timezone', type: 'select', required: true, value: guess, placeholder: false, options: zones.map((z) => ({ value: z, label: z })), hint: 'All times are shown and calculated in this timezone.', full: true })}
