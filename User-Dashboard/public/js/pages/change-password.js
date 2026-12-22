@@ -20,7 +20,7 @@ export async function submitPassword(form) {
 export async function render(root, { onDone }) {
   root.innerHTML = String(html`
     <div class="auth-card">
-      <div class="brand brand--center"><span class="brand__mark" aria-hidden="true">A</span><span><strong>Set a new password</strong><small>Your administrator gave you a temporary password. Choose your own to continue.</small></span></div>
+      <div class="brand brand--center"><span><strong>Set a new password</strong><small>Your administrator gave you a temporary password. Choose your own to continue.</small></span></div>
       <form novalidate>${passwordForm()}<p class="form-error" role="alert" hidden></p>
         <button class="btn btn--primary btn--block" type="submit">Save password</button></form>
     </div>`);

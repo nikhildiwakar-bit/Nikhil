@@ -9,7 +9,7 @@ const REPORT_TYPES = {
   daily: 'Daily attendance',
   weekly: 'Weekly summary',
   monthly: 'Monthly summary',
-  employee: 'Employee-wise report',
+  employee: 'Coach-wise report',
   department: 'Department-wise report',
   location: 'Location-wise report',
   late: 'Late arrivals',
@@ -80,7 +80,7 @@ function buildReport(ctx, type, q) {
   const departmentId = q.department_id ? Number(q.department_id) : null;
   const employeeId = q.employee_id ? Number(q.employee_id) : null;
   const locationId = q.location_id ? Number(q.location_id) : null;
-  if (type === 'employee' && !employeeId) throw new HttpError(400, 'Choose an employee.');
+  if (type === 'employee' && !employeeId) throw new HttpError(400, 'Choose a coach.');
   const days = buildDays(ctx, { from, to, departmentId, employeeId, locationId });
   const today = todayLocal(ctx);
   const base = { type, title: REPORT_TYPES[type], from, to, generated_for_today: today };
@@ -89,7 +89,7 @@ function buildReport(ctx, type, q) {
     const rows = days.slice().sort((a, b) => a.date.localeCompare(b.date) || a.code.localeCompare(b.code));
     return { ...base,
       columns: [
-        ...(type === 'employee' ? [C('date', 'Date', 'date')] : [C('code', 'Employee ID'), C('full_name', 'Name'), C('department_name', 'Department')]),
+        ...(type === 'employee' ? [C('date', 'Date', 'date')] : [C('code', 'Coach ID'), C('full_name', 'Name'), C('department_name', 'Department')]),
         C('location_name', 'Location'), C('status', 'Status', 'status'), C('check_in_at', 'Check-in', 'time'), C('check_out_at', 'Check-out', 'time'),
         C('check_in_distance_m', 'Distance at check-in (m)', 'int'),
         C('late_minutes', 'Late (min)', 'int'), C('early_minutes', 'Early (min)', 'int'), C('worked_minutes', 'Worked', 'minutes'),
@@ -116,18 +116,18 @@ function buildReport(ctx, type, q) {
   if (type === 'late') {
     const rows = days.filter((r) => r.late_minutes > 0).sort((a, b) => b.date.localeCompare(a.date) || b.late_minutes - a.late_minutes);
     return { ...base,
-      columns: [C('date', 'Date', 'date'), C('code', 'Employee ID'), C('full_name', 'Name'), C('department_name', 'Department'),
+      columns: [C('date', 'Date', 'date'), C('code', 'Coach ID'), C('full_name', 'Name'), C('department_name', 'Department'),
         C('shift_name', 'Shift'), C('check_in_at', 'Check-in', 'time'), C('late_minutes', 'Late (min)', 'int')],
       rows, summary: { late_count: rows.length, late_minutes: rows.reduce((s, r) => s + r.late_minutes, 0) } };
   }
 
-  // weekly, monthly, hours: one row per employee
+  // weekly, monthly, hours: one row per coach
   const groups = groupBy(days, (r) => r.employee_id);
   const rows = [...groups.values()].map((list) => {
     const e = list[0];
     return { employee_id: e.employee_id, code: e.code, full_name: e.full_name, department_name: e.department_name, location_name: e.location_name, ...summarise(list) };
   }).sort((a, b) => a.code.localeCompare(b.code));
-  const head = [C('code', 'Employee ID'), C('full_name', 'Name'), C('department_name', 'Department'), C('location_name', 'Location')];
+  const head = [C('code', 'Coach ID'), C('full_name', 'Name'), C('department_name', 'Department'), C('location_name', 'Location')];
   const columns = type === 'hours'
     ? [...head, C('present', 'Full days', 'int'), C('half_day', 'Half days', 'int'), C('worked_minutes', 'Total hours', 'minutes'), C('avg_worked_minutes', 'Average per day', 'minutes'), C('early_count', 'Left early', 'int')]
     : [...head, ...SUMMARY_COLS];

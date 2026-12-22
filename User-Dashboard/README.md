@@ -1,12 +1,12 @@
-# Attendance Management System
+# Ultimate Sports and Education Trust: coaches' attendance
 
 A working attendance platform in two parts:
 
-* **Phone app** (`/m/`, installable to the home screen) for employees: location-checked check-in and
+* **Phone app** (`/m/`, installable to the home screen) for coaches: location-checked check-in and
   check-out, attendance history, leave balance and requests.
-* **Admin website** (`/`) for Super Admin and HR/Admin only: dashboard, employees, office locations
-  (geofences), attendance and corrections, leave approvals, shifts, reports with Excel/PDF export,
-  settings and the audit log. An employee who opens the website is sent to the phone app.
+* **Admin website** (`/`) for admins only: dashboard, coaches, check-in locations
+  (geofences), events, social media, attendance and corrections, leave approvals, shifts, reports with Excel/PDF export,
+  settings and the audit log. A coach who opens the website is sent to the phone app.
  The backend, database, sign-in, location check and every business rule below are implemented and
 covered by automated tests. Design notes: [`docs/DESIGN.md`](docs/DESIGN.md).
 
@@ -32,11 +32,11 @@ DB_FILE=data/demo.db npm start
 Open `http://localhost:3000/` for the admin website and `http://localhost:3000/m/` for the phone app.
 Sign in as `nikhil.diwakar` (Super Admin) or a player such as `krishna.damor`; everyone's first password is
 `Welcome12345` and they must choose their own at first sign-in. The seed creates no attendance, leave or
-history. **Placeholders to replace:** the ground location (Locations) and each person's email and contact
-number (Employees, Edit): the app requires them, so the seed fills them with obvious dummies.
+history. **Placeholders to replace:** each person's email and contact
+number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 24 tests: rules, geofence, API, permissions, constraints, exports
+npm test                 # 29 tests: rules, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie
@@ -46,15 +46,18 @@ Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks th
 
 | Area | Implemented |
 |---|---|
-| Sign-in | Username + password, scrypt hashes, server-side sessions (12 h, HttpOnly cookie), login throttling (5 failures / 15 min), forced password change for temporary passwords, sign-out everywhere on password change |
-| Roles | Super Admin, HR/Admin, Employee. Permission matrix stored in the database and editable by Super Admin; settings and user management can never be granted to other roles; the last active Super Admin cannot be demoted or disabled |
+| Sign-in | Username or email + password, scrypt hashes, server-side sessions (12 h, HttpOnly cookie), login throttling (5 failures / 15 min), forced password change for temporary passwords, sign-out everywhere on password change |
+| Roles | Super Admin, Admin, Coach. Permission matrix stored in the database and editable by Super Admin; settings and user management can never be granted to other roles; the last active Super Admin cannot be demoted or disabled |
 | Employees | Add/edit with validation (unique ID and email), departments, designation, contact, joining date, status, shift, optional login; profile with month summary and leave balance |
-| Locations | Office locations with latitude, longitude and an allowed radius (20–5000 m); each employee is assigned one (or may use any active one); a location with employees cannot be deactivated |
+| Locations | Latitude, longitude and an allowed radius (50 m for every location; KG Farm is the first); each employee is assigned one (or may use any active one); a location with employees cannot be deactivated |
 | Location check | The phone sends its GPS position and accuracy; the **server** computes the distance (haversine) and refuses check-in and check-out outside the radius or with accuracy worse than the limit (default ±100 m); refused attempts go to the audit log and the dashboard; the position, nearest location and distance are stored on the record. Can be switched off in Settings |
 | Phone app | Today (live clock, live distance to the office, big check-in/out button), History by month, Leave (balances, apply, cancel), Me (profile, change password); installable (manifest + service worker; API calls are never cached) |
 | Attendance | Check-in/out on the **server clock**; one open session per employee (enforced by a partial unique index as well as code); check-out needs a check-in; late (after grace), early departure, net working time after break, full day / half day / absent from the shift's minimums; night shifts crossing midnight; working days with no record count as absent |
 | Corrections | HR/Admin sets times or marks absent with a mandatory reason; before/after written to the audit log in the same transaction; nobody can correct their own record |
 | Leave | Leave types with yearly quota (unpaid = no limit), balance (used, pending, available), apply (working days only, no overlaps, back-dating up to 30 days), approve/reject (reject needs a note; nobody decides their own), cancel. Approval writes an **On leave** attendance row for each working day and is refused if the employee already checked in on one of those days; cancelling removes them |
+| Events | Tournaments and camps with the coaches going. A coach taps “I am leaving” on the travel day and “I am back” on return; the days between count as event duty (present). Admins can correct the dates with a reason |
+| Social media | Posts as idea, planned or posted, with platform, format, date, coach, event and link; overdue posts are flagged; views, likes, comments and shares are **typed in by hand** |
+| Dashboard | Each coach's own shift and time at the ground on one line, a two-week register, what is waiting, upcoming events and posts |
 | Shifts | Create/edit, start/end, break, grace period, full-day and half-day minimums, bulk assign, organization default shift |
 | Reports | Daily, weekly, monthly, employee-wise, department-wise, **location-wise**, late arrivals, working hours; on-screen tables with search/sort/filter; **Excel (.xlsx) and PDF export** built on the server from the same data |
 | Settings | Organization name, timezone, working days, default shift (office timings), self check-in on/off, location required on/off, GPS accuracy limit, leave types, users, permissions |
@@ -72,6 +75,7 @@ Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks th
   "Location needs a secure (https) connection" and, when location is required, refuses to check in.
 * **Location tested with simulated GPS only.** Automated and browser tests set the position in software
   (Playwright geolocation). It has not been tried on a real phone outdoors.
+* **Social media numbers are manual.** Nothing connects to Instagram, YouTube or any other platform.
 * **Not a native app.** The phone app is a web app (PWA) added to the home screen; there is no Play
   Store / App Store build, no background tracking and no offline check-in.
 * **No email or SMS**: no notifications and no "forgot password" email. An administrator resets passwords.

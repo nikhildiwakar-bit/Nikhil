@@ -4,8 +4,8 @@
 
 const PERMISSIONS = {
   'dashboard.org': 'View the organization dashboard',
-  'employees.view': 'View employees',
-  'employees.manage': 'Add and edit employees',
+  'employees.view': 'View coaches',
+  'employees.manage': 'Add and edit coaches',
   'attendance.self': 'Check in / check out and view own attendance',
   'attendance.view_all': 'View everyone\'s attendance',
   'attendance.correct': 'Correct attendance records (audited)',
@@ -13,8 +13,9 @@ const PERMISSIONS = {
   'leave.approve': 'Approve or reject leave requests',
   'leave_types.manage': 'Manage leave types',
   'shifts.manage': 'Create shifts and assign them',
-  'locations.manage': 'Manage office locations (geofences)',
+  'locations.manage': 'Manage check-in locations',
   'events.manage': 'Manage events and tournament duty',
+  'social.manage': 'Plan and track social media posts',
   'reports.view': 'View reports',
   'reports.export': 'Export reports to Excel and PDF',
   'audit.view': 'View the audit log',
@@ -30,7 +31,7 @@ const DEFAULTS = {
   employee: ['attendance.self', 'leave.apply'],
 };
 
-const ROLES = { super_admin: 'Super Admin', hr_admin: 'HR/Admin', employee: 'Employee' };
+const ROLES = { super_admin: 'Super Admin', hr_admin: 'Admin', employee: 'Coach' };
 
 function seedPermissions(db) {
   const count = db.prepare('SELECT COUNT(*) c FROM role_permissions').get().c;

@@ -224,6 +224,40 @@ const MIGRATIONS = [
    CREATE INDEX IF NOT EXISTS event_trips_emp ON event_trips(employee_id, start_date);
    INSERT OR IGNORE INTO role_permissions (role, permission)
      SELECT 'hr_admin', 'events.manage' WHERE EXISTS (SELECT 1 FROM role_permissions);`,
+  // 4: social media tracker
+  `CREATE TABLE IF NOT EXISTS social_posts (
+     id INTEGER PRIMARY KEY,
+     title TEXT NOT NULL CHECK (length(trim(title)) BETWEEN 2 AND 120),
+     platform TEXT NOT NULL CHECK (platform IN ('instagram','youtube','facebook','whatsapp','x','linkedin','other')),
+     format TEXT NOT NULL CHECK (format IN ('photo','reel','video','story','live','text')),
+     status TEXT NOT NULL CHECK (status IN ('idea','planned','posted')),
+     post_date TEXT,
+     link TEXT NOT NULL DEFAULT '' CHECK (length(link) <= 500),
+     employee_id INTEGER REFERENCES employees(id) ON DELETE SET NULL,
+     event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,
+     notes TEXT NOT NULL DEFAULT '' CHECK (length(notes) <= 1000),
+     views INTEGER CHECK (views >= 0),
+     likes INTEGER CHECK (likes >= 0),
+     comments INTEGER CHECK (comments >= 0),
+     shares INTEGER CHECK (shares >= 0),
+     numbers_at TEXT,
+     created_at TEXT NOT NULL,
+     CHECK (status = 'idea' OR post_date IS NOT NULL),
+     CHECK (status = 'posted' OR (views IS NULL AND likes IS NULL AND comments IS NULL AND shares IS NULL))
+   );
+   CREATE INDEX IF NOT EXISTS social_posts_date ON social_posts(status, post_date);
+   INSERT OR IGNORE INTO role_permissions (role, permission)
+     SELECT 'hr_admin', 'social.manage' WHERE EXISTS (SELECT 1 FROM role_permissions);`,
+  // 5: KG Farm is the first real ground, and every ground uses a 50 m radius. The seeded placeholder
+  // "Practice Ground" (untouched coordinates only) becomes KG Farm, so coaches assigned to it move along.
+  // A brand-new database has no organization yet and is left empty.
+  `UPDATE locations SET name = 'KG Farm', address = '', latitude = 21.241944, longitude = 72.750667
+     WHERE name = 'Practice Ground' AND latitude = 21.1702 AND longitude = 72.8311
+       AND NOT EXISTS (SELECT 1 FROM locations WHERE lower(name) = 'kg farm');
+   INSERT INTO locations (name, address, latitude, longitude, radius_m, active, created_at)
+     SELECT 'KG Farm', '', 21.241944, 72.750667, 50, 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     WHERE EXISTS (SELECT 1 FROM organization) AND NOT EXISTS (SELECT 1 FROM locations WHERE lower(name) = 'kg farm');
+   UPDATE locations SET radius_m = 50;`,
 ];
 
 function openDb(file) {

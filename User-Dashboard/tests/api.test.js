@@ -290,6 +290,67 @@ test('event duty: In the day they leave, Out the day they return; days between c
   assert.equal((await s.admin.get('/api/audit?q=event_trip_set').expect(200)).body.rows.length >= 1, true);
 });
 
+test('social tracker: rules, numbers only once posted, admin only, audited', async () => {
+  const s = await makeSystem(); // Mon 14-Dec-2026
+  const a = await s.addEmployee('C-1', 'coach.one', { location_id: s.office });
+  const base = { title: 'Practice highlights', platform: 'instagram', format: 'reel', status: 'planned', post_date: '2026-12-13', employee_id: a.id };
+  await a.session.get('/api/social').expect(403);
+  await a.session.post('/api/social').send(base).expect(403);
+  const { id } = (await s.admin.post('/api/social').send(base).expect(201)).body;
+  let row = (await s.admin.get('/api/social').expect(200)).body[0];
+  assert.equal(row.overdue, true); assert.equal(row.employee_name, 'Person C-1');
+  const bad = async (over, f) => assert.ok((await s.admin.post('/api/social').send({ ...base, ...over }).expect(400)).body.fields[f], f);
+  await bad({ post_date: '' }, 'post_date');
+  await bad({ views: 10 }, 'views');
+  await bad({ status: 'posted', post_date: '2026-12-15' }, 'post_date');
+  await bad({ status: 'posted', likes: -1 }, 'likes');
+  await bad({ link: 'javascript:alert(1)' }, 'link');
+  await bad({ employee_id: 9999 }, 'employee_id');
+  await s.admin.post('/api/social').send({ title: 'Jersey reveal', platform: 'youtube', format: 'video', status: 'idea' }).expect(201);
+  await s.admin.put(`/api/social/${id}`).send({ ...base, status: 'posted', views: 0, likes: 12 }).expect(200);
+  row = (await s.admin.get('/api/social').expect(200)).body.find((p) => p.id === id);
+  assert.equal(row.views, 0); assert.equal(row.likes, 12); assert.equal(row.comments, null); assert.equal(row.overdue, false); assert.ok(row.numbers_at);
+  await s.admin.delete(`/api/social/${id}`).expect(200);
+  await s.admin.delete(`/api/social/${id}`).expect(404);
+  assert.equal((await s.admin.get('/api/audit?entity=social_post').expect(200)).body.total, 4);
+});
+
+test('dashboard: each coach shows their own timings and state', async () => {
+  const s = await makeSystem('2026-12-14T03:00:00Z'); // 08:30 IST, shift 09:00-18:00
+  const a = await s.addEmployee('C-1', 'coach.one', { location_id: s.office });
+  await s.addEmployee('C-2', null, { location_id: s.office });
+  const states = async () => Object.fromEntries((await s.admin.get('/api/dashboard').expect(200)).body.roster.map((r) => [r.full_name, r.state]));
+  assert.deepEqual(await states(), { 'Person C-1': 'due', 'Person C-2': 'due' });
+  await a.session.post('/api/attendance/check-in').send(HERE).expect(201);
+  s.at('2026-12-14T05:00:00Z');
+  assert.deepEqual(await states(), { 'Person C-1': 'in', 'Person C-2': 'missing' });
+  const d = (await s.admin.get('/api/dashboard').expect(200)).body;
+  assert.equal(d.register.rows[1].days.at(-1).status, 'waiting');
+  s.at('2026-12-14T13:30:00Z');
+  await a.session.post('/api/attendance/check-out').send(HERE).expect(200);
+  assert.deepEqual(await states(), { 'Person C-1': 'done', 'Person C-2': 'absent' });
+});
+
+test('KG Farm upgrade: placeholder ground becomes KG Farm with its coaches, every radius is 50 m', () => {
+  const { openDb } = require('../server/db');
+  const file = require('node:path').join(require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'ams-')), 'old.db');
+  let db = openDb(file);
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM locations').get().c, 0); // new installs stay empty
+  const add = db.prepare("INSERT INTO locations (name, latitude, longitude, radius_m, created_at) VALUES (?, ?, ?, ?, 'x')");
+  const id = Number(add.run('Practice Ground', 21.1702, 72.8311, 150).lastInsertRowid);
+  add.run('School', 21.2, 72.8, 200);
+  db.exec('PRAGMA user_version = 4'); db.close();
+  db = openDb(file);
+  const rows = db.prepare('SELECT * FROM locations ORDER BY id').all();
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].id, id); assert.equal(rows[0].name, 'KG Farm'); assert.equal(rows[0].latitude, 21.241944);
+  assert.deepEqual(rows.map((r) => r.radius_m), [50, 50]);
+  const { checkGeofence } = require('../server/geo');
+  const at = (m) => checkGeofence({ lat: 21.241944 + m / 111195, lng: 72.750667, accuracy: 10 }, [rows[0]], 100).ok;
+  assert.equal(at(49), true); assert.equal(at(52), false);
+  db.close();
+});
+
 test('sign in with the email as well as the username', async () => {
   const s = await makeSystem();
   await s.admin.post('/api/users').send({ username: 'mail.admin', display_name: 'Mail Admin', email: 'Mail.Admin@example.org', role: 'hr_admin', password: 'Welcome12345' }).expect(201);

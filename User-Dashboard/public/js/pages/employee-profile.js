@@ -21,18 +21,18 @@ export async function render(el, c) {
   const balances = c.can('leave.approve', 'employees.view') ? await api.get(`/leave/balance/${id}`) : null;
   const s = att ? summaryOf(att.rows) : null;
   el.innerHTML = String(html`
-    <p><a href="#/employees" class="link">← All employees</a></p>
+    <p><a href="#/employees" class="link">← All coaches</a></p>
     <section class="card profile">
       <div class="profile__avatar" aria-hidden="true">${e.full_name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</div>
       <div class="profile__main"><h2>${e.full_name} ${badge(e.status)}</h2><p class="muted">${e.designation} · ${e.department_name || 'No department'}</p></div>
       ${c.can('employees.manage') ? html`<button class="btn" data-edit>Edit</button>` : ''}
       <dl class="deflist">
-        <div><dt>Employee ID</dt><dd class="mono">${e.code}</dd></div>
+        <div><dt>Coach ID</dt><dd class="mono">${e.code}</dd></div>
         <div><dt>Email</dt><dd>${e.email}</dd></div>
         <div><dt>Contact number</dt><dd>${e.phone}</dd></div>
         <div><dt>Joining date</dt><dd>${fmtDate(e.joining_date)}</dd></div>
         <div><dt>Shift</dt><dd>${e.shift_name || 'Organization default'}</dd></div>
-        <div><dt>Work location</dt><dd>${e.location_name || 'Any office location'}</dd></div>
+        <div><dt>Work location</dt><dd>${e.location_name || 'Any location'}</dd></div>
         <div><dt>Login</dt><dd>${e.username ? html`<span class="mono">${e.username}</span> ${e.user_active ? '' : badge('inactive', 'Disabled')}` : 'None'}</dd></div>
       </dl>
     </section>
@@ -49,7 +49,7 @@ export async function render(el, c) {
       emptyTitle: 'No attendance yet this month',
       columns: [
         { key: 'date', label: 'Date', render: (r) => fmtDate(r.date) },
-        { key: 'status', label: 'Status', render: (r) => html`${badge(r.status)}${r.corrected ? html` <span class="tag" title="Corrected by HR">corrected</span>` : ''}` },
+        { key: 'status', label: 'Status', render: (r) => html`${badge(r.status)}${r.corrected ? html` <span class="tag" title="Corrected by an admin">corrected</span>` : ''}` },
         { key: 'check_in_at', label: 'Check-in', render: (r) => fmtTime(r.check_in_at) },
         { key: 'check_out_at', label: 'Check-out', render: (r) => (r.open ? html`<span class="text-green">Checked in</span>` : fmtTime(r.check_out_at)) },
         { key: 'check_in_location_name', label: 'Checked in at', render: (r) => (r.check_in_location_name ? html`${r.check_in_location_name}${r.check_in_distance_m != null ? html`<br><span class="muted small">${r.check_in_distance_m} m away</span>` : ''}` : '—') },

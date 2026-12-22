@@ -35,16 +35,16 @@ function shiftForm(existing, onSaved) {
 
 function assignDialog(shift, employees, onSaved) {
   const m = modal({
-    title: `Assign employees to ${shift.name}`, submitLabel: 'Assign', busyLabel: 'Assigning…', wide: true,
+    title: `Assign coaches to ${shift.name}`, submitLabel: 'Assign', busyLabel: 'Assigning…', wide: true,
     body: html`<label class="search"><span class="sr-only">Filter</span><input type="search" data-filter placeholder="Filter by name, ID or department…" maxlength="100"></label>
       <p class="muted small" data-count role="status"></p>
       <div class="checklist">${employees.filter((e) => e.status !== 'inactive').map((e) => html`<label class="check" data-row="${`${e.code} ${e.full_name} ${e.department_name || ''}`.toLowerCase()}">
         <input type="checkbox" name="emp" value="${e.id}" ${e.shift_id === shift.id ? 'checked' : ''}> <span>${e.code} · ${e.full_name}</span> <span class="muted small">${e.department_name || ''} · ${e.shift_name || 'Default'}</span></label>`)}</div>`,
     onSubmit: async (form) => {
       const ids = $$('input[name=emp]:checked', form).map((i) => Number(i.value));
-      if (!ids.length) throw Object.assign(new Error('Tick at least one employee.'), { fields: {} });
+      if (!ids.length) throw Object.assign(new Error('Tick at least one coach.'), { fields: {} });
       const r = await api.post(`/shifts/${shift.id}/assign`, { employee_ids: ids });
-      toast(`${r.changed} employee(s) moved to ${shift.name}.`);
+      toast(`${r.changed} coach(es) moved to ${shift.name}.`);
       await onSaved();
     },
   });
@@ -58,8 +58,8 @@ function assignDialog(shift, employees, onSaved) {
 
 export async function render(el) {
   const [rows, employees] = await Promise.all([api.get('/shifts'), api.get('/employees')]);
-  el.innerHTML = String(html`<div class="page-head"><p class="muted">Shifts define working hours, break, grace period and the minimum hours for a full or half day. Employees without a shift use the organization default (set in Settings).</p>
-    <div class="page-actions"><button class="btn btn--primary" data-add>+ Create shift</button></div></div><section class="card" data-table></section>`);
+  el.innerHTML = String(html`<div class="page-head"><p class="muted">Give each coach their own timings. Anyone without a shift follows the default one.</p>
+    <div class="page-actions"><button class="btn btn--primary" data-add>Create shift</button></div></div><section class="card" data-table></section>`);
   const reload = async () => { const [r, e] = await Promise.all([api.get('/shifts'), api.get('/employees')]); employees.splice(0, employees.length, ...e); table.setRows(r); current = r; };
   let current = rows;
   const table = dataTable($('[data-table]', el), {
@@ -73,7 +73,7 @@ export async function render(el) {
       { key: 'grace_minutes', label: 'Grace', render: (r) => `${r.grace_minutes} min`, className: 'num' },
       { key: 'full_day_minutes', label: 'Full day ≥', render: (r) => fmtMinutes(r.full_day_minutes), className: 'num' },
       { key: 'half_day_minutes', label: 'Half day ≥', render: (r) => fmtMinutes(r.half_day_minutes), className: 'num' },
-      { key: 'employee_count', label: 'Employees', className: 'num' },
+      { key: 'employee_count', label: 'Coaches', className: 'num' },
       { key: 'active', label: 'State', render: (r) => (r.active ? badge('active') : badge('inactive')) },
       { key: '_a', label: 'Actions', sortable: false, render: (r) => html`<div class="btn-row"><button class="btn btn--sm" data-edit="${r.id}">Edit</button>${r.active ? html`<button class="btn btn--sm" data-assign="${r.id}">Assign</button>` : ''}</div>` },
     ],

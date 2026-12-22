@@ -27,13 +27,13 @@ export async function render(el, c) {
       ${q.type === 'daily' || q.type === 'weekly' ? field({ name: 'date', label: q.type === 'weekly' ? 'Any day in the week' : 'Date', type: 'date', value: q.date, max: today, min: '2000-01-01' }) : ''}
       ${q.type === 'monthly' ? field({ name: 'month', label: 'Month', type: 'month', value: q.month, max: today.slice(0, 7), min: '2000-01' }) : ''}
       ${RANGE_TYPES.has(q.type) ? html`${field({ name: 'from', label: 'From', type: 'date', value: q.from, max: today, min: '2000-01-01' })}${field({ name: 'to', label: 'To', type: 'date', value: q.to, max: today, min: '2000-01-01' })}` : ''}
-      ${q.type === 'employee' ? field({ name: 'employee_id', label: 'Employee', type: 'select', required: true, value: q.employee_id, options: employees.map((e) => ({ value: e.id, label: `${e.code} · ${e.full_name}` })) })
+      ${q.type === 'employee' ? field({ name: 'employee_id', label: 'Coach', type: 'select', required: true, value: q.employee_id, options: employees.map((e) => ({ value: e.id, label: `${e.code} · ${e.full_name}` })) })
         : field({ name: 'department_id', label: 'Department', type: 'select', value: q.department_id, placeholder: 'All departments', options: departments.map((d) => ({ value: d.id, label: d.name })) })}
       ${q.type === 'employee' ? '' : field({ name: 'location_id', label: 'Location', type: 'select', value: q.location_id, placeholder: 'All locations', options: locations.map((l) => ({ value: l.id, label: l.name })) })}
       <button class="btn btn--primary" type="submit">Run report</button>
       ${c.can('reports.export') ? html`<span class="toolbar-spacer"></span><button type="button" class="btn" data-export="xlsx">Export Excel</button><button type="button" class="btn" data-export="pdf">Export PDF</button>` : ''}
     </form>
-    <div data-result></div>`);
+    <div data-result class="stack"></div>`);
 
   const form = $('[data-form]', el);
   const params = () => formValues(form);
@@ -41,7 +41,7 @@ export async function render(el, c) {
 
   async function run() {
     const p = params();
-    if (q.type === 'employee' && !p.employee_id) { result.innerHTML = String(html`<div class="state state--empty"><strong>Choose an employee</strong><p>Then press Run report.</p></div>`); return; }
+    if (q.type === 'employee' && !p.employee_id) { result.innerHTML = String(html`<div class="state state--empty"><strong>Choose a coach</strong><p>Then press Run report.</p></div>`); return; }
     const r = await api.get(`/reports/${q.type}${qs(p)}`);
     history.replaceState(null, '', `#/reports${qs({ type: q.type, ...p })}`);
     const s = r.summary || {};

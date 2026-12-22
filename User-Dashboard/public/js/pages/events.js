@@ -14,7 +14,7 @@ function eventForm(existing, coaches, onSaved) {
       ${field({ name: 'name', label: 'Event name', required: true, value: ev.name, maxLength: 80, placeholder: 'e.g. National Ultimate Championship', full: true })}
       ${field({ name: 'kind', label: 'Type', type: 'select', required: true, value: ev.kind, placeholder: false, options: Object.entries(KINDS).map(([value, label]) => ({ value, label })) })}
       ${field({ name: 'venue', label: 'City / venue', value: ev.venue, maxLength: 120, placeholder: 'e.g. Pune' })}
-      ${field({ name: 'start_date', label: 'Start date', type: 'date', required: true, value: ev.start_date, hint: 'Coaches can press In from the day before.' })}
+      ${field({ name: 'start_date', label: 'Start date', type: 'date', required: true, value: ev.start_date, hint: 'Coaches can leave from the day before.' })}
       ${field({ name: 'end_date', label: 'End date', type: 'date', required: true, value: ev.end_date })}
       ${field({ name: 'notes', label: 'Notes', type: 'textarea', value: ev.notes, maxLength: 500, full: true })}
       <div class="field field--full"><label>Coaches going <span class="req" aria-hidden="true">*</span></label>
@@ -35,7 +35,7 @@ function eventForm(existing, coaches, onSaved) {
 function dutyForm(ev, member, onSaved) {
   const m = modal({
     title: `Event duty · ${member.full_name}`, submitLabel: 'Save duty dates',
-    body: html`<p class="muted">${ev.name}. Coaches normally press In when they leave and Out when they are back; use this to record or correct it. Every day from the leaving date to the return date counts as On event duty.</p>
+    body: html`<p class="muted">${ev.name}. Use this when a coach forgot to tap on their phone, or the dates are wrong.</p>
       <div class="grid-2">
         ${field({ name: 'start_date', label: 'Left on', type: 'date', required: true, value: member.trip_start || ev.start_date })}
         ${field({ name: 'end_date', label: 'Returned on', type: 'date', value: member.trip_end || '', hint: 'Leave empty while still away.' })}
@@ -54,14 +54,13 @@ function dutyForm(ev, member, onSaved) {
 async function detail(id, coaches, onChanged) {
   const ev = await api.get(`/events/${id}`);
   const status = (mm) => (!mm.trip_id ? html`<span class="badge badge--grey">Not left yet</span>` : mm.trip_end
-    ? html`<span class="badge badge--green">Returned ${fmtDate(mm.trip_end)}</span>` : html`<span class="badge badge--lime">Away since ${fmtDate(mm.trip_start)}</span>`);
+    ? html`<span class="badge badge--green">Returned ${fmtDate(mm.trip_end)}</span>` : html`<span class="badge badge--event">Away since ${fmtDate(mm.trip_start)}</span>`);
   const m = modal({
-    title: ev.name, wide: true, submitLabel: 'Close',
-    body: html`<div class="ev-meta">${phaseBadge(ev.phase)} <span>${KINDS[ev.kind]}</span> <span>${fmtDate(ev.start_date)} → ${fmtDate(ev.end_date)}</span>${ev.venue ? html`<span>${ev.venue}</span>` : ''}</div>
+    title: ev.name, wide: true,
+    body: html`<div class="ev-meta">${phaseBadge(ev.phase)} <span>${KINDS[ev.kind]}</span> <span>${fmtDate(ev.start_date)} to ${fmtDate(ev.end_date)}</span>${ev.venue ? html`<span>${ev.venue}</span>` : ''}</div>
       ${ev.notes ? html`<p>${ev.notes}</p>` : ''}
       <div class="ev-people">${ev.members.map((mm) => html`<div class="ev-person"><span><strong>${mm.full_name}</strong> <span class="muted small">${mm.code}</span></span>
         <span>${status(mm)} <button type="button" class="btn btn--sm" data-duty="${mm.employee_id}">Set dates</button></span></div>`)}</div>`,
-    onSubmit: async () => {},
   });
   m.el.addEventListener('click', (e) => {
     const d = e.target.closest('[data-duty]'); if (!d) return;
@@ -75,8 +74,8 @@ async function detail(id, coaches, onChanged) {
 
 export async function render(el) {
   const [rows, coaches] = await Promise.all([api.get('/events'), api.get('/employees').then((l) => l.filter((x) => x.status !== 'inactive'))]);
-  el.innerHTML = String(html`<div class="page-head"><p class="muted">Tournaments and camps. Add the coaches going; each presses <strong>In</strong> on their phone the day they leave and <strong>Out</strong> the day they return. Every day in between counts as On event duty.</p>
-    <div class="page-actions"><button class="btn btn--primary" data-add>+ Add event</button></div></div>
+  el.innerHTML = String(html`<div class="page-head"><p class="muted">Coaches tap “I am leaving” on the day they travel and “I am back” when they return. The days between count as event duty.</p>
+    <div class="page-actions"><button class="btn btn--primary" data-add>Add event</button></div></div>
     <div class="stats" data-stats></div><section class="card" data-table></section>`);
   const draw = (list) => {
     $('[data-stats]', el).innerHTML = String(html`${stat({ label: 'Ongoing now', value: list.filter((r) => r.phase === 'ongoing').length, tone: 'green' })}
@@ -90,7 +89,7 @@ export async function render(el) {
     emptyTitle: 'No events yet', emptyText: 'Add a tournament or camp and choose the coaches who are going.',
     columns: [
       { key: 'name', label: 'Event', render: (r) => html`<strong>${r.name}</strong><br><span class="muted small">${KINDS[r.kind]}${r.venue ? ` · ${r.venue}` : ''}</span>` },
-      { key: 'start_date', label: 'Dates', render: (r) => html`${fmtDate(r.start_date)} → ${fmtDate(r.end_date)}` },
+      { key: 'start_date', label: 'Dates', render: (r) => html`${fmtDate(r.start_date)} to ${fmtDate(r.end_date)}` },
       { key: 'phase', label: 'Status', render: (r) => phaseBadge(r.phase) },
       { key: 'members', label: 'Coaches', className: 'num' },
       { key: 'away_now', label: 'Away now', className: 'num' },

@@ -4,20 +4,20 @@ import { html, $, dataTable, modal, field, formValues, toast, badge, busy } from
 const mapUrl = (lat, lng) => `https://www.google.com/maps?q=${lat},${lng}`;
 
 function locationForm(existing, onSaved) {
-  const l = existing || { radius_m: 150, active: 1 };
+  const l = existing || { radius_m: 50, active: 1 };
   const m = modal({
     title: existing ? `Edit ${l.name}` : 'Add location', submitLabel: existing ? 'Save changes' : 'Add location', wide: true,
     body: html`<div class="grid-2">
-      ${field({ name: 'name', label: 'Location name', required: true, value: l.name, maxLength: 80, placeholder: 'e.g. Head Office' })}
-      ${field({ name: 'address', label: 'Address', value: l.address, maxLength: 200, placeholder: 'Shown to employees' })}
+      ${field({ name: 'name', label: 'Location name', required: true, value: l.name, maxLength: 80, placeholder: 'e.g. Practice Ground' })}
+      ${field({ name: 'address', label: 'Address', value: l.address, maxLength: 200, placeholder: 'Shown to coaches' })}
       ${field({ name: 'latitude', label: 'Latitude', type: 'number', required: true, value: l.latitude, min: -90, max: 90, hint: 'e.g. 21.170240' })}
       ${field({ name: 'longitude', label: 'Longitude', type: 'number', required: true, value: l.longitude, min: -180, max: 180, hint: 'e.g. 72.831062' })}
       <div class="field--full geo-tools">
         <button type="button" class="btn" data-here>Use my current location</button>
-        <a class="btn btn--ghost" data-map target="_blank" rel="noopener" href="#">Check on Google Maps ↗</a>
-        <p class="hint">Stand at the office entrance and press "Use my current location", or copy the coordinates from Google Maps (long-press the place → the numbers at the top).</p>
+        <a class="btn btn--ghost" data-map target="_blank" rel="noopener" href="#">Check on Google Maps</a>
+        <p class="hint">Stand at the ground entrance and press "Use my current location", or copy the coordinates from Google Maps (long-press the place → the numbers at the top).</p>
       </div>
-      ${field({ name: 'radius_m', label: 'Allowed radius (metres)', type: 'number', required: true, value: l.radius_m, min: 20, max: 5000, hint: 'Employees must be within this distance. 100–200 m suits most buildings; phone GPS is usually accurate to 10–50 m.' })}
+      ${field({ name: 'radius_m', label: 'Allowed radius (metres)', type: 'number', required: true, value: l.radius_m, min: 20, max: 5000, hint: 'Coaches must be within this distance. 50 m is the standard here.' })}
       ${existing ? field({ name: 'active', label: 'Active', type: 'checkbox', value: !!l.active, hint: 'Inactive locations cannot be used to check in.' }) : ''}
     </div>`,
     onSubmit: async (form) => {
@@ -45,18 +45,18 @@ function locationForm(existing, onSaved) {
 
 export async function render(el, c) {
   const rows = await api.get('/locations');
-  el.innerHTML = String(html`<div class="page-head"><p class="muted">Employees can check in and out on their phones only within the radius of their assigned location. Employees without an assigned location may use any active location.</p>
-    <div class="page-actions"><button class="btn btn--primary" data-add>+ Add location</button></div></div><section class="card" data-table></section>`);
+  el.innerHTML = String(html`<div class="page-head"><p class="muted">Phone check-in works only inside a location’s radius. A coach with no assigned location can use any of these.</p>
+    <div class="page-actions"><button class="btn btn--primary" data-add>Add location</button></div></div><section class="card" data-table></section>`);
   let current = rows;
   const table = dataTable($('[data-table]', el), {
     rows, noun: 'location', searchKeys: ['name', 'address'], searchPlaceholder: 'Search by name or address…', initialSort: { key: 'name', dir: 'asc' },
     filters: [{ key: 'active', label: 'State', options: [{ value: '1', label: 'Active' }, { value: '0', label: 'Inactive' }] }],
-    emptyTitle: 'No locations yet', emptyText: 'Add your office so employees can check in from their phones.',
+    emptyTitle: 'No locations yet', emptyText: 'Add your ground so coaches can check in from their phones.',
     columns: [
       { key: 'name', label: 'Location', render: (r) => html`<strong>${r.name}</strong><br><span class="muted small">${r.address || ''}</span>` },
-      { key: 'latitude', label: 'Coordinates', sortable: false, render: (r) => html`<span class="mono">${r.latitude.toFixed(6)}, ${r.longitude.toFixed(6)}</span><br><a class="small" href="${mapUrl(r.latitude, r.longitude)}" target="_blank" rel="noopener">Open map ↗</a>` },
+      { key: 'latitude', label: 'Coordinates', sortable: false, render: (r) => html`<span class="mono">${r.latitude.toFixed(6)}, ${r.longitude.toFixed(6)}</span><br><a class="small" href="${mapUrl(r.latitude, r.longitude)}" target="_blank" rel="noopener">Open map</a>` },
       { key: 'radius_m', label: 'Radius', render: (r) => `${r.radius_m} m`, className: 'num' },
-      { key: 'employee_count', label: 'Employees', className: 'num', render: (r) => html`<a href="#/employees?location_id=${r.id}">${r.employee_count}</a>` },
+      { key: 'employee_count', label: 'Coaches', className: 'num', render: (r) => html`<a href="#/employees?location_id=${r.id}">${r.employee_count}</a>` },
       { key: 'active', label: 'State', render: (r) => badge(r.active ? 'active' : 'inactive') },
       { key: '_a', label: 'Actions', sortable: false, render: (r) => html`<button class="btn btn--sm" data-edit="${r.id}">Edit</button>` },
     ],

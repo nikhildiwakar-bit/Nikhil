@@ -1,7 +1,7 @@
 // Dark / light switch, remembered on this device.
 import { html, raw } from '/js/ui.js';
 
-const META = { dark: '#080d1b', light: '#0f766e' };
+const META = { dark: '#11141d', light: '#2f4c97' };
 export const getTheme = () => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
 function apply(t) {
   document.documentElement.dataset.theme = t;
@@ -19,5 +19,5 @@ document.addEventListener('click', (e) => { if (e.target.closest('[data-theme-to
 export const wireThemeToggles = () => {};
 
 // Ultimate Sports and Education Trust emblem (small) and full logo (for sign-in screens).
-export const discMark = () => raw('<img src="/img/emblem.png" alt="" width="38" height="38">');
+export const discMark = () => raw('<img src="/img/emblem.png" alt="" width="36" height="38">');
 export const fullLogo = () => raw('<span class="logo-plate"><img src="/img/logo.png" alt="Ultimate Sports and Education Trust" width="300"></span>');

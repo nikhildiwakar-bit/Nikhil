@@ -51,7 +51,7 @@ module.exports = function locationRoutes(api, ctx) {
     const v = both(req.body);
     if (!v.active && before.active) {
       const n = db.prepare("SELECT COUNT(*) c FROM employees WHERE location_id = ? AND status <> 'inactive'").get(before.id).c;
-      if (n) throw new HttpError(409, `${n} employee(s) are assigned to this location. Move them first.`);
+      if (n) throw new HttpError(409, `${n} coach(es) are assigned to this location. Move them first.`);
     }
     tx(db, () => {
       db.prepare('UPDATE locations SET name=?, address=?, latitude=?, longitude=?, radius_m=?, active=? WHERE id=?')

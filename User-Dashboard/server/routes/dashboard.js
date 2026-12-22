@@ -1,7 +1,7 @@
 'use strict';
-const { buildDays, todayLocal, orgInfo } = require('../services/roster');
+const { buildDays, todayLocal, orgInfo, shiftFor } = require('../services/roster');
 const { summarise } = require('../services/reports');
-const { addDays, isoWeekday, monthBounds } = require('../time');
+const { addDays, isoWeekday, monthBounds, toLocal, hhmmToMin } = require('../time');
 
 module.exports = function dashboardRoutes(api, ctx) {
   const { db, can } = ctx;
@@ -60,6 +60,43 @@ module.exports = function dashboardRoutes(api, ctx) {
       WHERE a.action IN ('check_in','check_out','correct','apply','approve','reject','cancel','check_in_refused','check_out_refused')
       ORDER BY a.id DESC LIMIT 12`).all();
 
+    // One line per coach for today: their own timings, and where they stand right now.
+    const org = ctx.org(); const tz = ctx.tz();
+    const nowMin = toLocal(ctx.now(), tz).minutes;
+    const minutesOf = (iso) => { if (!iso) return null; const l = toLocal(iso, tz); return l.date > today ? 1440 + l.minutes : l.minutes; };
+    const people = db.prepare(`SELECT * FROM employees WHERE status <> 'inactive' ${locationId ? 'AND location_id = ?' : ''} ORDER BY full_name COLLATE NOCASE`).all(...(locationId ? [locationId] : []));
+    const rowOf = new Map(todayRows.map((r) => [r.employee_id, r]));
+    const roster = people.map((e) => {
+      const r = rowOf.get(e.id); const s = shiftFor(db, e, org);
+      const start = s ? hhmmToMin(s.start_time) : null;
+      const end = s ? hhmmToMin(s.end_time) + (s.end_time <= s.start_time ? 1440 : 0) : null;
+      let state = 'off';
+      if (r && r.open) state = 'in';
+      else if (r && r.check_out_at) state = 'done';
+      else if (r && r.status !== 'absent') state = r.status;
+      else if (r && r.record_id) state = 'absent';
+      else if (r) state = start === null || nowMin <= start + s.grace_minutes ? 'due' : nowMin < end ? 'missing' : 'absent';
+      return { id: e.id, full_name: e.full_name, state, shift_start: start, shift_end: end, event_name: r?.event_name || null,
+        in_min: r ? minutesOf(r.check_in_at) : null, out_min: r ? minutesOf(r.check_out_at) : null,
+        late_minutes: r?.late_minutes || 0, worked_minutes: r?.worked_minutes || 0, location_name: r?.check_in_location_name || null };
+    });
+
+    // Attendance register: the same working days as the trend, one row per coach.
+    const byDay = new Map(range.map((r) => [`${r.employee_id}|${r.date}`, r]));
+    const register = { dates: trend.map((t) => t.date), rows: people.map((e) => ({ id: e.id, full_name: e.full_name,
+      days: trend.map(({ date }) => {
+        const r = byDay.get(`${e.id}|${date}`);
+        if (!r) return null;
+        return { status: date === today && !r.record_id && r.status === 'absent' ? 'waiting' : r.status, late: r.late_minutes > 0 };
+      }) })) };
+
+    const events = req.perms.has('events.manage')
+      ? db.prepare(`SELECT ev.id, ev.name, ev.venue, ev.start_date, ev.end_date, (SELECT COUNT(*) FROM event_members m WHERE m.event_id = ev.id) AS members
+          FROM events ev WHERE ev.end_date >= ? ORDER BY ev.start_date, ev.id LIMIT 4`).all(today) : null;
+    const posts = req.perms.has('social.manage')
+      ? db.prepare(`SELECT id, title, platform, post_date FROM social_posts WHERE status = 'planned' AND post_date <= ? ORDER BY post_date, id LIMIT 5`).all(addDays(today, 7))
+        .map((p) => ({ ...p, overdue: p.post_date < today })) : null;
+
     const month = summarise(buildDays(ctx, { ...monthBounds(today.slice(0, 7)), locationId }));
     res.json({
       today, is_working_day: workingDays.includes(isoWeekday(today)),
@@ -70,6 +107,7 @@ module.exports = function dashboardRoutes(api, ctx) {
         attendance_pct: t.attendance_pct, month_attendance_pct: month.attendance_pct,
         pending_leave: db.prepare("SELECT COUNT(*) c FROM leave_requests WHERE status = 'pending'").get().c,
       },
+      now_min: nowMin, roster, register, events, posts,
       trend, departments, locations, refused_24h: refusedToday, recent,
     });
   });

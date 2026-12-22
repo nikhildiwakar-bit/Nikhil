@@ -52,7 +52,7 @@ module.exports = function leaveRoutes(api, ctx) {
   });
 
   api.post('/leave', can('leave.apply'), (req, res) => {
-    if (!req.user.employee_id) throw new HttpError(409, 'Your account is not linked to an employee record.');
+    if (!req.user.employee_id) throw new HttpError(409, 'Your account is not linked to a coach record.');
     const v = validate(req.body, {
       leave_type_id: { type: 'int', required: true, min: 1, label: 'Leave type' },
       from_date: { type: 'date', required: true, label: 'From' },
@@ -122,7 +122,7 @@ module.exports = function leaveRoutes(api, ctx) {
         const days = workingDaysIn(r.from_date, r.to_date);
         const worked = db.prepare(`SELECT work_date FROM attendance WHERE employee_id = ? AND work_date BETWEEN ? AND ? AND check_in_at IS NOT NULL`)
           .all(r.employee_id, r.from_date, r.to_date).map((x) => x.work_date);
-        if (worked.length) throw new HttpError(409, `The employee has check-ins on ${worked.join(', ')}. Correct those days or ask them to change the request.`);
+        if (worked.length) throw new HttpError(409, `This coach has check-ins on ${worked.join(', ')}. Correct those days or ask them to change the request.`);
         const emp = db.prepare('SELECT * FROM employees WHERE id = ?').get(r.employee_id);
         const shiftId = emp.shift_id || ctx.org().default_shift_id;
         for (const d of days) {

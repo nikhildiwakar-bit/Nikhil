@@ -113,9 +113,9 @@ module.exports = function settingsRoutes(api, ctx) {
 
   const linkableEmployee = (employeeId, userId) => {
     if (employeeId == null) return;
-    if (!db.prepare('SELECT 1 FROM employees WHERE id = ?').get(employeeId)) throw fieldErr({ employee_id: 'Employee not found.' });
+    if (!db.prepare('SELECT 1 FROM employees WHERE id = ?').get(employeeId)) throw fieldErr({ employee_id: 'Coach not found.' });
     const taken = db.prepare('SELECT id FROM users WHERE employee_id = ? AND id IS NOT ?').get(employeeId, userId ?? null);
-    if (taken) throw fieldErr({ employee_id: 'This employee already has a login.' });
+    if (taken) throw fieldErr({ employee_id: 'This coach already has a login.' });
   };
 
   api.post('/users', can('users.manage'), (req, res) => {
@@ -124,12 +124,12 @@ module.exports = function settingsRoutes(api, ctx) {
       display_name: { type: 'string', required: true, max: 100, label: 'Display name' },
       email: { type: 'email', label: 'Email' },
       role: { type: 'enum', required: true, values: Object.keys(ROLES), label: 'Role' },
-      employee_id: { type: 'int', min: 1, label: 'Employee' },
+      employee_id: { type: 'int', min: 1, label: 'Coach' },
       password: { type: 'password', required: true, label: 'Temporary password' },
     });
     const pwErr = auth.passwordProblem(v.password);
     if (pwErr) throw fieldErr({ password: pwErr });
-    if (v.role === 'employee' && !v.employee_id) throw fieldErr({ employee_id: 'An Employee login must be linked to an employee record.' });
+    if (v.role === 'employee' && !v.employee_id) throw fieldErr({ employee_id: 'A Coach login must be linked to a coach.' });
     linkableEmployee(v.employee_id);
     const id = tx(db, () => {
       const r = db.prepare(`INSERT INTO users (username, password_hash, role, employee_id, display_name, email, must_change_password, created_at)
@@ -147,11 +147,11 @@ module.exports = function settingsRoutes(api, ctx) {
     const v = validate(req.body, {
       display_name: { type: 'string', required: true, max: 100, label: 'Display name' },
       role: { type: 'enum', required: true, values: Object.keys(ROLES), label: 'Role' },
-      employee_id: { type: 'int', min: 1, label: 'Employee' },
+      employee_id: { type: 'int', min: 1, label: 'Coach' },
       active: { type: 'bool', default: true },
       new_password: { type: 'password', label: 'New temporary password' },
     });
-    if (v.role === 'employee' && !v.employee_id) throw fieldErr({ employee_id: 'An Employee login must be linked to an employee record.' });
+    if (v.role === 'employee' && !v.employee_id) throw fieldErr({ employee_id: 'A Coach login must be linked to a coach.' });
     linkableEmployee(v.employee_id, before.id);
     if (v.new_password) { const e = auth.passwordProblem(v.new_password); if (e) throw fieldErr({ new_password: e }); }
     tx(db, () => {

@@ -4,10 +4,10 @@ import { html, $, badge, fmtDate, fmtDateTime, dataTable, modal, field, formValu
 export async function render(el, c) {
   const [rows, departments, types] = await Promise.all([api.get('/leave/requests'), api.get('/departments'), api.get('/leave-types')]);
   const myEmp = c.me.user.employee?.id;
-  el.innerHTML = String(html`<p class="muted">Approving a request marks each working day in it as <strong>On leave</strong> in attendance. Requests that overlap days the employee already checked in are refused until those days are corrected.</p>
+  el.innerHTML = String(html`<p class="muted">Approved days show as <strong>On leave</strong> in attendance. If the coach already checked in on one of them, correct that day first.</p>
     <section class="card" data-table></section>`);
   const table = dataTable($('[data-table]', el), {
-    rows, noun: 'request', searchKeys: ['code', 'full_name', 'reason'], searchPlaceholder: 'Search by employee or reason…',
+    rows, noun: 'request', searchKeys: ['code', 'full_name', 'reason'], searchPlaceholder: 'Search by coach or reason…',
     initialSort: { key: 'created_at', dir: 'desc' },
     filters: [
       { key: 'status', label: 'Status', options: ['pending', 'approved', 'rejected', 'cancelled'].map((v) => ({ value: v, label: STATUS_LABEL[v] })), value: c.query.status ?? 'pending' },
@@ -16,7 +16,7 @@ export async function render(el, c) {
     ],
     emptyTitle: 'No leave requests yet',
     columns: [
-      { key: 'full_name', label: 'Employee', render: (r) => html`<a href="#/employees/${r.employee_id}">${r.full_name}</a><br><span class="muted small">${r.code} · ${r.department_name || ''}</span>` },
+      { key: 'full_name', label: 'Coach', render: (r) => html`<a href="#/employees/${r.employee_id}">${r.full_name}</a><br><span class="muted small">${r.code} · ${r.department_name || ''}</span>` },
       { key: 'leave_type', label: 'Type' },
       { key: 'from_date', label: 'From', render: (r) => fmtDate(r.from_date) },
       { key: 'to_date', label: 'To', render: (r) => fmtDate(r.to_date) },
@@ -45,7 +45,7 @@ export async function render(el, c) {
     const rj = e.target.closest('[data-reject]');
     if (rj) {
       modal({ title: 'Reject leave', submitLabel: 'Reject', busyLabel: 'Rejecting…', danger: true,
-        body: field({ name: 'note', label: 'Reason for rejecting', type: 'textarea', required: true, maxLength: 500, hint: 'The employee sees this.' }),
+        body: field({ name: 'note', label: 'Reason for rejecting', type: 'textarea', required: true, maxLength: 500, hint: 'The coach sees this.' }),
         onSubmit: async (form) => { await api.post(`/leave/${rj.dataset.reject}/decide`, { decision: 'reject', note: formValues(form).note }); toast('Request rejected.'); await refresh(); } });
     }
     const cn = e.target.closest('[data-cancel]');

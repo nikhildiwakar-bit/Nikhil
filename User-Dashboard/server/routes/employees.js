@@ -19,14 +19,14 @@ module.exports = function employeeRoutes(api, ctx) {
   const fieldErr = (fields) => new HttpError(400, 'Please fix the highlighted fields.', fields);
 
   const spec = {
-    code: { type: 'string', required: true, max: 20, pattern: /^[A-Za-z0-9-_/]+$/, patternMessage: 'Employee ID may use letters, digits, - _ / only (e.g. EMP-001).', label: 'Employee ID' },
+    code: { type: 'string', required: true, max: 20, pattern: /^[A-Za-z0-9-_/]+$/, patternMessage: 'Coach ID may use letters, digits, - _ / only (e.g. UF-007).', label: 'Coach ID' },
     full_name: { type: 'string', required: true, max: 100, label: 'Full name' },
     department_id: { type: 'int', required: true, min: 1, label: 'Department' },
     designation: { type: 'string', required: true, max: 80, label: 'Designation' },
     email: { type: 'email', required: true, label: 'Email' },
     phone: { type: 'string', required: true, max: 20, pattern: /^\+?[0-9][0-9 -]{6,18}$/, patternMessage: 'Contact number must be 7–20 digits, e.g. +91 98765 43210.', label: 'Contact number' },
     joining_date: { type: 'date', required: true, label: 'Joining date' },
-    status: { type: 'enum', required: true, values: ['active', 'on_notice', 'inactive'], label: 'Employment status' },
+    status: { type: 'enum', required: true, values: ['active', 'on_notice', 'inactive'], label: 'Status' },
     shift_id: { type: 'int', min: 1, label: 'Shift' },
     location_id: { type: 'int', min: 1, label: 'Work location' },
   };
@@ -39,7 +39,7 @@ module.exports = function employeeRoutes(api, ctx) {
   }
   function checkUnique(v, id = null) {
     const f = {};
-    if (db.prepare('SELECT 1 FROM employees WHERE lower(code) = lower(?) AND id IS NOT ?').get(v.code, id)) f.code = 'This Employee ID is already used.';
+    if (db.prepare('SELECT 1 FROM employees WHERE lower(code) = lower(?) AND id IS NOT ?').get(v.code, id)) f.code = 'This Coach ID is already used.';
     if (db.prepare('SELECT 1 FROM employees WHERE lower(email) = lower(?) AND id IS NOT ?').get(v.email, id)) f.email = 'This email is already used by another employee.';
     if (Object.keys(f).length) throw fieldErr(f);
   }
@@ -65,7 +65,7 @@ module.exports = function employeeRoutes(api, ctx) {
     const id = Number(req.params.id);
     if (!req.perms.has('employees.view') && req.user.employee_id !== id) throw new HttpError(403, 'You do not have permission to do this.');
     const e = db.prepare(`${EMP_SELECT} WHERE e.id = ?`).get(id);
-    if (!e) throw new HttpError(404, 'Employee not found.');
+    if (!e) throw new HttpError(404, 'Coach not found.');
     res.json(e);
   });
 
@@ -106,7 +106,7 @@ module.exports = function employeeRoutes(api, ctx) {
 
   api.put('/employees/:id', can('employees.manage'), (req, res) => {
     const before = db.prepare('SELECT * FROM employees WHERE id = ?').get(req.params.id);
-    if (!before) throw new HttpError(404, 'Employee not found.');
+    if (!before) throw new HttpError(404, 'Coach not found.');
     const v = validate(req.body, spec);
     checkRefs(v); checkUnique(v, before.id);
     tx(db, () => {

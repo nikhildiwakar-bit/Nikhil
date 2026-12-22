@@ -1,52 +1,123 @@
 import { api, qs } from '../api.js';
-import { html, $, stat, barChart, pctBars, applyWidths, fmtDate, fmtDateTime, fmtPct, emptyState } from '../ui.js';
+import { html, $, stat, applyWidths, badge, fmtDate, fmtTime, fmtDateTime, fmtMinutes, fmtPct, emptyState } from '../ui.js';
 
 const ACTION_LABEL = {
-  check_in: 'checked in', check_out: 'checked out', correct: 'corrected attendance', apply: 'applied for leave',
-  approve: 'approved leave', reject: 'rejected leave', cancel: 'cancelled leave',
+  check_in: 'checked in', check_out: 'checked out', correct: 'attendance corrected', apply: 'applied for leave',
+  approve: 'leave approved', reject: 'leave rejected', cancel: 'leave cancelled',
   check_in_refused: 'check-in refused', check_out_refused: 'check-out refused',
 };
+const PLATFORM = { instagram: 'Instagram', youtube: 'YouTube', facebook: 'Facebook', whatsapp: 'WhatsApp', x: 'X', linkedin: 'LinkedIn', other: 'Other' };
+const MARK = { present: ['P', 'Present'], half_day: ['½', 'Half day'], absent: ['A', 'Absent'], on_leave: ['L', 'On leave'], on_event: ['E', 'At an event'], waiting: ['·', 'Not in yet'] };
+const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const dayName = (iso, opts) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...opts }).format(new Date(`${iso}T00:00:00Z`));
+const range = (a, b) => (a === b ? fmtDate(a) : `${fmtDate(a)} to ${fmtDate(b)}`);
+
+const STATE = {
+  in: (r) => html`<span class="badge badge--green">In since ${hhmm(r.in_min)}</span>`,
+  done: (r) => html`<span class="badge badge--grey">${hhmm(r.in_min)} to ${hhmm(r.out_min)}</span>`,
+  due: (r) => html`<span class="badge badge--grey">${r.shift_start == null ? 'Not in yet' : `Due ${hhmm(r.shift_start)}`}</span>`,
+  missing: () => html`<span class="badge badge--red">Not in yet</span>`,
+  absent: () => badge('absent'), on_leave: () => badge('on_leave'), on_event: () => badge('on_event', 'At event'),
+  half_day: () => badge('half_day'), present: () => badge('present'),
+  off: () => html`<span class="muted small">Day off</span>`,
+};
+
+// One sentence that answers "how are we doing right now?"
+function summary(d) {
+  if (!d.roster.length) return 'Add your coaches to start taking attendance.';
+  if (!d.is_working_day) return 'No practice day today, so nobody is marked absent.';
+  const n = (...s) => d.roster.filter((r) => s.includes(r.state));
+  const names = (list) => (list.length <= 2 ? list.map((r) => r.full_name.split(' ')[0]).join(' and ') : `${list.length} coaches`);
+  const parts = [`${d.kpis.present} of ${d.roster.length} coaches have come in.`];
+  const missing = n('missing'); const away = n('on_event'); const due = n('due');
+  if (missing.length) parts.push(`${names(missing)} ${missing.length === 1 ? 'is' : 'are'} past start time and not in.`);
+  if (away.length) parts.push(`${names(away)} ${away.length === 1 ? 'is' : 'are'} away at an event.`);
+  if (due.length) parts.push(`${names(due)} still to start.`);
+  return parts.join(' ');
+}
+
+// Each coach has their own timings, so each gets their own line: pale band = shift, solid band = time at the ground.
+function board(d) {
+  if (!d.roster.length) return emptyState('No coaches yet', 'Add them under All coaches.');
+  const points = d.roster.flatMap((r) => [r.shift_start, r.shift_end, r.in_min, r.out_min]).filter((x) => x != null);
+  const from = Math.max(0, Math.floor((Math.min(...points, 540) - 30) / 60) * 60);
+  const to = Math.ceil((Math.max(...points, 1080) + 30) / 60) * 60;
+  const pos = (m) => (Math.max(0, Math.min(1, (m - from) / (to - from))) * 100).toFixed(2);
+  const step = to - from > 900 ? 240 : 180;
+  const ticks = []; for (let t = Math.ceil(from / step) * step; t < to; t += step) if (t > from) ticks.push(t);
+  const band = (cls, a, b) => (a == null || b == null || b < a ? '' : html`<i class="${cls}" data-left="${pos(a)}" data-w="${pos(b) - pos(a)}"></i>`);
+  const now = d.now_min >= from && d.now_min <= to ? html`<i class="track__now" data-left="${pos(d.now_min)}"></i>` : '';
+  return html`<div class="board">
+    <div class="board__row board__row--head" aria-hidden="true"><span></span><span class="track track--scale">${ticks.map((t) => html`<b data-left="${pos(t)}">${hhmm(t)}</b>`)}</span><span></span></div>
+    ${d.roster.map((r) => html`<div class="board__row">
+      <div class="board__who"><a href="#/employees/${r.id}">${r.full_name}</a><small>${r.event_name || (r.shift_start == null ? 'No shift set' : `${hhmm(r.shift_start)} to ${hhmm(r.shift_end)}`)}</small></div>
+      <div class="track" aria-hidden="true">${band('track__shift', r.shift_start, r.shift_end)}${band(r.late_minutes ? 'track__in track__in--late' : 'track__in', r.in_min, r.state === 'in' ? Math.max(d.now_min, r.in_min) : r.out_min)}${now}</div>
+      <div class="board__state">${STATE[r.state](r)}${r.late_minutes ? html`<small class="text-amber">${fmtMinutes(r.late_minutes)} late</small>` : ''}</div></div>`)}
+  </div>`;
+}
+
+function register(g) {
+  if (!g.rows.length || !g.dates.length) return emptyState('Nothing to show yet');
+  return html`<div class="table-wrap"><table class="register"><thead><tr><th scope="col">Coach</th>${g.dates.map((x) => html`<th scope="col"><span>${dayName(x, { weekday: 'narrow' })}</span>${x.slice(8)}</th>`)}</tr></thead>
+    <tbody>${g.rows.map((r) => html`<tr><th scope="row"><a href="#/employees/${r.id}">${r.full_name}</a></th>${r.days.map((x, i) => {
+      if (!x) return html`<td></td>`;
+      const [letter, label] = MARK[x.status] || ['', x.status];
+      const text = `${fmtDate(g.dates[i])}: ${label}${x.late ? ', late' : ''}`;
+      return html`<td><span class="mark mark--${x.status} ${x.late ? 'mark--late' : ''}" title="${text}"><span aria-hidden="true">${letter}</span><span class="sr-only">${text}</span></span></td>`;
+    })}</tr>`)}</tbody></table></div>
+    <p class="register__key">${['present', 'half_day', 'absent', 'on_leave', 'on_event'].map((k) => html`<span><span class="mark mark--${k}" aria-hidden="true">${MARK[k][0]}</span>${MARK[k][1]}</span>`)}<span><span class="mark mark--present mark--late" aria-hidden="true">P</span>Late</span></p>`;
+}
+
+function waiting(d, c) {
+  const overdue = (d.posts || []).filter((p) => p.overdue).length;
+  const items = [
+    c.can('leave.approve') && d.kpis.pending_leave && [d.kpis.pending_leave, `leave ${d.kpis.pending_leave === 1 ? 'request' : 'requests'} to decide`, '#/leave/requests?status=pending'],
+    c.can('audit.view') && d.refused_24h && [d.refused_24h, `refused ${d.refused_24h === 1 ? 'check-in' : 'check-ins'} in the last 24 hours`, '#/audit?q=refused'],
+    overdue && [overdue, `${overdue === 1 ? 'post is' : 'posts are'} past the planned date`, '#/social?status=overdue'],
+  ].filter(Boolean);
+  if (!items.length) return html`<p class="muted flat">Nothing is waiting for you.</p>`;
+  return html`<ul class="todo">${items.map(([n, text, href]) => html`<li><a href="${href}"><b>${n}</b>${text}</a></li>`)}</ul>`;
+}
+
+const section = (title, body, link) => html`<section class="card"><header class="card__head"><h2 class="card__title">${title}</h2>${link || ''}</header>${body}</section>`;
 
 export async function render(el, c) {
   const locationId = c.query.location_id || '';
   const [d, locations] = await Promise.all([api.get(`/dashboard${qs({ location_id: locationId })}`), api.get('/locations')]);
   const k = d.kpis;
-  const day = (extra) => `#/attendance${qs({ date: d.today, location_id: locationId, ...extra })}`;
+  const day = (extra) => `#/attendance${qs({ from: d.today, to: d.today, location_id: locationId, ...extra })}`;
   el.innerHTML = String(html`
-    <div class="page-head">
-      <label class="filter"><span class="sr-only">Location</span><select data-loc aria-label="Location">
-        <option value="">All locations</option>${locations.filter((l) => l.active).map((l) => html`<option value="${l.id}" ${String(l.id) === locationId ? 'selected' : ''}>${l.name}</option>`)}</select></label>
-      ${locations.length ? '' : html`<p class="notice">No office locations yet. ${c.can('locations.manage') ? html`<a href="#/locations">Add your first location</a> so employees can check in from their phones.` : 'Ask a Super Admin to add one.'}</p>`}
-    </div>
-    ${d.is_working_day ? '' : html`<p class="notice">Today (${fmtDate(d.today)}) is not a working day, so absences are not counted.</p>`}
+    <header class="lead">
+      <div><p class="lead__date">${dayName(d.today, { weekday: 'long' })}, ${fmtDate(d.today)}</p><h2>${summary(d)}</h2></div>
+      ${locations.length > 1 ? html`<label class="filter"><span class="sr-only">Location</span><select data-loc aria-label="Location">
+        <option value="">All locations</option>${locations.filter((l) => l.active).map((l) => html`<option value="${l.id}" ${String(l.id) === locationId ? 'selected' : ''}>${l.name}</option>`)}</select></label>` : ''}
+    </header>
+    ${locations.length ? '' : html`<p class="notice">No check-in location yet. ${c.can('locations.manage') ? html`<a href="#/locations">Add your ground</a> so coaches can check in from their phones.` : 'Ask a Super Admin to add one.'}</p>`}
     <div class="stats">
-      ${stat({ label: 'Total employees', value: k.total_employees, hint: 'Active and on notice', href: `#/employees${qs({ location_id: locationId })}` })}
-      ${stat({ label: 'Present today', value: k.present, hint: `${k.checked_in_now} checked in now`, tone: 'green', href: day({ status: 'present' }) })}
-      ${stat({ label: 'Absent today', value: k.absent, hint: 'Includes not yet checked in', tone: 'red', href: day({ status: 'absent' }) })}
-      ${stat({ label: 'Late arrivals', value: k.late, hint: 'After grace period', tone: 'amber', href: day({ late: 1 }) })}
-      ${stat({ label: 'On leave', value: k.on_leave, tone: 'blue', href: day({ status: 'on_leave' }) })}
-      ${stat({ label: 'On event duty', value: k.on_event, tone: 'indigo', hint: 'Away at a tournament or camp', href: day({ status: 'on_event' }) })}
-      ${stat({ label: 'Attendance today', value: fmtPct(k.attendance_pct), hint: `This month: ${fmtPct(k.month_attendance_pct)}`, tone: 'indigo', href: `#/reports${qs({ type: 'monthly', location_id: locationId })}` })}
-      ${stat({ label: 'Refused check-ins', value: d.refused_24h, hint: 'Outside location or poor GPS, last 24 h', tone: d.refused_24h ? 'red' : '', href: '#/audit?q=refused' })}
+      ${stat({ label: 'Came in', value: k.present, hint: `${k.checked_in_now} at the ground now`, href: day({ status: 'came_in' }) })}
+      ${stat({ label: 'Not in', value: k.absent, tone: k.absent ? 'red' : '', href: day({ status: 'absent' }) })}
+      ${stat({ label: 'Late', value: k.late, tone: k.late ? 'amber' : '', href: day({ late: 1 }) })}
+      ${stat({ label: 'On leave', value: k.on_leave, href: day({ status: 'on_leave' }) })}
+      ${stat({ label: 'At events', value: k.on_event, href: day({ status: 'on_event' }) })}
+      ${stat({ label: 'Attendance this month', value: fmtPct(k.month_attendance_pct), href: `#/reports${qs({ type: 'monthly', location_id: locationId })}` })}
     </div>
-    <div class="grid-dash">
-      <section class="card card--span2"><header class="card__head"><h2 class="card__title">Daily attendance · last 14 days</h2><a class="link" href="#/reports?type=daily">Daily report</a></header>
-        ${barChart({ ariaLabel: 'Daily attendance over the last 14 days', data: d.trend.map((t) => ({ ...t, label: fmtDate(t.date), short: t.date.slice(8, 10) })),
-          series: [{ key: 'present', label: 'Present', color: 'green' }, { key: 'half_day', label: 'Half day', color: 'amber' }, { key: 'on_leave', label: 'On leave', color: 'blue' }, { key: 'absent', label: 'Absent', color: 'red' }] })}
-      </section>
-      <section class="card"><header class="card__head"><h2 class="card__title">Today by location</h2><a class="link" href="#/reports?type=location">Report</a></header>
-        ${d.locations.length ? html`<ul class="loc-list">${d.locations.map((l) => html`<li><span><strong>${l.name}</strong><br><span class="muted small">${l.present} of ${l.total} in · ${l.absent} absent · ${l.on_leave} on leave</span></span><span class="loc-list__pct">${fmtPct(l.attendance_pct)}</span></li>`)}</ul>` : emptyState('No employees yet')}
-      </section>
-      <section class="card card--span2"><header class="card__head"><h2 class="card__title">Recent activity</h2>${c.can('audit.view') ? html`<a class="link" href="#/audit">Audit log</a>` : ''}</header>
-        ${d.recent.length ? html`<ul class="activity">${d.recent.map((a) => html`<li><span class="activity__dot activity__dot--${a.action}" aria-hidden="true"></span>
-          <span><strong>${a.full_name || a.user_name}</strong> ${a.full_name && a.user_name !== a.full_name ? html`<span class="muted">(by ${a.user_name})</span> ` : ''}${ACTION_LABEL[a.action] || a.action}${a.reason ? html` — <em>${a.reason}</em>` : ''}</span>
-          <time class="muted small">${fmtDateTime(a.at)}</time></li>`)}</ul>` : emptyState('No activity yet', 'Check-ins, corrections and leave decisions appear here.')}
-      </section>
-      <section class="card"><header class="card__head"><h2 class="card__title">Today by department</h2></header>
-        ${pctBars(d.departments.map((x) => ({ label: `${x.name} (${x.present} in)`, value: x.attendance_pct })))}
-        <hr class="sep"><a class="bigcount" href="#/leave/requests?status=pending"><span>${k.pending_leave}</span> pending leave ${k.pending_leave === 1 ? 'request' : 'requests'}</a>
-      </section>
+    <div class="dash">
+      <div class="dash__main">
+        ${section('Today', board(d), html`<a class="link" href="${day({})}">Open attendance</a>`)}
+        ${section('Last two weeks', register(d.register), html`<a class="link" href="#/reports">Reports</a>`)}
+      </div>
+      <div class="dash__side">
+        ${section('Waiting for you', waiting(d, c))}
+        ${d.events ? section('Events', d.events.length ? html`<ul class="agenda">${d.events.map((e) => html`<li><time datetime="${e.start_date}"><b>${e.start_date.slice(8)}</b>${dayName(e.start_date, { month: 'short' })}</time>
+          <div><strong>${e.name}</strong><small>${range(e.start_date, e.end_date)}${e.venue ? ` · ${e.venue}` : ''} · ${e.members} ${e.members === 1 ? 'coach' : 'coaches'}</small></div></li>`)}</ul>`
+          : html`<p class="muted flat">No events coming up.</p>`, html`<a class="link" href="#/events">All events</a>`) : ''}
+        ${d.posts ? section('Posts this week', d.posts.length ? html`<ul class="agenda">${d.posts.map((p) => html`<li><time datetime="${p.post_date}" class="${p.overdue ? 'is-late' : ''}"><b>${p.post_date.slice(8)}</b>${dayName(p.post_date, { month: 'short' })}</time>
+          <div><strong>${p.title}</strong><small>${PLATFORM[p.platform]}${p.overdue ? ' · overdue' : ''}</small></div></li>`)}</ul>`
+          : html`<p class="muted flat">Nothing planned for the next seven days.</p>`, html`<a class="link" href="#/social">Social media</a>`) : ''}
+        ${section('Latest', d.recent.length ? html`<ul class="activity">${d.recent.slice(0, 7).map((a) => html`<li><span><strong>${a.full_name || a.user_name}</strong> ${ACTION_LABEL[a.action] || a.action}</span>
+          <time class="muted small" title="${fmtDateTime(a.at)}">${fmtDateTime(a.at).startsWith(fmtDate(d.today)) ? fmtTime(a.at) : fmtDateTime(a.at).slice(0, 6)}</time></li>`)}</ul>` : html`<p class="muted flat">Check-ins and leave decisions show up here.</p>`)}
+      </div>
     </div>`);
   applyWidths(el);
-  $('[data-loc]', el).addEventListener('change', (e) => c.navigate(`/dashboard${qs({ location_id: e.target.value })}`));
+  $('[data-loc]', el)?.addEventListener('change', (e) => c.navigate(`/dashboard${qs({ location_id: e.target.value })}`));
 }

@@ -55,14 +55,13 @@ const PEOPLE = [
   await admin('POST', '/users', { username: 'swati.lamba', display_name: 'Swati Lamba', email: ADMIN_EMAILS['swati.lamba'], role: 'super_admin', password: PASSWORD });
   await admin('POST', '/users', { username: 'hitesh.surati', display_name: 'Hitesh Surati', email: ADMIN_EMAILS['hitesh.surati'], role: 'super_admin', password: PASSWORD });
   const dept = (await admin('POST', '/departments', { name: 'Ultimate Frisbee' })).id;
-  // PLACEHOLDER position (Surat city centre). Replace it in Locations with the real ground: stand there and press "Use my current location".
-  const loc = (await admin('POST', '/locations', { name: 'Practice Ground', address: 'Set the real ground location in Locations', latitude: 21.1702, longitude: 72.8311, radius_m: 150 })).id;
+  const loc = (await admin('POST', '/locations', { name: 'KG Farm', address: '', latitude: 21.241944, longitude: 72.750667, radius_m: 50 })).id;
 
   for (const [code, name, username] of PEOPLE) {
     const isAdmin = username === 'nikhil.diwakar';
     const r = await admin('POST', '/employees', {
       code, full_name: name, department_id: dept, designation: 'Coach',
-      // The app requires an email and a contact number. These are NOT real: fill them in under Employees → Edit.
+      // The app requires an email and a contact number. These are NOT real: fill them in under All coaches → Edit.
       email: `${username}@update-me.invalid`, phone: '+91 00000 00000', joining_date: today, status: 'active', location_id: loc,
       ...(isAdmin ? {} : { create_login: true, username, password: PASSWORD }),
     });

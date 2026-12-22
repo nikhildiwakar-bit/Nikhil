@@ -7,7 +7,7 @@ export async function render(el, c) {
     <section class="card profile">
       <div class="profile__avatar" aria-hidden="true">${u.display_name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</div>
       <div class="profile__main"><h2>${u.display_name}</h2><p class="muted">${u.role_label} · signed in as <span class="mono">${u.username}</span></p></div>
-      ${u.employee ? html`<a class="btn" href="#/employees/${u.employee.id}">View my employee profile</a>` : html`<p class="muted small">Not linked to an employee record.</p>`}
+      ${u.employee ? html`<a class="btn" href="#/employees/${u.employee.id}">View my coach profile</a>` : html`<p class="muted small">Not linked to a coach.</p>`}
     </section>
     <form class="card form-card narrow" novalidate><h2 class="card__title">Change password</h2>${passwordForm()}
       <p class="form-error" role="alert" hidden></p><div class="form-actions"><button class="btn btn--primary" type="submit">Change password</button></div>

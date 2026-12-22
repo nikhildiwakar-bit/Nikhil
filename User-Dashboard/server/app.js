@@ -78,6 +78,7 @@ function createApp({ db, now = () => Date.now(), secureCookies = false, trustPro
   require('./routes/shifts')(api, ctx);
   require('./routes/locations')(api, ctx);
   require('./routes/events')(api, ctx);
+  require('./routes/social')(api, ctx);
   require('./routes/attendance')(api, ctx);
   require('./routes/leave')(api, ctx);
   require('./routes/dashboard')(api, ctx);
@@ -104,8 +105,8 @@ function createApp({ db, now = () => Date.now(), secureCookies = false, trustPro
 }
 
 function constraintMessage(msg) {
-  if (/attendance_one_open_session|attendance\.employee_id/.test(msg)) return 'This employee already has an attendance record or an open check-in.';
-  if (/employees\.|employees_code|employees_email/.test(msg)) return 'An employee with this code or email already exists.';
+  if (/attendance_one_open_session|attendance\.employee_id/.test(msg)) return 'This coach already has an attendance record or an open check-in.';
+  if (/employees\.|employees_code|employees_email/.test(msg)) return 'A coach with this ID or email already exists.';
   if (/users_username|users\.username/.test(msg)) return 'This username is already taken.';
   if (/FOREIGN KEY/.test(msg)) return 'This item is in use and cannot be removed.';
   if (/UNIQUE/.test(msg)) return 'An item with this name already exists.';

@@ -72,13 +72,13 @@ module.exports = function shiftRoutes(api, ctx) {
     const shift = db.prepare('SELECT * FROM shifts WHERE id = ? AND active = 1').get(req.params.id);
     if (!shift) throw new HttpError(404, 'Active shift not found.');
     const ids = Array.isArray(req.body.employee_ids) ? [...new Set(req.body.employee_ids.map(Number))] : [];
-    if (!ids.length || ids.some((x) => !Number.isInteger(x) || x < 1)) throw new HttpError(400, 'Choose at least one employee.');
-    if (ids.length > 1000) throw new HttpError(400, 'At most 1,000 employees at a time.');
+    if (!ids.length || ids.some((x) => !Number.isInteger(x) || x < 1)) throw new HttpError(400, 'Choose at least one coach.');
+    if (ids.length > 1000) throw new HttpError(400, 'At most 1,000 coaches at a time.');
     const n = tx(db, () => {
       let n = 0;
       for (const id of ids) {
         const e = db.prepare('SELECT id, shift_id FROM employees WHERE id = ?').get(id);
-        if (!e) throw new HttpError(400, `Employee ${id} not found. Nothing was changed.`);
+        if (!e) throw new HttpError(400, `Coach ${id} not found. Nothing was changed.`);
         if (e.shift_id === shift.id) continue;
         db.prepare('UPDATE employees SET shift_id = ?, updated_at = ? WHERE id = ?').run(shift.id, nowIso(), id);
         ctx.audit(req, 'assign_shift', 'employee', id, { shift_id: e.shift_id }, { shift_id: shift.id });

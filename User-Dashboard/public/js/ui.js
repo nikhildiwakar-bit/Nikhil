@@ -44,7 +44,7 @@ export function toLocalInput(instant) {
 export const fmtMinutes = (m) => (m ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : '0h 00m');
 export const fmtPct = (v) => (v == null ? '—' : `${v}%`);
 export const STATUS_LABEL = { present: 'Present', half_day: 'Half day', absent: 'Absent', on_leave: 'On leave', on_event: 'On event', pending: 'Pending', approved: 'Approved', rejected: 'Rejected', cancelled: 'Cancelled', active: 'Active', on_notice: 'On notice', inactive: 'Inactive' };
-const STATUS_TONE = { present: 'green', approved: 'green', active: 'green', half_day: 'amber', pending: 'amber', on_notice: 'amber', absent: 'red', rejected: 'red', inactive: 'grey', cancelled: 'grey', on_leave: 'blue', on_event: 'lime' };
+const STATUS_TONE = { present: 'green', approved: 'green', active: 'green', half_day: 'amber', pending: 'amber', on_notice: 'amber', absent: 'red', rejected: 'red', inactive: 'grey', cancelled: 'grey', on_leave: 'leave', on_event: 'event' };
 export const badge = (status, label) => html`<span class="badge badge--${STATUS_TONE[status] || 'grey'}">${label || STATUS_LABEL[status] || status}</span>`;
 
 // ---------- Feedback ----------
@@ -58,7 +58,7 @@ export function toast(message, tone = 'ok') {
   setTimeout(() => t.remove(), 4500);
 }
 export const loading = (label = 'Loading…') => html`<div class="state state--loading" role="status"><span class="spinner" aria-hidden="true"></span>${label}</div>`;
-export const emptyState = (title, text = '') => html`<div class="state state--empty"><div class="state__icon" aria-hidden="true">∅</div><strong>${title}</strong><p>${text}</p></div>`;
+export const emptyState = (title, text = '') => html`<div class="state state--empty"><strong>${title}</strong><p>${text}</p></div>`;
 export const errorState = (message) => html`<div class="state state--error" role="alert"><strong>Could not load this.</strong><p>${message}</p><button class="btn" data-retry>Try again</button></div>`;
 
 // ---------- Buttons show they are working ----------
@@ -69,17 +69,17 @@ export async function busy(button, label, fn) {
 }
 
 // ---------- Modal ----------
-export function modal({ title, body, submitLabel = 'Save', busyLabel = 'Saving…', onSubmit, danger = false, wide = false }) {
+export function modal({ title, body, submitLabel = 'Save', busyLabel = 'Saving…', onSubmit, danger = false, wide = false, closeLabel = onSubmit ? 'Cancel' : 'Close' }) {
   const prevFocus = document.activeElement;
   const wrap = document.createElement('div');
   wrap.className = 'modal-backdrop';
   wrap.innerHTML = String(html`
     <div class="modal ${wide ? 'modal--wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <form class="modal__form" novalidate>
-        <header class="modal__head"><h2 id="modal-title">${title}</h2><button type="button" class="icon-btn" data-close aria-label="Close">✕</button></header>
+        <header class="modal__head"><h2 id="modal-title">${title}</h2><button type="button" class="icon-btn" data-close aria-label="Close"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header>
         <div class="modal__body">${body}<p class="form-error" role="alert" hidden></p></div>
         <footer class="modal__foot">
-          <button type="button" class="btn" data-close>Cancel</button>
+          <button type="button" class="btn" data-close>${closeLabel}</button>
           ${onSubmit ? html`<button type="submit" class="btn ${danger ? 'btn--danger' : 'btn--primary'}">${submitLabel}</button>` : ''}
         </footer>
       </form>
@@ -230,12 +230,14 @@ export function pctBars(items) {
     <span class="pctbars__value">${fmtPct(it.value)}</span></li>`)}</ul>`;
 }
 // CSP blocks inline style attributes, so widths are applied through the CSSOM after render.
-export function applyWidths(root) { $$('[data-w]', root).forEach((el) => { el.style.width = `${Math.max(0, Math.min(100, Number(el.dataset.w)))}%`; }); }
+export function applyWidths(root) {
+  $$('[data-left]', root).forEach((el) => { el.style.left = `${el.dataset.left}%`; });
+  $$('[data-w]', root).forEach((el) => { el.style.width = `${Math.max(0, Math.min(100, Number(el.dataset.w)))}%`; }); }
 
 // ---------- Data table: search, filters, sortable headers, count line, pagination ----------
 // columns: [{ key, label, sortable = true, render(row), sortValue(row), className }]
 // filters: [{ key, label, options: [{ value, label }], match(row, value) }]
-export function dataTable(container, { columns, rows, searchKeys = [], searchPlaceholder = 'Search…', filters = [], emptyTitle = 'Nothing here yet', emptyText = '', pageSize = 25, initialSort, toolbarExtra = '', onRender, noun = 'record' }) {
+export function dataTable(container, { columns, rows, searchKeys = [], searchPlaceholder = 'Search…', filters = [], emptyTitle = 'Nothing here yet', emptyText = '', pageSize = 25, initialSort, toolbarExtra = '', onRender, noun = 'record', nounPlural = `${noun}s` }) {
   const st = { q: '', f: Object.fromEntries(filters.map((f) => [f.key, f.value || ''])), sort: initialSort || null, page: 1 };
   container.innerHTML = String(html`
     <div class="table-toolbar">
@@ -273,7 +275,7 @@ export function dataTable(container, { columns, rows, searchKeys = [], searchPla
     const pageRows = list.slice((st.page - 1) * pageSize, st.page * pageSize);
     const active = st.q || Object.values(st.f).some(Boolean);
     $('[data-clear]', container).hidden = !active;
-    const plural = (n) => `${n.toLocaleString('en-IN')} ${noun}${n === 1 ? '' : 's'}`;
+    const plural = (n) => `${n.toLocaleString('en-IN')} ${n === 1 ? noun : nounPlural}`;
     $('[data-count]', container).textContent = active ? `Showing ${plural(list.length)} of ${rows.length.toLocaleString('en-IN')}` : `${plural(rows.length)}`;
     if (!list.length) {
       body.innerHTML = String(active ? emptyState('No matches', 'Try a different search or clear the filters.') : emptyState(emptyTitle, emptyText));

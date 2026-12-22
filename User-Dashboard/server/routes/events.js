@@ -90,7 +90,7 @@ module.exports = function eventRoutes(api, ctx) {
 
   // ---------- Self: press In when you leave, Out when you are back ----------
   api.post('/events/:id/start', can('attendance.self'), (req, res) => {
-    if (!req.user.employee_id) throw new HttpError(409, 'Your account is not linked to an employee record.');
+    if (!req.user.employee_id) throw new HttpError(409, 'Your account is not linked to a coach record.');
     const empId = req.user.employee_id;
     const ev = db.prepare('SELECT * FROM events WHERE id = ?').get(req.params.id);
     if (!ev || !db.prepare('SELECT 1 FROM event_members WHERE event_id = ? AND employee_id = ?').get(ev.id, empId)) throw new HttpError(404, 'This event is not assigned to you.');
@@ -111,7 +111,7 @@ module.exports = function eventRoutes(api, ctx) {
   });
 
   api.post('/trips/end', can('attendance.self'), (req, res) => {
-    if (!req.user.employee_id) throw new HttpError(409, 'Your account is not linked to an employee record.');
+    if (!req.user.employee_id) throw new HttpError(409, 'Your account is not linked to a coach record.');
     const t = openTrip(db, req.user.employee_id);
     if (!t) throw new HttpError(409, 'You are not on event duty.');
     const today = todayLocal(ctx);

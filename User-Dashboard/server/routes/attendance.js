@@ -13,9 +13,9 @@ module.exports = function attendanceRoutes(api, ctx) {
   const { db, can } = ctx;
 
   function myEmployee(req) {
-    if (!req.user.employee_id) throw new HttpError(409, 'Your account is not linked to an employee record, so you cannot check in.');
+    if (!req.user.employee_id) throw new HttpError(409, 'Your account is not linked to a coach record, so you cannot check in.');
     const e = db.prepare('SELECT * FROM employees WHERE id = ?').get(req.user.employee_id);
-    if (!e) throw new HttpError(409, 'Your employee record was not found.');
+    if (!e) throw new HttpError(409, 'Your coach record was not found.');
     return e;
   }
 
@@ -69,8 +69,8 @@ module.exports = function attendanceRoutes(api, ctx) {
   api.post('/attendance/check-in', can('attendance.self'), (req, res) => {
     const e = myEmployee(req);
     const org = ctx.org();
-    if (!org.allow_self_checkin) throw new HttpError(403, 'Self check-in is turned off. Ask HR to record your attendance.');
-    if (e.status === 'inactive') throw new HttpError(403, 'Inactive employees cannot check in.');
+    if (!org.allow_self_checkin) throw new HttpError(403, 'Self check-in is turned off. Ask your admin to record your attendance.');
+    if (e.status === 'inactive') throw new HttpError(403, 'Inactive coaches cannot check in.');
     const nowMs = ctx.now();
     const tz = org.timezone;
     const shift = shiftFor(db, e, org);
@@ -84,8 +84,8 @@ module.exports = function attendanceRoutes(api, ctx) {
       if (openSession(e.id)) throw new HttpError(409, 'You are already checked in. Check out first.');
       const existing = db.prepare('SELECT * FROM attendance WHERE employee_id = ? AND work_date = ?').get(e.id, workDate);
       if (existing) {
-        if (existing.status === 'on_leave') throw new HttpError(409, 'You are on approved leave today. Ask HR to cancel the leave to check in.');
-        throw new HttpError(409, 'You have already checked in and out today. Ask HR if this needs correcting.');
+        if (existing.status === 'on_leave') throw new HttpError(409, 'You are on approved leave today. Ask your admin to cancel the leave to check in.');
+        throw new HttpError(409, 'You have already checked in and out today. Ask your admin if this needs correcting.');
       }
       const ev = rules.evaluate({ checkInMs: nowMs, checkOutMs: null, shift, workDate, tz });
       const at = new Date(nowMs).toISOString();
@@ -115,7 +115,7 @@ module.exports = function attendanceRoutes(api, ctx) {
       const inMs = Date.parse(open.check_in_at);
       if (nowMs <= inMs) throw new HttpError(409, 'Check-out time must be after check-in time.');
       if (nowMs - inMs > MAX_OPEN_HOURS * 3600000) {
-        throw new HttpError(409, `This check-in is more than ${MAX_OPEN_HOURS} hours old. Ask HR to correct the record.`);
+        throw new HttpError(409, `This check-in is more than ${MAX_OPEN_HOURS} hours old. Ask your admin to correct the record.`);
       }
       const shift = open.shift_id ? db.prepare('SELECT * FROM shifts WHERE id = ?').get(open.shift_id) : null;
       const ev = rules.evaluate({ checkInMs: inMs, checkOutMs: nowMs, shift, workDate: open.work_date, tz });
@@ -165,7 +165,7 @@ module.exports = function attendanceRoutes(api, ctx) {
   // mode 'absent': mark the day absent (clears times).
   api.put('/attendance/correct', can('attendance.correct'), (req, res) => {
     const v = validate(req.body, {
-      employee_id: { type: 'int', required: true, min: 1, label: 'Employee' },
+      employee_id: { type: 'int', required: true, min: 1, label: 'Coach' },
       work_date: { type: 'date', required: true, label: 'Date' },
       mode: { type: 'enum', required: true, values: ['times', 'absent'], label: 'Correction type' },
       check_in: { type: 'datetime', label: 'Check-in' },
@@ -174,11 +174,11 @@ module.exports = function attendanceRoutes(api, ctx) {
     });
     const fieldErr = (f) => new HttpError(400, 'Please fix the highlighted fields.', f);
     const e = db.prepare('SELECT * FROM employees WHERE id = ?').get(v.employee_id);
-    if (!e) throw fieldErr({ employee_id: 'Employee not found.' });
+    if (!e) throw fieldErr({ employee_id: 'Coach not found.' });
     if (req.user.employee_id === e.id) throw new HttpError(403, 'You cannot correct your own attendance. Ask another administrator.');
     const today = todayLocal(ctx);
     if (v.work_date > today) throw fieldErr({ work_date: 'You cannot correct a future date.' });
-    if (v.work_date < e.joining_date) throw fieldErr({ work_date: 'This date is before the employee joined.' });
+    if (v.work_date < e.joining_date) throw fieldErr({ work_date: 'This date is before the coach joined.' });
     const org = ctx.org();
     const tz = org.timezone;
     const nowMs = ctx.now();
@@ -203,7 +203,7 @@ module.exports = function attendanceRoutes(api, ctx) {
         fields = { check_in_at: new Date(inMs).toISOString(), check_out_at: outMs != null ? new Date(outMs).toISOString() : null, ...ev };
         if (outMs == null) {
           const other = openSession(e.id);
-          if (other && (!before || other.id !== before.id)) throw new HttpError(409, `This employee already has an open check-in on ${other.work_date}. Close it first.`);
+          if (other && (!before || other.id !== before.id)) throw new HttpError(409, `This coach already has an open check-in on ${other.work_date}. Close it first.`);
         }
       }
       let id;

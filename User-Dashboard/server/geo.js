@@ -26,7 +26,7 @@ function readPosition(body) {
 // allowed: the employee's own location, or every active location when the employee has none.
 // Returns { ok, location, distance_m, nearest, message }.
 function checkGeofence(pos, allowed, maxAccuracyM) {
-  if (!allowed.length) return { ok: false, message: 'No office location is set up for you. Ask HR to assign one.' };
+  if (!allowed.length) return { ok: false, message: 'No location is set up for you. Ask your admin to assign one.' };
   if (pos.accuracy > maxAccuracyM) {
     return { ok: false, message: `Your location is too imprecise (±${pos.accuracy} m; up to ±${maxAccuracyM} m is accepted). Turn on precise location / GPS, move near a window and try again.` };
   }

@@ -98,9 +98,11 @@ For an employee on a work date with shift S (start, end, break, grace, full_day_
 | Route | Who | Content |
 |---|---|---|
 | `#/login`, `#/setup` | public | sign in with username and password; first-run setup (only while no user exists) |
-| `#/dashboard` | dashboard.org | KPIs (incl. refused check-ins, 24 h), location filter, today by location, 14-day chart, department chart, recent activity |
+| `#/dashboard` | dashboard.org | summary line, counts that open their lists, one timeline per coach, two-week register, items waiting, events, planned posts, recent activity |
 | `#/employees`, `#/employees/:id` | employees.view | table (search, filters, sort), add/edit form, profile with history |
 | `#/attendance` | attendance.view_all | daily register with filters; correction dialog |
+| `#/events` | events.manage | tournaments and camps, coaches going, event duty dates |
+| `#/social` | social.manage | post plan and results; numbers are typed in, no platform is connected |
 | `#/locations` | locations.manage | office locations: coordinates, radius, map link, employee count, add/edit |
 | `/m/` Today, History, Leave, Me | attendance.self, leave.apply | **phone app**: live distance to office, check-in/out, month history, leave balance and requests, profile |
 | `#/leave/requests` | leave.approve | pending and decided requests, approve/reject |
@@ -118,5 +120,5 @@ For an employee on a work date with shift S (start, end, break, grace, full_day_
 * The phone app is a PWA, not a store app; no background tracking, no offline check-in.
 * No email/SMS notifications; no password-reset email (admins reset passwords).
 * No public holiday calendar; only weekly working days.
-* `npm run seed:demo` creates **invented demo data** (clearly named) for trying the app.
+* `npm run seed:demo` creates the six real coaches only; emails and phone numbers are dummies to replace.
 * Not deployed anywhere; runs locally with `npm start`.

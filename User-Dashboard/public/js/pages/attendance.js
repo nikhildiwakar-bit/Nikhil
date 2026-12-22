@@ -6,7 +6,7 @@ function where(r) {
   const one = (label, name, lat, lng, dist, acc) => (lat == null ? '' : html`<div class="where small"><span class="muted">${label}</span> <a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank" rel="noopener" title="${acc != null ? `GPS accuracy ±${acc} m` : ''}">${name || 'Outside locations'}</a>${dist != null ? html` <span class="muted">${dist} m</span>` : ''}</div>`);
   const a = one('In', r.check_in_location_name, r.check_in_lat, r.check_in_lng, r.check_in_distance_m, r.check_in_accuracy_m);
   const b = one('Out', r.check_out_location_name, r.check_out_lat, r.check_out_lng, r.check_out_distance_m, r.check_out_accuracy_m);
-  if (!a && !b) return r.check_in_at ? html`<span class="muted small">${r.source === 'correction' ? 'Set by HR' : 'Not recorded'}</span>` : '—';
+  if (!a && !b) return r.check_in_at ? html`<span class="muted small">${r.source === 'correction' ? 'Set by admin' : 'Not recorded'}</span>` : '—';
   return html`${a}${b}`;
 }
 
@@ -21,7 +21,7 @@ function correctionDialog(row, onSaved) {
         ${field({ name: 'check_out', label: 'Check-out', type: 'datetime-local', value: toLocalInput(row.check_out_at), hint: 'Leave empty to keep the session open.' })}
       </div>
       <p class="muted small">Times are in the organization's timezone. Status, late and early minutes are recalculated from the shift rules.</p>
-      ${field({ name: 'reason', label: 'Reason', type: 'textarea', required: true, maxLength: 500, placeholder: 'e.g. Biometric device was offline; confirmed with the manager.', hint: 'Required. Saved in the audit log with the before and after values.' })}
+      ${field({ name: 'reason', label: 'Reason', type: 'textarea', required: true, maxLength: 500, placeholder: 'e.g. Phone battery died; confirmed with the ground staff.', hint: 'Required. Saved in the audit log with the before and after values.' })}
       ${row.record_id ? html`<details class="history"><summary>Change history</summary><div data-history>Loading…</div></details>` : ''}`,
     onSubmit: async (form) => {
       const v = formValues(form);
@@ -66,19 +66,20 @@ export async function render(el, c) {
     rows: data.rows, noun: 'record', searchKeys: ['code', 'full_name'], searchPlaceholder: 'Search by ID or name…',
     initialSort: { key: 'date', dir: 'desc' },
     filters: [
-      { key: 'status', label: 'Status', options: ['present', 'half_day', 'absent', 'on_leave', 'on_event'].map((v) => ({ value: v, label: STATUS_LABEL[v] })), value: q.status || '' },
+      { key: 'status', label: 'Status', options: [{ value: 'came_in', label: 'Came in (full or half day)' }, ...['present', 'half_day', 'absent', 'on_leave', 'on_event'].map((v) => ({ value: v, label: STATUS_LABEL[v] }))], value: q.status || '',
+        match: (r, v) => (v === 'came_in' ? r.status === 'present' || r.status === 'half_day' : r.status === v) },
       { key: 'location_id', label: 'Location', options: locations.map((l) => ({ value: l.id, label: l.name })), value: q.location_id || '' },
       { key: 'department_id', label: 'Department', options: departments.map((d) => ({ value: d.id, label: d.name })), value: q.department_id || '' },
       { key: 'late', label: 'Late', options: [{ value: '1', label: 'Late arrivals' }], value: q.late || '', match: (r) => r.late_minutes > 0 },
       { key: 'early', label: 'Early', options: [{ value: '1', label: 'Left early' }], match: (r) => r.early_minutes > 0 },
     ],
-    emptyTitle: 'No attendance in this range', emptyText: 'Add employees first, or pick another date range.',
+    emptyTitle: 'No attendance in this range', emptyText: 'Add coaches first, or pick another date range.',
     columns: [
       { key: 'date', label: 'Date', render: (r) => fmtDate(r.date) },
-      { key: 'code', label: 'Employee ID' },
+      { key: 'code', label: 'Coach ID' },
       { key: 'full_name', label: 'Name', render: (r) => html`<a href="#/employees/${r.employee_id}">${r.full_name}</a>` },
       { key: 'department_name', label: 'Department' },
-      { key: 'status', label: 'Status', render: (r) => html`${badge(r.status)}${r.corrected ? html` <span class="tag" title="Corrected by HR">corrected</span>` : ''}` },
+      { key: 'status', label: 'Status', render: (r) => html`${badge(r.status)}${r.corrected ? html` <span class="tag" title="Corrected by an admin">corrected</span>` : ''}` },
       { key: 'check_in_at', label: 'Check-in', render: (r) => fmtTime(r.check_in_at) },
       { key: 'check_out_at', label: 'Check-out', render: (r) => (r.open ? html`<span class="text-green">In</span>` : fmtTime(r.check_out_at)) },
       { key: 'check_in_location_name', label: 'Where', render: (r) => where(r) },
