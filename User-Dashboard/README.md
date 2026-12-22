@@ -37,7 +37,7 @@ history. **Placeholders to replace:** each person's email and contact
 number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 30 tests: rules, geofence, API, permissions, constraints, exports
+npm test                 # 37 tests: rules, reminders, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie
@@ -71,6 +71,11 @@ Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks th
 * **GPS can be faked.** The server checks the position the phone reports, but a rooted phone or a
   "mock location" app can report a false one. There is no photo, selfie, device binding or Wi-Fi check,
   and anyone with the employee's password can check in for them.
+* **Reminders** go to phones as web push: 5 minutes before the shift starts and ends, once after the grace
+  period if not checked in, and once 10 minutes after the end if not checked out. Each coach turns them on
+  once in the phone app. They need HTTPS on phones, internet on the server, and the server running at that
+  time. Set `PUSH_CONTACT=mailto:you@yourdomain` when live (iPhone's service may refuse the placeholder).
+  Tested in a browser and against Google's push service, not yet on a real phone.
 * **Phone location needs HTTPS.** Browsers give location only to secure pages (`https://`, or
   `localhost`). Deploy behind HTTPS before employees use it; over plain `http://` the phone app says
   "Location needs a secure (https) connection" and, when location is required, refuses to check in.

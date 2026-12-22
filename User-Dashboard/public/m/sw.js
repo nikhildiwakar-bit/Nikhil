@@ -1,7 +1,7 @@
 // Service worker: caches the app shell so it opens instantly and installs on the home screen.
 // Attendance data (/api) is never cached: check-in always needs the live server.
-const CACHE = 'attendance-m-v5';
-const SHELL = ['/m/', '/m/m.js', '/css/app.css', '/css/m.css', '/css/theme.css', '/js/api.js', '/js/ui.js', '/js/icons.js', '/js/theme.js', '/js/theme-init.js', '/m/icon-192.png'];
+const CACHE = 'attendance-m-v6';
+const SHELL = ['/m/', '/m/m.js', '/css/app.css', '/css/m.css', '/css/theme.css', '/js/api.js', '/js/ui.js', '/js/icons.js', '/m/push.js', '/js/theme.js', '/js/theme-init.js', '/m/icon-192.png'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {
@@ -16,4 +16,18 @@ self.addEventListener('fetch', (e) => {
     if (res.ok) caches.open(CACHE).then((c) => c.put(e.request, copy));
     return res;
   }).catch(() => caches.match(e.request).then((r) => r || caches.match('/m/'))));
+});
+
+// Reminders: shown even when the app is closed. Tapping one opens Today.
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data.json(); } catch { /* show the generic text */ }
+  e.waitUntil(self.registration.showNotification(d.title || 'Attendance reminder', { body: d.body || 'Open the app to check in or out.', tag: d.tag || 'reminder', renotify: true, icon: '/m/icon-192.png', data: '/m/#today' }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then((list) => {
+    const open = list.find((c) => new URL(c.url).pathname.startsWith('/m/'));
+    return open ? open.focus() : self.clients.openWindow(e.notification.data);
+  }));
 });

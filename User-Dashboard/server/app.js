@@ -5,8 +5,9 @@ const express = require('express');
 const { sessionUser } = require('./auth');
 const { permissionsFor, seedPermissions } = require('./rbac');
 const { HttpError } = require('./validate');
+const { createPush } = require('./push');
 
-function createApp({ db, now = () => Date.now(), secureCookies = false, trustProxy = false, forcePasswordChange = true } = {}) {
+function createApp({ db, now = () => Date.now(), secureCookies = false, trustProxy = false, forcePasswordChange = true, push = createPush(db) } = {}) {
   seedPermissions(db);
   const app = express();
   app.disable('x-powered-by');
@@ -43,7 +44,7 @@ function createApp({ db, now = () => Date.now(), secureCookies = false, trustPro
   });
 
   const ctx = {
-    db, now,
+    db, now, push,
     secureCookies,
     org: () => db.prepare('SELECT * FROM organization WHERE id = 1').get(),
     tz: () => (db.prepare('SELECT timezone FROM organization WHERE id = 1').get() || {}).timezone || 'UTC',
@@ -80,6 +81,7 @@ function createApp({ db, now = () => Date.now(), secureCookies = false, trustPro
   require('./routes/locations')(api, ctx);
   require('./routes/events')(api, ctx);
   require('./routes/social')(api, ctx);
+  require('./routes/push')(api, ctx);
   require('./routes/attendance')(api, ctx);
   require('./routes/leave')(api, ctx);
   require('./routes/dashboard')(api, ctx);
@@ -102,6 +104,7 @@ function createApp({ db, now = () => Date.now(), secureCookies = false, trustPro
     res.status(500).json({ error: 'Something went wrong on the server. Nothing was saved.' });
   });
 
+  app.ctx = ctx; // the reminder timer in index.js uses the same database, clock and push keys
   return app;
 }
 

@@ -11,7 +11,9 @@ const HERE = { ...OFFICE, accuracy: 15 };
 async function makeSystem(startIso = '2026-12-14T03:00:00Z') { // Mon 14-Dec-2026 08:30 IST
   const clock = { t: Date.parse(startIso) };
   const db = openDb(':memory:');
-  const app = createApp({ db, now: () => clock.t });
+  const pushed = []; // what would have gone to phones; set pushed.fail to a status code to refuse
+  const push = { publicKey: 'test-key', send: async (sub, payload) => { if (pushed.fail) throw Object.assign(new Error('refused'), { statusCode: pushed.fail }); pushed.push({ endpoint: sub.endpoint, ...JSON.parse(payload) }); } };
+  const app = createApp({ db, now: () => clock.t, push });
   const agent = () => {
     const a = request.agent(app);
     const wrap = (m) => (url) => a[m](url).set('X-Requested-With', 'ams');
@@ -38,7 +40,7 @@ async function makeSystem(startIso = '2026-12-14T03:00:00Z') { // Mon 14-Dec-202
     return { id: res.body.id, session };
   }
   const at = (iso) => { clock.t = Date.parse(iso); };
-  return { db, app, clock, at, admin, agent, dept, office, addEmployee };
+  return { db, app, pushed, clock, at, admin, agent, dept, office, addEmployee };
 }
 
 module.exports = { makeSystem, HERE, OFFICE };

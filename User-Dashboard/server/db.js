@@ -258,6 +258,24 @@ const MIGRATIONS = [
      SELECT 'KG Farm', '', 21.241944, 72.750667, 50, 1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
      WHERE EXISTS (SELECT 1 FROM organization) AND NOT EXISTS (SELECT 1 FROM locations WHERE lower(name) = 'kg farm');
    UPDATE locations SET radius_m = 50;`,
+  // 6: phone reminders (web push)
+  `CREATE TABLE IF NOT EXISTS push_keys (id INTEGER PRIMARY KEY CHECK (id = 1), public_key TEXT NOT NULL, private_key TEXT NOT NULL);
+   CREATE TABLE IF NOT EXISTS push_subscriptions (
+     id INTEGER PRIMARY KEY,
+     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     endpoint TEXT NOT NULL UNIQUE,
+     p256dh TEXT NOT NULL,
+     auth TEXT NOT NULL,
+     created_at TEXT NOT NULL
+   );
+   CREATE INDEX IF NOT EXISTS push_subscriptions_user ON push_subscriptions(user_id);
+   CREATE TABLE IF NOT EXISTS reminders_sent (
+     employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+     work_date TEXT NOT NULL,
+     kind TEXT NOT NULL CHECK (kind IN ('in_soon','in_forgot','out_soon','out_forgot')),
+     sent_at TEXT NOT NULL,
+     PRIMARY KEY (employee_id, work_date, kind)
+   );`,
 ];
 
 function openDb(file) {

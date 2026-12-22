@@ -28,3 +28,4 @@
 .m-trip h3 { font-size: 19px; } .m-trip p { margin: 0; }
 .m-ev { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .m-ev:last-of-type { border-bottom: 0; }
+.m-remind { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; } .m-remind > div:first-child { flex: 1 1 200px; }

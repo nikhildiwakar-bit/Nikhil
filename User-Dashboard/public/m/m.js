@@ -3,6 +3,7 @@ import { api, qs, setUnauthorizedHandler } from '/js/api.js';
 import { html, $, $$, state, field, formValues, clearErrors, showErrors, busy, toast, modal, confirmDialog,
   fmtDate, fmtTime, fmtMinutes, fmtPct, fmtMonth, badge, todayOrg, loading, errorState, emptyState, STATUS_LABEL } from '/js/ui.js';
 import { icon } from '/js/icons.js';
+import { reminderState, turnOn, turnOff } from '/m/push.js';
 import { fullLogo, themeToggleButton, wireThemeToggles } from '/js/theme.js';
 
 const root = $('#m-app');
@@ -96,7 +97,7 @@ function showNotLinked() {
 }
 
 async function logout(e) {
-  await busy(e.currentTarget, 'Signing out…', () => api.post('/auth/logout').catch(() => {}));
+  await busy(e.currentTarget, 'Signing out…', async () => { await turnOff().catch(() => {}); await api.post('/auth/logout').catch(() => {}); });
   app.me = null; showLogin();
 }
 
@@ -188,6 +189,8 @@ async function pageToday(el) {
       <ul class="m-list">${t.locations.map((l) => html`<li><div><strong>${l.name}</strong><br><span class="muted small">${l.address ? `${l.address} · ` : ''}within ${l.radius_m} m</span></div>
       <a class="btn btn--sm" href="https://www.google.com/maps?q=${l.latitude},${l.longitude}" target="_blank" rel="noopener">Map</a></li>`)}</ul></section>` : ''}`);
 
+  showReminderPrompt(el);
+
   // Live clock and elapsed time.
   const clock = $('[data-clock]', el);
   const tick = () => {
@@ -255,6 +258,33 @@ async function pageToday(el) {
           : `${fmtTime(res.check_out_at)} · worked ${fmtMinutes(res.worked_minutes)} · ${STATUS_LABEL[res.status]}`);
       route();
     } catch (err) { resultSheet(false, action === 'check-in' ? 'Could not check in' : 'Could not check out', err.message); }
+  });
+}
+
+// On Today, only while reminders are still off. On Me, always.
+async function showReminderPrompt(el) {
+  const s = await reminderState().catch(() => null);
+  if (!s || s.state !== 'off' || !$('.m-status', el)) return;
+  const box = document.createElement('section'); box.className = 'm-card m-remind';
+  box.innerHTML = String(html`<div><strong>Turn on reminders</strong><br><span class="muted small">${s.text}</span></div><button class="btn btn--primary" type="button">Turn on</button>`);
+  $('.m-status', el).after(box);
+  $('button', box).addEventListener('click', async (e) => {
+    try { await busy(e.currentTarget, 'Turning on…', turnOn); toast('Reminders are on.'); box.remove(); } catch (err) { toast(err.message, 'error'); }
+  });
+}
+
+async function showReminderSettings(box) {
+  const s = await reminderState().catch(() => ({ state: 'unsupported', text: 'Could not check reminders. Try again later.' }));
+  const ACTIONS = { on: ['Turn off', 'Turning off…', turnOff], off: ['Turn on', 'Turning on…', turnOn] };
+  const a = ACTIONS[s.state];
+  box.innerHTML = String(html`<div><strong>Reminders</strong><br><span class="muted small">${s.text}</span></div>
+    ${a ? html`<div class="btn-row">${s.state === 'on' ? html`<button class="btn" type="button" data-test>Send a test</button>` : ''}<button class="btn ${s.state === 'off' ? 'btn--primary' : ''}" type="button" data-switch>${a[0]}</button></div>` : ''}`);
+  $('[data-switch]', box)?.addEventListener('click', async (e) => {
+    try { await busy(e.currentTarget, a[1], a[2]); } catch (err) { toast(err.message, 'error'); }
+    showReminderSettings(box);
+  });
+  $('[data-test]', box)?.addEventListener('click', async (e) => {
+    try { await busy(e.currentTarget, 'Sending…', () => api.post('/push/test')); toast('Test sent. It should appear in a few seconds.'); } catch (err) { toast(err.message, 'error'); }
   });
 }
 
@@ -357,11 +387,13 @@ async function pageMe(el) {
       <div><dt>Email</dt><dd>${e.email}</dd></div><div><dt>Phone</dt><dd>${e.phone}</dd></div><div><dt>Joined</dt><dd>${fmtDate(e.joining_date)}</dd></div>
     </dl></section>
     <section class="m-card"><h2 class="m-card__title">Install on your phone</h2><p class="small muted">Android (Chrome): menu ⋮ → <strong>Add to Home screen</strong>. iPhone (Safari): Share → <strong>Add to Home Screen</strong>. It then opens like an app.</p></section>
+    <section class="m-card m-remind" data-reminders></section>
     <section class="m-card m-theme-row"><div><strong>Appearance</strong><br><span class="muted small">Dark or light, remembered on this phone.</span></div>${themeToggleButton()}</section>
     <div class="m-actions"><button class="btn btn--block" data-pw>Change password</button>
       ${admin ? html`<a class="btn btn--block" href="/">Open admin website</a>` : ''}
       <button class="btn btn--block btn--ghost" data-logout>Sign out</button></div>
     `);
+  showReminderSettings($('[data-reminders]', el));
   wireThemeToggles(el);
   $('[data-logout]', el).addEventListener('click', logout);
   $('[data-pw]', el).addEventListener('click', () => {
