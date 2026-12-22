@@ -12,6 +12,7 @@ const ROUTES = [
   { path: '/students', page: 'students', title: 'Students', nav: 'students', perms: ['students.manage'], group: 'Coaches' },
   { path: '/attendance', page: 'attendance', title: 'Attendance', nav: 'attendance', perms: ['attendance.view_all'], group: 'Coaches' },
   { path: '/leave/requests', page: 'leave-requests', title: 'Leave requests', nav: 'approvals', perms: ['leave.approve'], group: 'Coaches' },
+  { path: '/calendar', page: 'calendar', title: 'Calendar', nav: 'leave', perms: ['events.manage', 'leave.approve', 'students.manage', 'social.manage'], group: 'Programme' },
   { path: '/events', page: 'events', title: 'Events', nav: 'event', perms: ['events.manage'], group: 'Programme' },
   { path: '/social', page: 'social', title: 'Social media', nav: 'social', perms: ['social.manage'], group: 'Programme' },
   { path: '/locations', page: 'locations', title: 'Locations', nav: 'location', perms: ['locations.manage'], group: 'Set-up' },

@@ -37,7 +37,7 @@ history. **Placeholders to replace:** each person's email and contact
 number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 47 tests: rules, students, reminders, geofence, API, permissions, constraints, exports
+npm test                 # 48 tests: rules, students, reminders, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie
@@ -71,6 +71,8 @@ Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks th
 * **GPS can be faked.** The server checks the position the phone reports, but a rooted phone or a
   "mock location" app can report a false one. There is no photo, selfie, device binding or Wi-Fi check,
   and anyone with the employee's password can check in for them.
+* **Calendar** shows events, coaches' leave, students' birthdays and social posts for admins, and a coach's own
+  attendance, events, leave and students' birthdays on the phone. It reads what is already in the app.
 * **Students.** Each coach keeps their own list in the phone app (add, edit, delete), marks P / A per day and sees a
   monthly report. Admins see every coach's students under Students. A coach can never see another coach's students,
   and the Coach role cannot be given any admin permission. A whole list can be pasted from Google Sheets, Excel or

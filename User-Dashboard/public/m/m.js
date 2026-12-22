@@ -2,6 +2,7 @@
 import { api, qs, setUnauthorizedHandler } from '/js/api.js';
 import { html, $, $$, state, field, formValues, clearErrors, showErrors, busy, toast, modal, confirmDialog,
   fmtDate, fmtTime, fmtMinutes, fmtPct, fmtMonth, badge, todayOrg, loading, errorState, emptyState, STATUS_LABEL, avatar, applyWidths } from '/js/ui.js';
+import { pageCalendar } from '/m/calendar.js';
 import { pageStudents, pageStudentReport } from '/m/students.js';
 import { icon } from '/js/icons.js';
 import { reminderState, turnOn, turnOff } from '/m/push.js';
@@ -104,8 +105,8 @@ async function logout(e) {
 const TABS = [
   ['today', 'Today', 'today'],
   ['students', 'Students', 'students'],
-  ['history', 'History', 'history'],
-  ['leave', 'Leave', 'leave'],
+  ['calendar', 'Calendar', 'leave'],
+  ['leave', 'Leave', 'approvals'],
   ['me', 'Me', 'profile'],
 ];
 
@@ -116,14 +117,14 @@ function renderShell() {
   route();
 }
 
-const PAGES = { today: pageToday, students: (el, q) => pageStudents(el, q, route), 'students-report': pageStudentReport, history: pageHistory, leave: pageLeave, me: pageMe };
+const PAGES = { today: pageToday, students: (el, q) => pageStudents(el, q, route), 'students-report': pageStudentReport, history: pageHistory, calendar: (el, q) => pageCalendar(el, q, app.me.user.employee.id), leave: pageLeave, me: pageMe };
 let token = 0;
 async function route() {
   if (!$('#m-main')) return;
   stopWatch(); clearTimers();
   const [name, q = ''] = (location.hash.slice(1) || 'today').split('?');
   const key = PAGES[name] ? name : 'today';
-  $$('[data-tab]').forEach((a) => { const on = a.dataset.tab === key.split('-')[0]; a.classList.toggle('is-active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  $$('[data-tab]').forEach((a) => { const on = a.dataset.tab === (key === 'history' ? 'calendar' : key.split('-')[0]); a.classList.toggle('is-active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   const main = $('#m-main');
   const t = ++token;
   main.innerHTML = String(loading());
@@ -192,7 +193,7 @@ async function pageToday(el) {
       ${n.total ? html`<a class="t-students" href="#students"><span class="t-split" aria-hidden="true"><i class="is-p" data-w="${(n.p / n.total) * 100}"></i><i class="is-a" data-w="${(n.a / n.total) * 100}"></i></span>
         <span class="t-nums"><span><b class="text-green">${n.p}</b>present</span><span><b class="text-red">${n.a}</b>absent</span><span><b>${n.total - n.p - n.a}</b>not marked</span><span><b>${n.total}</b>total</span></span></a>`
         : html`<p class="muted">Paste your list once, then mark P or A here every day.</p>`}</section>` : ''}
-    ${week ? html`<section class="t-block"><h2>This week <a href="#history">History</a></h2><ol class="t-week">${Array.from({ length: 7 }, (_, i) => { const d = addDay(monday, i); const w = week.find((x) => x.date === d);
+    ${week ? html`<section class="t-block"><h2>This week <a href="#calendar">Calendar</a></h2><ol class="t-week">${Array.from({ length: 7 }, (_, i) => { const d = addDay(monday, i); const w = week.find((x) => x.date === d);
       const mine = d === day0 && !w?.check_in_at && w?.status !== 'on_leave' && w?.status !== 'on_event' ? null : w;
       return html`<li class="${d === day0 ? 'is-today' : ''}"><span>${new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`))}</span><b class="${mine ? `is-${mine.status}` : ''}">${Number(d.slice(8))}</b><small>${mine ? { present: 'Present', half_day: 'Half', absent: 'Absent', on_leave: 'Leave', on_event: 'Event' }[mine.status] : d === day0 ? 'Today' : ''}</small></li>`; })}</ol></section>` : ''}
     ${!trip && t.events_upcoming.length ? html`<section class="t-block"><h2>Coming up</h2><ul class="m-list">${t.events_upcoming.map((ev) => html`<li><div><strong>${ev.name}</strong><br><span class="muted small">${ev.venue ? `${ev.venue} · ` : ''}${fmtDate(ev.start_date)} to ${fmtDate(ev.end_date)}</span></div></li>`)}</ul></section>` : ''}

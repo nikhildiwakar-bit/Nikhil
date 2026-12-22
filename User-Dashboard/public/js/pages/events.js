@@ -5,8 +5,9 @@ const KINDS = { tournament: 'Tournament', camp: 'Camp', other: 'Other' };
 const PHASE = { upcoming: ['Upcoming', 'blue'], ongoing: ['Ongoing', 'green'], completed: ['Completed', 'grey'] };
 const phaseBadge = (p) => html`<span class="badge badge--${PHASE[p][1]}">${PHASE[p][0]}</span>`;
 
-function eventForm(existing, coaches, onSaved) {
-  const ev = existing || { kind: 'tournament', members: [] };
+// date: the first day to suggest for a new event.
+export function eventForm(existing, coaches, onSaved, date) {
+  const ev = existing || { kind: 'tournament', members: [], start_date: date, end_date: date };
   const chosen = new Set((existing ? existing.members : []).map((m) => m.employee_id));
   const m = modal({
     title: existing ? `Edit ${ev.name}` : 'Add event', submitLabel: existing ? 'Save changes' : 'Add event', wide: true,

@@ -117,3 +117,10 @@ button.m-chip { font: inherit; font-size: 13.5px; cursor: pointer; }
 .t-week b { width: 38px; max-width: 100%; height: 38px; display: grid; place-items: center; border-radius: 6px; border: 1px solid var(--border); font: 600 17px/1 var(--display); color: var(--muted); }
 .t-week .is-today b { border: 2px solid var(--primary); color: var(--text); }
 .t-week b.is-present { background: var(--green-50); color: var(--green); } .t-week b.is-half_day { background: var(--amber-50); color: var(--amber); } .t-week b.is-absent { background: var(--red-50); color: var(--red); } .t-week b.is-on_leave { color: var(--leave); } .t-week b.is-on_event { color: var(--event); }
+
+/* Calendar: dots at every width */
+.cal-dots .cal__grid { gap: 4px; background: none; border: 0; } .cal-dots .cal__pad { background: none; }
+.cal-dots .cal__day { min-height: 50px; padding: 4px 0; align-items: center; border-radius: 6px; gap: 3px; }
+.cal-dots .cal__items { flex-direction: row; justify-content: center; } .cal-dots .cal__item { width: 7px; height: 7px; border: 0; padding: 0; border-radius: 50%; background: var(--c); text-indent: 20px; } .cal-dots .cal__more { display: none; }
+.cal-dots .is-present { background: var(--green-50); } .cal-dots .is-half_day { background: var(--amber-50); } .cal-dots .is-absent { background: var(--red-50); }
+.cal-att { margin: 0 0 12px !important; display: flex; align-items: center; gap: 8px; } .t-block .cal-list { margin: 0; }
