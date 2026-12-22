@@ -21,7 +21,7 @@ const digits = (p) => (p ? p.replace(/\D/g, '').slice(-10) : null);
 const showPhone = (p) => (p ? `${p.slice(0, 5)} ${p.slice(5)}` : '');
 // The audit log says that a parent's number was set, never the number itself.
 const forLog = (v) => ({ ...v, father_phone: v.father_phone ? 'set' : null, mother_phone: v.mother_phone ? 'set' : null });
-const MAX_BATCH = 60; const MAX_PER_COACH = 500; const MAX_DAYS = 93;
+const MAX_BATCH = 200; const MAX_PER_COACH = 500; const MAX_DAYS = 93;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const fmtDate = (d) => `${d.slice(8, 10)}-${MONTHS[Number(d.slice(5, 7)) - 1]}-${d.slice(0, 4)}`;
 const pct = (p, a) => (p + a ? Math.round((p / (p + a)) * 1000) / 10 : null);
@@ -91,41 +91,51 @@ module.exports = function studentRoutes(api, ctx) {
   });
 
   // ---------- Add, edit, delete ----------
-  // One student with details, or { names: [...] } to enter a full group quickly (one gender per go).
-  api.post('/students', either, (req, res) => {
-    const forced = !req.perms.has('students.manage') || req.body?.employee_id == null;
-    const { gender, employee_id: chosen } = validate(req.body, { gender: GENDER, employee_id: { type: 'int', min: 1, label: 'Coach' } });
-    const coach = forced ? myCoach(req) : coachExists(chosen);
-    if (req.body.names === undefined) {
-      const v = details(req.body, { full_name: NAME });
-      if (taken(coach, v.full_name)) throw fieldErr({ full_name: 'This name is already in the list. Add a surname or initial.' });
-      if (db.prepare('SELECT COUNT(*) n FROM students WHERE employee_id = ? AND removed_at IS NULL').get(coach).n >= MAX_PER_COACH) throw fieldErr({ full_name: `A coach can have at most ${MAX_PER_COACH} students.` });
-      tx(db, () => {
-        const id = Number(db.prepare(`INSERT INTO students (employee_id, full_name, name_key, gender, ${DETAIL_KEYS.join(', ')}, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-          .run(coach, v.full_name, keyOf(v.full_name), gender, ...DETAIL_KEYS.map((k) => v[k]), nowIso()).lastInsertRowid);
-        ctx.audit(req, 'create', 'student', id, null, forLog({ ...v, gender, employee_id: coach }));
-      });
-      return res.status(201).json({ added: 1 });
-    }
-    const list = Array.isArray(req.body.names) ? req.body.names.map((n) => String(n ?? '').trim().replace(/\s+/g, ' ')).filter(Boolean) : [];
-    if (!list.length) throw fieldErr({ names: 'Enter at least one name.' });
-    if (list.length > MAX_BATCH) throw fieldErr({ names: `Add at most ${MAX_BATCH} names at a time.` });
-    const seen = new Set();
-    for (const n of list) {
-      try { validate({ n }, { n: NAME }); } catch (e) { throw fieldErr({ names: `“${n.slice(0, 40)}”: ${e.fields.n}` }); }
-      if (seen.has(keyOf(n))) throw fieldErr({ names: `“${n}” is written twice.` });
-      if (taken(coach, n)) throw fieldErr({ names: `“${n}” is already in this list. Add a surname or initial to tell them apart.` });
-      seen.add(keyOf(n));
-    }
-    const have = db.prepare('SELECT COUNT(*) n FROM students WHERE employee_id = ? AND removed_at IS NULL').get(coach).n;
-    if (have + list.length > MAX_PER_COACH) throw fieldErr({ names: `A coach can have at most ${MAX_PER_COACH} students.` });
+  // Whose list a new student goes to: a coach's own, or the one an admin chose.
+  function targetCoach(req) {
+    if (!req.perms.has('students.manage') || req.body?.employee_id == null) return myCoach(req);
+    return coachExists(validate(req.body, { employee_id: { type: 'int', required: true, min: 1, label: 'Coach' } }).employee_id);
+  }
+  function insert(req, coach, list) {
     tx(db, () => {
-      const ins = db.prepare('INSERT INTO students (employee_id, full_name, name_key, gender, created_at) VALUES (?, ?, ?, ?, ?)');
-      for (const n of list) {
-        const id = Number(ins.run(coach, n, keyOf(n), gender, nowIso()).lastInsertRowid);
-        ctx.audit(req, 'create', 'student', id, null, { full_name: n, gender, employee_id: coach });
+      const ins = db.prepare(`INSERT INTO students (employee_id, full_name, name_key, gender, ${DETAIL_KEYS.join(', ')}, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      for (const v of list) {
+        const id = Number(ins.run(coach, v.full_name, keyOf(v.full_name), v.gender, ...DETAIL_KEYS.map((k) => v[k]), nowIso()).lastInsertRowid);
+        ctx.audit(req, 'create', 'student', id, null, forLog({ ...v, employee_id: coach }));
       }
     });
+  }
+  const room = (coach, n) => db.prepare('SELECT COUNT(*) n FROM students WHERE employee_id = ? AND removed_at IS NULL').get(coach).n + n <= MAX_PER_COACH;
+  const FULL = `A coach can have at most ${MAX_PER_COACH} students.`;
+
+  api.post('/students', either, (req, res) => {
+    const coach = targetCoach(req);
+    const v = details(req.body, { full_name: NAME, gender: GENDER });
+    if (taken(coach, v.full_name)) throw fieldErr({ full_name: 'This name is already in the list. Add a surname or initial.' });
+    if (!room(coach, 1)) throw fieldErr({ full_name: FULL });
+    insert(req, coach, [v]);
+    res.status(201).json({ added: 1 });
+  });
+
+  // A pasted list. The phone or website has already split it into fields; everything is checked again here,
+  // and either the whole list is saved or none of it.
+  api.post('/students/import', either, (req, res) => {
+    const coach = targetCoach(req);
+    const rows = req.body?.students;
+    if (!Array.isArray(rows) || !rows.length) throw fieldErr({ list: 'Paste at least one student.' });
+    if (rows.length > MAX_BATCH) throw fieldErr({ list: `Paste at most ${MAX_BATCH} students at a time.` });
+    const seen = new Set();
+    const list = rows.map((r) => {
+      const who = String(r?.full_name ?? '').slice(0, 40) || 'A row';
+      let v;
+      try { v = details(r, { full_name: NAME, gender: GENDER }); } catch (e) { throw e.fields ? fieldErr({ list: `${who}: ${Object.values(e.fields)[0]}` }) : e; }
+      if (seen.has(keyOf(v.full_name))) throw fieldErr({ list: `${who} is written twice.` });
+      if (taken(coach, v.full_name)) throw fieldErr({ list: `${who} is already in the list.` });
+      seen.add(keyOf(v.full_name));
+      return v;
+    });
+    if (!room(coach, list.length)) throw fieldErr({ list: FULL });
+    insert(req, coach, list);
     res.status(201).json({ added: list.length });
   });
 

@@ -1,7 +1,7 @@
 // Phone app: a coach's own students. Mark P / A for a day, edit the list, and see the month's report.
 import { api, qs, downloadFile } from '/js/api.js';
 import { html, $, $$, busy, toast, fmtDate, fmtMonth, fmtPct, todayOrg, emptyState } from '/js/ui.js';
-import { addStudent, viewStudent, missing, copyForSheets, counts, genderLabel } from '/js/students.js';
+import { addStudent, pasteStudents, viewStudent, missing, copyForSheets, counts, genderLabel } from '/js/students.js';
 
 const moveDay = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const weekday = (iso) => new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
@@ -13,7 +13,8 @@ export async function pageStudents(el, q, reload) {
   const n = counts(students);
   let show = 'all'; let find = '';
   el.innerHTML = String(html`
-    <header class="m-head"><h1>Students</h1><div class="btn-row"><a class="btn" href="#students-report">Report</a><button class="btn btn--primary" data-add>Add</button></div></header>
+    <header class="m-head"><h1>Students</h1><button class="btn btn--primary" data-add>Add student</button></header>
+    <div class="m-two"><button class="btn" type="button" data-paste>Paste a list</button><a class="btn" href="#students-report">Report</a></div>
     ${students.length ? html`
     <section class="m-card m-daybar"><a class="btn btn--sm" href="#students?date=${moveDay(date, -1)}" aria-label="Previous day">‹</a>
       <div><strong>${date === today ? 'Today' : weekday(date)}</strong><span class="muted small">${fmtDate(date)}</span></div>
@@ -24,7 +25,7 @@ export async function pageStudents(el, q, reload) {
     <label><span class="sr-only">Search by name</span><input type="search" data-find placeholder="Search by name" maxlength="80"></label>
     <ul class="m-card m-list m-students">${students.map((s) => html`<li data-id="${s.id}"><button type="button" class="linkish" data-view="${s.id}">${s.full_name}<span class="muted small">${genderLabel(s.gender)}${s.school ? ` · ${s.school}` : ''}${missing(s).length ? ' · details missing' : ''}</span></button>
       <span class="pa" role="group" aria-label="${s.full_name}"><button type="button" data-mark="P" aria-label="Present">P</button><button type="button" data-mark="A" aria-label="Absent">A</button></span></li>`)}</ul>
-    <p class="muted small center" data-none hidden>No student matches.</p>` : emptyState('No students yet', 'Tap Add to enter your group. You can then mark P or A every day.')}`);
+    <p class="muted small center" data-none hidden>No student matches.</p>` : emptyState('No students yet', 'Have a list in Google Sheets, Excel or WhatsApp? Copy it and tap Paste a list. All names are saved in one go.')}`);
 
   const paint = () => {
     const c = { P: 0, A: 0, none: 0 }; let seen = 0;
@@ -54,6 +55,7 @@ export async function pageStudents(el, q, reload) {
   el.addEventListener('click', async (e) => {
     const b = (k) => e.target.closest(`[data-${k}]`);
     if (b('add')) sheet(addStudent({ students, onSaved: reload }));
+    if (b('paste')) sheet(pasteStudents({ students, onSaved: reload }));
     if (b('view')) sheet(viewStudent({ student: students.find((s) => String(s.id) === b('view').dataset.view), students, onSaved: reload }));
     if (b('mark')) { const s = students.find((x) => String(x.id) === b('mark').closest('li').dataset.id); const v = b('mark').dataset.mark; save([{ s, status: s.mark === v ? null : v }]); }
     if (b('rest')) await busy(b('rest'), 'Saving…', () => save(students.filter((s) => !s.mark).map((s) => ({ s, status: 'P' }))));

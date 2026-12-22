@@ -1,6 +1,6 @@
 import { api, qs, downloadFile } from '../api.js';
 import { html, $, avatar, dataTable, stat, busy, toast, fmtMonth, fmtPct } from '../ui.js';
-import { addStudent, viewStudent, editStudent, missing, deleteStudent, copyForSheets, counts, genderLabel, GENDERS } from '../students.js';
+import { addStudent, pasteStudents, viewStudent, editStudent, missing, deleteStudent, copyForSheets, counts, genderLabel, GENDERS } from '../students.js';
 
 const mark = (m) => (m === 'P' ? html`<span class="badge badge--green">Present</span>` : m === 'A' ? html`<span class="badge badge--red">Absent</span>` : html`<span class="muted">Not marked</span>`);
 const lastDay = (ym) => new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).toISOString().slice(0, 10);
@@ -13,7 +13,7 @@ export async function render(el, c) {
   const coach = data.coaches.find((x) => String(x.id) === c.query.coach) || null;
   const link = (extra) => `#/students${qs({ coach: coach?.id, ...extra })}`;
   el.innerHTML = String(html`<div class="page-head"><p class="muted">${coach ? html`<a class="link" href="#/students">← All coaches</a>` : 'Every coach’s students. Open a coach to see only theirs.'}</p>
-      <div class="page-actions"><button class="btn btn--primary" data-add>Add student</button></div></div>
+      <div class="page-actions"><button class="btn" data-paste>Paste a list</button><button class="btn btn--primary" data-add>Add student</button></div></div>
     <div class="stats" data-stats></div>
     ${coach ? '' : html`<h2 class="section-title">By coach</h2><div class="coach-grid" data-coaches></div>`}
     <h2 class="section-title">${coach ? `${coach.full_name}’s students` : 'All students'} <span class="muted small">Present and Absent are days in ${fmtMonth(data.month)}</span></h2>
@@ -83,6 +83,7 @@ export async function render(el, c) {
     try {
       const opts = { coaches: data.coaches, coachId: coach?.id, students: data.students, onSaved };
       if (b('add')) addStudent(opts);
+      if (b('paste')) pasteStudents(opts);
       if (b('view')) viewStudent({ ...opts, student: pick(b('view').dataset.view) });
       if (b('edit')) editStudent({ ...opts, student: pick(b('edit').dataset.edit) });
       if (b('del')) deleteStudent({ student: pick(b('del').dataset.del), onSaved });

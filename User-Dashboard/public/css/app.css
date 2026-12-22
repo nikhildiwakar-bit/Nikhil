@@ -324,3 +324,12 @@ img.avatar, img.profile__avatar { object-fit: cover; }
 .table .btn-row { flex-wrap: nowrap; }
 .s-details { margin: 0; } .s-details div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); } .s-details div:last-child { border-bottom: 0; }
 .s-details dt { color: var(--muted); } .s-details dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+.pa { display: flex; gap: 8px; flex: none; }
+.pa button { width: 46px; height: 44px; border-radius: 6px; border: 1px solid var(--border-strong); background: transparent; color: var(--muted); font: 600 18px/1 var(--display); cursor: pointer; }
+.pa button[data-mark=P][aria-pressed=true] { background: #1f7a4d; border-color: #1f7a4d; color: #fff; }
+.pa button[data-mark=A][aria-pressed=true] { background: #b3261e; border-color: #b3261e; color: #fff; }
+.pa button[data-g][aria-pressed=true] { background: var(--fill); border-color: var(--fill); color: #fff; }
+.paste-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 8px; } .paste-head .btn-row { align-items: center; }
+.paste-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+.paste-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border); } .paste-list li > div { min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.paste-list .is-skipped strong { color: var(--muted); font-weight: 500; text-decoration: line-through; }

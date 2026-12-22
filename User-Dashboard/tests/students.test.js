@@ -5,12 +5,13 @@ const ExcelJS = require('exceljs');
 const { makeSystem } = require('./helpers');
 
 const D = '2026-12-14'; // Monday, "today" in these tests
+const list = (gender, names) => ({ students: names.map((full_name) => ({ full_name, gender })) });
 async function setUp() {
   const s = await makeSystem();
   const a = await s.addEmployee('C1', 'coach1'); const b = await s.addEmployee('C2', 'coach2');
-  await a.session.post('/api/students').send({ gender: 'male', names: ['Aarav Test', ' Dev  Test ', ''] }).expect(201);
-  await a.session.post('/api/students').send({ gender: 'female', names: ['Tara Test'] }).expect(201);
-  await b.session.post('/api/students').send({ gender: 'female', names: ['Mira Test'] }).expect(201);
+  await a.session.post('/api/students/import').send(list('male', ['Aarav Test', ' Dev  Test '])).expect(201);
+  await a.session.post('/api/students/import').send(list('female', ['Tara Test'])).expect(201);
+  await b.session.post('/api/students/import').send(list('female', ['Mira Test'])).expect(201);
   const mine = async (c, date = D) => (await c.session.get(`/api/students/mine?date=${date}`).expect(200)).body.students;
   return { ...s, a, b, mine };
 }
@@ -28,7 +29,7 @@ test('a coach sees and changes only their own students', async () => {
   const r = (await s.a.session.get(`/api/students/report?scope=all&employee_id=${s.b.id}`).expect(200)).body;
   assert.deepEqual([...new Set(r.students.map((x) => x.coach_id))], [s.a.id]);
   // A coach can neither add to another coach nor move a student away.
-  await s.a.session.post('/api/students').send({ employee_id: s.b.id, gender: 'male', names: ['Extra Test'] }).expect(201);
+  await s.a.session.post('/api/students/import').send({ employee_id: s.b.id, ...list('male', ['Extra Test']) }).expect(201);
   assert.equal((await s.mine(s.b)).length, 1);
   const extra = (await s.mine(s.a)).find((x) => x.full_name === 'Extra Test');
   await s.a.session.put(`/api/students/${extra.id}`).send({ full_name: 'Extra Test', gender: 'male', employee_id: s.b.id }).expect(200);
@@ -45,7 +46,7 @@ test('admin sees every coach with totals, and can add, move, edit and delete', a
   const dev = of(s.a.id).find((x) => x.full_name === 'Dev Test');
   await s.admin.put(`/api/students/${dev.id}`).send({ full_name: 'Dev New', gender: 'male', employee_id: s.b.id }).expect(200);
   assert.deepEqual((await s.mine(s.b)).map((x) => x.full_name), ['Dev New', 'Mira Test']);
-  await s.admin.post('/api/students').send({ employee_id: s.b.id, gender: 'male', names: ['Added Test'] }).expect(201);
+  await s.admin.post('/api/students/import').send({ employee_id: s.b.id, ...list('male', ['Added Test']) }).expect(201);
   await s.admin.delete(`/api/students/${dev.id}`).expect(200);
   all = (await s.admin.get('/api/students').expect(200)).body;
   assert.equal(of(s.b.id).length, 2);
@@ -53,9 +54,10 @@ test('admin sees every coach with totals, and can add, move, edit and delete', a
 
 test('names are checked: empty, repeated, already in the list, odd characters', async () => {
   const s = await setUp();
-  const add = (names, gender = 'male') => s.a.session.post('/api/students').send({ gender, names });
+  const add = (names, gender = 'male') => s.a.session.post('/api/students/import').send(list(gender, names));
   await add([]).expect(400); await add(['One Two', 'one  two']).expect(400); await add(['aarav test']).expect(400);
-  await add(['=HYPERLINK(1)']).expect(400); await add(['Ok Name'], 'x').expect(400); await add(Array.from({ length: 61 }, (_, i) => `N ${i}`)).expect(400);
+  await add(['=HYPERLINK(1)']).expect(400); await add(['Ok Name'], 'x').expect(400); await add(Array.from({ length: 201 }, (_, i) => `N ${i}`)).expect(400);
+  await add(['Fine Name', '=bad']).expect(400); // one bad row: nothing is saved
   assert.equal((await s.mine(s.a)).length, 3);
   await add(['રાહુલ પટેલ', "D'Souza A."]).expect(201);
 });
@@ -152,4 +154,23 @@ test('an existing database gets the new permissions for coaches and admins', () 
   assert.deepEqual(db.prepare('SELECT role, permission FROM role_permissions ORDER BY role, permission').all().map((r) => `${r.role}:${r.permission}`),
     ['employee:attendance.self', 'employee:students.own', 'hr_admin:students.manage', 'hr_admin:students.own']);
   db.close();
+});
+
+test('pasted lists: Google Sheets with headings, no headings, WhatsApp, month-first dates, repeats', async () => {
+  const { parseStudents } = await import('../public/js/parse-students.js');
+  const p = (t, existing) => parseStudents(t, { today: D, existing }).map(({ notes, skip, ...r }) => ({ ...r, notes: notes.length, skip }));
+  const row = (full_name, gender, birth_date, school, father_phone, mother_phone, notes = 0, skip = '') => ({ full_name, gender, birth_date, school, father_phone, mother_phone, notes, skip });
+  assert.deepEqual(p("Sr No\tStudent Name\tGender\tDOB\tSchool Name\tFather Name\tFather Mobile No\tMother Contact\r\n1\tAsha Test\tF\t09/05/2014\tSt. Mary's, Surat\tRaj\t+91 98765 43210\t9123456789\n2\tDev Test\tBoy\t9 May 2013\t\t\t12345\t-"),
+    [row('Asha Test', 'female', '2014-05-09', "St. Mary's, Surat", '9876543210', '9123456789'), row('Dev Test', 'male', '2013-05-09', null, null, null, 1)]);
+  assert.deepEqual(p('First Name\tSurname\tSex\nAsha\tTest\tGirl'), [row('Asha Test', 'female', null, null, null, null)]);
+  assert.deepEqual(p('1\tAsha Test\tF\t2014-05-09\tSample School\t9876543210\t9123456789'), [row('Asha Test', 'female', '2014-05-09', 'Sample School', '9876543210', '9123456789')]);
+  assert.deepEqual(p('1. Asha Test (F)\n2) Dev Test - boy\n\n• Mira Test\nasha test\nOld Name', ['old name']).map((r) => [r.full_name, r.gender, r.skip]),
+    [['Asha Test', 'female', ''], ['Dev Test', 'male', ''], ['Mira Test', null, ''], ['asha test', null, 'Written twice'], ['Old Name', null, 'Already in the list']]);
+  assert.deepEqual(p('Name,DOB\nA One,05/19/2014\nB Two,02/03/2013').map((r) => r.birth_date), ['2014-05-19', '2013-02-03']);
+  assert.deepEqual(p('Name,DOB\nA One,31/02/2014\nB Two,02/03/13').map((r) => [r.birth_date, r.notes]), [[null, 1], ['2013-03-02', 0]]);
+  assert.deepEqual(p('રાહુલ પટેલ\n12345').map((r) => [r.full_name, r.skip]), [['રાહુલ પટેલ', ''], ['12345', 'No name found']]);
+  // What the reader lets through, the server accepts.
+  const s = await setUp();
+  const rows = parseStudents("Name\tGender\tSchool\tPapa Mobile\nAnn D'Souza\tF\tSt. Mary's & Co, Surat\t098765-43210", { today: D }).map(({ notes, skip, ...r }) => r);
+  await s.a.session.post('/api/students/import').send({ students: rows }).expect(201);
 });

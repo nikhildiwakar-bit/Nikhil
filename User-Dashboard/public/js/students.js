@@ -1,32 +1,61 @@
 // Student forms and the Google Sheets copy, shared by the phone app and the admin website.
 import { api } from './api.js';
-import { html, $, field, formValues, modal, confirmDialog, toast, fmtDate, fmtPct, todayOrg } from './ui.js';
+import { parseStudents } from './parse-students.js';
+import { html, $, clearErrors, field, formValues, modal, confirmDialog, toast, fmtDate, fmtPct, todayOrg } from './ui.js';
 
 export const GENDERS = [{ value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }];
 export const genderLabel = (g) => (g === 'male' ? 'Male' : 'Female');
 export const counts = (list) => ({ total: list.length, male: list.filter((s) => s.gender === 'male').length, female: list.filter((s) => s.gender === 'female').length });
 const coachField = (coaches, value) => (coaches ? field({ name: 'employee_id', label: 'Coach', type: 'select', required: true, value, options: coaches.map((c) => ({ value: c.id, label: c.full_name })) }) : '');
 
+// Paste a whole list, check how it was read, save everything at once.
 // coaches: only on the admin website, where a coach has to be chosen.
-export function addStudents({ coaches, coachId, onSaved }) {
+export function pasteStudents({ coaches, coachId, students, onSaved }) {
+  let rows = [];
   const m = modal({
-    title: 'Add many names', submitLabel: 'Add', busyLabel: 'Adding…',
+    title: 'Paste a list', wide: true, submitLabel: 'Save students', busyLabel: 'Saving…',
     body: html`<div class="stack">${coachField(coaches, coachId)}
-      ${field({ name: 'gender', label: 'Gender', type: 'radio', required: true, options: GENDERS })}
-      ${field({ name: 'names', label: 'Names', type: 'textarea', required: true, maxLength: 5000, hint: 'One name on each line, up to 60 at a time. Add boys and girls separately. Fill in school, birth date and mobiles later with Edit.' })}</div>`,
+      ${field({ name: 'list', label: 'Student list', type: 'textarea', maxLength: 60000, placeholder: 'Name    Gender    Birth date    School    Father mobile    Mother mobile', hint: 'Copy the rows from Google Sheets, Excel or WhatsApp and paste them here. Only names is also fine, one on each line.' })}
+      <div data-preview></div></div>`,
     onSubmit: async (form) => {
       const v = formValues(form);
-      const fields = {};
-      if (coaches && !v.employee_id) fields.employee_id = 'Choose a coach.';
-      if (!v.gender) fields.gender = 'Choose male or female.';
-      if (!v.names.trim()) fields.names = 'Enter at least one name.';
-      if (Object.keys(fields).length) throw Object.assign(new Error('Please fix the highlighted fields.'), { fields });
-      const r = await api.post('/students', { gender: v.gender, names: v.names.split('\n'), ...(coaches ? { employee_id: Number(v.employee_id) } : {}) });
-      toast(`${r.added} student${r.added === 1 ? '' : 's'} added.`);
+      const fail = (fields) => { throw Object.assign(new Error('Please fix the highlighted fields.'), { fields }); };
+      if (coaches && !v.employee_id) fail({ employee_id: 'Choose a coach.' });
+      const list = rows.filter((r) => !r.skip);
+      if (!list.length) fail({ list: 'There is nobody new to save.' });
+      if (list.length > 200) fail({ list: 'Paste at most 200 students at a time.' });
+      const none = list.filter((r) => !r.gender).length;
+      if (none) fail({ list: `Choose M or F for ${none} student${none === 1 ? '' : 's'} below.` });
+      const r = await api.post('/students/import', { ...(coaches ? { employee_id: Number(v.employee_id) } : {}), students: list.map(({ notes, skip, ...x }) => x) });
+      toast(`${r.added} student${r.added === 1 ? '' : 's'} saved.`);
       await onSaved();
     },
   });
-  $('textarea', m.el).rows = 7;
+  const area = m.form.elements.list; const box = $('[data-preview]', m.el); const save = $('button[type=submit]', m.form);
+  area.rows = 6; save.disabled = true;
+  const who = () => (coaches ? Number(m.form.elements.employee_id.value) : null);
+  const draw = () => {
+    const list = rows.filter((r) => !r.skip); const none = list.filter((r) => !r.gender).length; const skipped = rows.length - list.length;
+    save.disabled = !list.length; save.textContent = list.length ? `Save ${list.length} student${list.length === 1 ? '' : 's'}` : 'Save students';
+    box.innerHTML = rows.length ? String(html`<div class="paste-head"><strong>${list.length} to save</strong>${skipped ? html` <span class="muted">${skipped} left out</span>` : ''}
+        ${none ? html`<span class="btn-row"><span class="text-amber">${none} need M or F.</span><button type="button" class="btn btn--sm" data-all="male">All male</button><button type="button" class="btn btn--sm" data-all="female">All female</button></span>` : ''}</div>
+      <ul class="paste-list">${rows.map((r, i) => html`<li class="${r.skip ? 'is-skipped' : ''}"><div><strong>${r.full_name || '(no name)'}</strong>
+        <span class="muted small">${r.skip || [r.birth_date && fmtDate(r.birth_date), r.school, r.father_phone && `Father ${fmtPhone(r.father_phone)}`, r.mother_phone && `Mother ${fmtPhone(r.mother_phone)}`].filter(Boolean).join(' · ') || 'Name only'}</span>
+        ${r.notes.map((n) => html`<span class="text-amber small">${n}</span>`)}</div>
+        ${r.skip ? '' : html`<span class="pa" role="group" aria-label="Gender of ${r.full_name}"><button type="button" data-g="male" data-i="${i}" aria-label="Male" aria-pressed="${r.gender === 'male'}">M</button><button type="button" data-g="female" data-i="${i}" aria-label="Female" aria-pressed="${r.gender === 'female'}">F</button></span>`}</li>`)}</ul>`) : '';
+  };
+  const read = () => {
+    clearErrors(m.form);
+    rows = parseStudents(area.value, { today: todayOrg(), existing: students.filter((s) => !coaches || s.employee_id === who()).map((s) => s.full_name) });
+    area.rows = rows.length ? 3 : 6; draw();
+  };
+  area.addEventListener('input', read);
+  m.form.elements.employee_id?.addEventListener('change', read);
+  box.addEventListener('click', (e) => {
+    const g = e.target.closest('[data-g]'); const all = e.target.closest('[data-all]');
+    if (g) { rows[Number(g.dataset.i)].gender = g.dataset.g; draw(); $(`[data-i="${g.dataset.i}"][data-g="${g.dataset.g}"]`, box)?.focus(); }
+    if (all) { rows.forEach((r) => { if (!r.skip && !r.gender) r.gender = all.dataset.all; }); draw(); }
+  });
   return m;
 }
 
@@ -69,7 +98,7 @@ export function addStudent({ coaches, coachId, students, onSaved }) {
       await api.post('/students', v); toast('Student added.'); await onSaved();
     } });
   suggestSchools(m, students);
-  footButton(m, 'Add many names').addEventListener('click', () => swap(m, () => addStudents({ coaches, coachId, onSaved })));
+  footButton(m, 'Paste a list').addEventListener('click', () => swap(m, () => pasteStudents({ coaches, coachId, students, onSaved })));
   return m;
 }
 
