@@ -322,3 +322,5 @@ img.avatar, img.profile__avatar { object-fit: cover; }
 .coach-card__n { font: 600 28px/1 var(--display); text-align: right; } .coach-card__n small { display: block; font: 400 13px/1.4 var(--font, inherit); color: var(--muted); }
 .report-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
 .table .btn-row { flex-wrap: nowrap; }
+.s-details { margin: 0; } .s-details div { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); } .s-details div:last-child { border-bottom: 0; }
+.s-details dt { color: var(--muted); } .s-details dd { margin: 0; font-weight: 500; overflow-wrap: anywhere; }

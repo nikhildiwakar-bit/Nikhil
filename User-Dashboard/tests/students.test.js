@@ -89,10 +89,33 @@ test('report: day totals, a deleted student stays in the past, Excel matches', a
   const file = await s.a.session.get('/api/students/report/export?from=2026-12-01&to=2026-12-14').buffer(true)
     .parse((res, cb) => { const c = []; res.on('data', (d) => c.push(d)); res.on('end', () => cb(null, Buffer.concat(c))); }).expect(200);
   const wb = new ExcelJS.Workbook(); await wb.xlsx.load(file.body);
-  assert.deepEqual(wb.getWorksheet('Students').getRow(3).values.slice(1), ['Aarav Test', 'Male', 'Person C1', 2, 0, 1, 'P', 'P']);
+  assert.deepEqual(wb.getWorksheet('Students').getRow(3).values.slice(1), ['Aarav Test', 'Male', '', 'Person C1', 2, 0, 1, 'P', 'P']);
   assert.equal(wb.getWorksheet('Students').rowCount, 5);
   assert.deepEqual(wb.getWorksheet('Day by day').getRow(3).values.slice(1), ['14-Dec-2026', 'Person C1', 1, 1, 2]);
   await s.a.session.get('/api/students/report?from=2026-01-01&to=2026-12-14').expect(400);
+});
+
+test('student details: saved, checked, private, exported, erased on delete', async () => {
+  const s = await setUp();
+  const full = { full_name: 'Kabir Test', gender: 'male', school: "St. Mary's  School, Surat", birth_date: '2014-05-09', father_phone: '+91 98765 43210', mother_phone: '09123456789' };
+  const add = (x) => s.a.session.post('/api/students').send({ ...full, ...x });
+  await add().expect(201);
+  const k = (await s.mine(s.a)).find((x) => x.full_name === 'Kabir Test');
+  assert.deepEqual([k.school, k.birth_date, k.father_phone, k.mother_phone], ["St. Mary's School, Surat", '2014-05-09', '9876543210', '9123456789']);
+  for (const [f, v] of [['father_phone', '12345'], ['mother_phone', '1234567890'], ['birth_date', '2027-01-01'], ['birth_date', '2014-02-30'], ['school', '=SUM(1)'], ['full_name', 'kabir test']]) {
+    const r = await add({ full_name: 'Other Test', [f]: v }).expect(400); assert.ok(r.body.fields[f], f);
+  }
+  await s.a.session.put(`/api/students/${k.id}`).send({ ...full, father_phone: '98765 00000', mother_phone: '' }).expect(200);
+  assert.deepEqual((await s.mine(s.a)).filter((x) => x.id === k.id).map((x) => [x.father_phone, x.mother_phone]), [['9876500000', null]]);
+  assert.ok(!JSON.stringify(s.db.prepare("SELECT before_json, after_json FROM audit_log WHERE entity = 'student'").all()).match(/9876500000|9876543210|98765 |9123456789/));
+  const load = async (c, q) => { const f = await c.get(`/api/students/report/export?from=2026-12-01&to=2026-12-14${q}`).buffer(true).parse((res, cb) => { const p = []; res.on('data', (d) => p.push(d)); res.on('end', () => cb(null, Buffer.concat(p))); }).expect(200);
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.load(f.body); const ws = wb.getWorksheet('Student details'); return ws.getSheetValues().slice(3).map((r) => r.slice(1)); };
+  const rows = await load(s.a.session, '');
+  assert.deepEqual(rows.find((r) => r[0] === 'Kabir Test'), ['Kabir Test', 'Male', '09-May-2014', "St. Mary's School, Surat", '98765 00000', '', 'Person C1']);
+  assert.ok(!(await load(s.b.session, '&scope=all')).some((r) => r[0] === 'Kabir Test'));
+  await mark(s.a, D, [{ student_id: k.id, status: 'P' }]).expect(200);
+  await s.a.session.delete(`/api/students/${k.id}`).expect(200);
+  assert.deepEqual({ ...s.db.prepare('SELECT birth_date, father_phone, mother_phone FROM students WHERE id = ?').get(k.id) }, { birth_date: null, father_phone: null, mother_phone: null });
 });
 
 test('the coach role can never hold an admin permission', async () => {

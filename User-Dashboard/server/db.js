@@ -305,6 +305,11 @@ const MIGRATIONS = [
    INSERT OR IGNORE INTO role_permissions (role, permission)
      SELECT v.role, v.permission FROM (SELECT 'employee' AS role, 'students.own' AS permission UNION ALL SELECT 'hr_admin', 'students.own' UNION ALL SELECT 'hr_admin', 'students.manage') v
      WHERE EXISTS (SELECT 1 FROM role_permissions);`,
+  // 8: student details. All optional, so a list typed quickly by name can be completed later.
+  `ALTER TABLE students ADD COLUMN school TEXT CHECK (length(school) <= 120);
+   ALTER TABLE students ADD COLUMN birth_date TEXT;
+   ALTER TABLE students ADD COLUMN father_phone TEXT CHECK (length(father_phone) = 10);
+   ALTER TABLE students ADD COLUMN mother_phone TEXT CHECK (length(mother_phone) = 10);`,
 ];
 
 function openDb(file) {

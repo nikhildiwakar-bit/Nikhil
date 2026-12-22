@@ -1,6 +1,6 @@
 import { api, qs, downloadFile } from '../api.js';
 import { html, $, avatar, dataTable, stat, busy, toast, fmtMonth, fmtPct } from '../ui.js';
-import { addStudents, editStudent, deleteStudent, copyForSheets, counts, genderLabel, GENDERS } from '../students.js';
+import { addStudent, viewStudent, editStudent, missing, deleteStudent, copyForSheets, counts, genderLabel, GENDERS } from '../students.js';
 
 const mark = (m) => (m === 'P' ? html`<span class="badge badge--green">Present</span>` : m === 'A' ? html`<span class="badge badge--red">Absent</span>` : html`<span class="muted">Not marked</span>`);
 const lastDay = (ym) => new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).toISOString().slice(0, 10);
@@ -13,7 +13,7 @@ export async function render(el, c) {
   const coach = data.coaches.find((x) => String(x.id) === c.query.coach) || null;
   const link = (extra) => `#/students${qs({ coach: coach?.id, ...extra })}`;
   el.innerHTML = String(html`<div class="page-head"><p class="muted">${coach ? html`<a class="link" href="#/students">← All coaches</a>` : 'Every coach’s students. Open a coach to see only theirs.'}</p>
-      <div class="page-actions"><button class="btn btn--primary" data-add>Add students</button></div></div>
+      <div class="page-actions"><button class="btn btn--primary" data-add>Add student</button></div></div>
     <div class="stats" data-stats></div>
     ${coach ? '' : html`<h2 class="section-title">By coach</h2><div class="coach-grid" data-coaches></div>`}
     <h2 class="section-title">${coach ? `${coach.full_name}’s students` : 'All students'} <span class="muted small">Present and Absent are days in ${fmtMonth(data.month)}</span></h2>
@@ -35,14 +35,16 @@ export async function render(el, c) {
   };
   draw();
   const table = dataTable($('[data-table]', el), {
-    rows: rows(), noun: 'student', searchKeys: ['full_name', 'coach_name'], searchPlaceholder: 'Search by name', initialSort: { key: 'full_name', dir: 'asc' },
+    rows: rows(), noun: 'student', searchKeys: ['full_name', 'coach_name', 'school', 'father_phone', 'mother_phone'], searchPlaceholder: 'Search name, school or mobile', initialSort: { key: 'full_name', dir: 'asc' },
     filters: [
       { key: 'gender', label: 'Gender', options: GENDERS, value: c.query.gender || '' },
+      { key: 'school', label: 'School', options: [...new Set(rows().map((s) => s.school).filter(Boolean))].sort().map((v) => ({ value: v, label: v })) },
+      { key: 'details', label: 'Details', options: [{ value: 'missing', label: 'Something missing' }, { value: 'full', label: 'Complete' }], match: (r, v) => (missing(r).length ? 'missing' : 'full') === v },
       { key: 'today', label: 'Today', value: c.query.today || '', options: [{ value: 'P', label: 'Present' }, { value: 'A', label: 'Absent' }, { value: 'none', label: 'Not marked' }], match: (r, v) => (r.today || 'none') === v },
     ],
     emptyTitle: 'No students yet', emptyText: 'Add them here, or the coach can add them in the phone app.',
     columns: [
-      { key: 'full_name', label: 'Name', render: (r) => html`<strong>${r.full_name}</strong>` },
+      { key: 'full_name', label: 'Name', render: (r) => html`<button type="button" class="linkish" data-view="${r.id}">${r.full_name}</button><br><span class="muted small">${r.school || 'School not added'}</span>` },
       { key: 'gender', label: 'Gender', render: (r) => genderLabel(r.gender) },
       ...(coach ? [] : [{ key: 'coach_name', label: 'Coach', render: (r) => html`<a href="#/students?coach=${r.employee_id}">${r.coach_name}</a>` }]),
       { key: 'today', label: 'Today', render: (r) => mark(r.today) },
@@ -79,8 +81,10 @@ export async function render(el, c) {
   el.addEventListener('click', async (e) => {
     const b = (k) => e.target.closest(`[data-${k}]`);
     try {
-      if (b('add')) addStudents({ coaches: data.coaches, coachId: coach?.id, onSaved });
-      if (b('edit')) editStudent({ student: pick(b('edit').dataset.edit), coaches: data.coaches, onSaved });
+      const opts = { coaches: data.coaches, coachId: coach?.id, students: data.students, onSaved };
+      if (b('add')) addStudent(opts);
+      if (b('view')) viewStudent({ ...opts, student: pick(b('view').dataset.view) });
+      if (b('edit')) editStudent({ ...opts, student: pick(b('edit').dataset.edit) });
       if (b('del')) deleteStudent({ student: pick(b('del').dataset.del), onSaved });
       if (b('copy')) await copyForSheets(report);
       if (b('xlsx')) await busy(b('xlsx'), 'Preparing…', () => downloadFile(`/students/report/export${qs(period())}`, 'students.xlsx'));

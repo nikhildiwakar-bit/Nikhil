@@ -339,7 +339,7 @@ test('KG Farm upgrade: placeholder ground becomes KG Farm with its coaches, ever
   const add = db.prepare("INSERT INTO locations (name, latitude, longitude, radius_m, created_at) VALUES (?, ?, ?, ?, 'x')");
   const id = Number(add.run('Practice Ground', 21.1702, 72.8311, 150).lastInsertRowid);
   add.run('School', 21.2, 72.8, 200);
-  db.exec('PRAGMA user_version = 4'); db.close();
+  db.exec('DROP TABLE student_marks; DROP TABLE students; PRAGMA user_version = 4'); db.close();
   db = openDb(file);
   const rows = db.prepare('SELECT * FROM locations ORDER BY id').all();
   assert.equal(rows.length, 2);

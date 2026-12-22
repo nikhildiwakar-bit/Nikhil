@@ -7,8 +7,20 @@ const { validate, HttpError } = require('../validate');
 const { todayLocal } = require('../services/roster');
 const { addDays, isValidDate } = require('../time');
 
+const NAME_CHARS = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} .,&'’()/-]*$/u;
 const NAME = { type: 'string', required: true, min: 2, max: 80, pattern: /^[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’()/-]*$/u, patternMessage: 'Use letters, numbers, spaces and . \' ( ) - only.', label: 'Name' };
 const GENDER = { type: 'enum', required: true, values: ['male', 'female'], label: 'Gender' };
+const PHONE = (label) => ({ type: 'string', max: 20, pattern: /^(?:\+?91[ -]?|0)?[6-9](?:[ -]?\d){9}$/, patternMessage: `${label} must be a 10-digit mobile number, e.g. 98765 43210.`, label });
+const DETAILS = {
+  school: { type: 'string', min: 2, max: 120, pattern: NAME_CHARS, patternMessage: 'Use letters, numbers, spaces and . , & \' ( ) - only.', label: 'School' },
+  birth_date: { type: 'date', label: 'Birth date' },
+  father_phone: PHONE('Father’s mobile'), mother_phone: PHONE('Mother’s mobile'),
+};
+const DETAIL_KEYS = Object.keys(DETAILS);
+const digits = (p) => (p ? p.replace(/\D/g, '').slice(-10) : null);
+const showPhone = (p) => (p ? `${p.slice(0, 5)} ${p.slice(5)}` : '');
+// The audit log says that a parent's number was set, never the number itself.
+const forLog = (v) => ({ ...v, father_phone: v.father_phone ? 'set' : null, mother_phone: v.mother_phone ? 'set' : null });
 const MAX_BATCH = 60; const MAX_PER_COACH = 500; const MAX_DAYS = 93;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const fmtDate = (d) => `${d.slice(8, 10)}-${MONTHS[Number(d.slice(5, 7)) - 1]}-${d.slice(0, 4)}`;
@@ -37,6 +49,15 @@ module.exports = function studentRoutes(api, ctx) {
   const taken = (coach, name, except = 0) => db.prepare('SELECT 1 FROM students WHERE employee_id = ? AND name_key = ? AND removed_at IS NULL AND id <> ?').get(coach, keyOf(name), except);
   const keyOf = (name) => name.normalize('NFC').toLowerCase().replace(/\s+/g, ' ');
 
+  function details(body, extra) {
+    const v = validate(body, { ...extra, ...DETAILS });
+    if (v.birth_date && (v.birth_date > todayLocal(ctx) || v.birth_date < '1940-01-01')) throw fieldErr({ birth_date: 'Check the birth date.' });
+    if (v.school) v.school = v.school.replace(/\s+/g, ' ');
+    v.father_phone = digits(v.father_phone); v.mother_phone = digits(v.mother_phone);
+    if (v.full_name) v.full_name = v.full_name.replace(/\s+/g, ' ');
+    return v;
+  }
+
   function day(value) {
     const d = String(value || todayLocal(ctx));
     if (!isValidDate(d)) throw new HttpError(400, 'Choose a valid date.');
@@ -49,7 +70,7 @@ module.exports = function studentRoutes(api, ctx) {
   api.get('/students', manage, (req, res) => {
     const today = todayLocal(ctx);
     const month = today.slice(0, 7);
-    const students = db.prepare(`SELECT s.id, s.full_name, s.gender, s.employee_id, e.full_name AS coach_name,
+    const students = db.prepare(`SELECT s.id, s.full_name, s.gender, s.school, s.birth_date, s.father_phone, s.mother_phone, s.employee_id, e.full_name AS coach_name,
         (SELECT status FROM student_marks m WHERE m.student_id = s.id AND m.mark_date = ?) AS today,
         (SELECT COUNT(*) FROM student_marks m WHERE m.student_id = s.id AND m.status = 'P' AND m.mark_date LIKE ?) AS present,
         (SELECT COUNT(*) FROM student_marks m WHERE m.student_id = s.id AND m.status = 'A' AND m.mark_date LIKE ?) AS absent
@@ -64,17 +85,28 @@ module.exports = function studentRoutes(api, ctx) {
   api.get('/students/mine', own, (req, res) => {
     const coach = myCoach(req);
     const date = day(req.query.date);
-    res.json({ date, today: todayLocal(ctx), students: db.prepare(`SELECT s.id, s.full_name, s.gender, m.status AS mark FROM students s
+    res.json({ date, today: todayLocal(ctx), students: db.prepare(`SELECT s.id, s.full_name, s.gender, s.school, s.birth_date, s.father_phone, s.mother_phone, m.status AS mark FROM students s
       LEFT JOIN student_marks m ON m.student_id = s.id AND m.mark_date = ? WHERE s.employee_id = ? AND s.removed_at IS NULL
       ORDER BY s.full_name COLLATE NOCASE, s.id`).all(date, coach) });
   });
 
   // ---------- Add, edit, delete ----------
-  // One or many names at a time (one gender per go), so a full group is quick to enter.
+  // One student with details, or { names: [...] } to enter a full group quickly (one gender per go).
   api.post('/students', either, (req, res) => {
     const forced = !req.perms.has('students.manage') || req.body?.employee_id == null;
     const { gender, employee_id: chosen } = validate(req.body, { gender: GENDER, employee_id: { type: 'int', min: 1, label: 'Coach' } });
     const coach = forced ? myCoach(req) : coachExists(chosen);
+    if (req.body.names === undefined) {
+      const v = details(req.body, { full_name: NAME });
+      if (taken(coach, v.full_name)) throw fieldErr({ full_name: 'This name is already in the list. Add a surname or initial.' });
+      if (db.prepare('SELECT COUNT(*) n FROM students WHERE employee_id = ? AND removed_at IS NULL').get(coach).n >= MAX_PER_COACH) throw fieldErr({ full_name: `A coach can have at most ${MAX_PER_COACH} students.` });
+      tx(db, () => {
+        const id = Number(db.prepare(`INSERT INTO students (employee_id, full_name, name_key, gender, ${DETAIL_KEYS.join(', ')}, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+          .run(coach, v.full_name, keyOf(v.full_name), gender, ...DETAIL_KEYS.map((k) => v[k]), nowIso()).lastInsertRowid);
+        ctx.audit(req, 'create', 'student', id, null, forLog({ ...v, gender, employee_id: coach }));
+      });
+      return res.status(201).json({ added: 1 });
+    }
     const list = Array.isArray(req.body.names) ? req.body.names.map((n) => String(n ?? '').trim().replace(/\s+/g, ' ')).filter(Boolean) : [];
     if (!list.length) throw fieldErr({ names: 'Enter at least one name.' });
     if (list.length > MAX_BATCH) throw fieldErr({ names: `Add at most ${MAX_BATCH} names at a time.` });
@@ -99,24 +131,26 @@ module.exports = function studentRoutes(api, ctx) {
 
   api.put('/students/:id(\\d+)', either, (req, res) => {
     const before = find(req);
-    const v = validate(req.body, { full_name: NAME, gender: GENDER, employee_id: { type: 'int', min: 1, label: 'Coach' } });
-    v.full_name = v.full_name.replace(/\s+/g, ' ');
+    const v = details(req.body, { full_name: NAME, gender: GENDER, employee_id: { type: 'int', min: 1, label: 'Coach' } });
     // Only an admin can move a student to another coach.
     v.employee_id = req.perms.has('students.manage') && v.employee_id ? coachExists(v.employee_id) : before.employee_id;
     if (taken(v.employee_id, v.full_name, before.id)) throw fieldErr({ full_name: 'This name is already in the list. Add a surname or initial.' });
     tx(db, () => {
-      db.prepare('UPDATE students SET full_name = ?, name_key = ?, gender = ?, employee_id = ? WHERE id = ?').run(v.full_name, keyOf(v.full_name), v.gender, v.employee_id, before.id);
-      ctx.audit(req, 'update', 'student', before.id, { full_name: before.full_name, gender: before.gender, employee_id: before.employee_id }, v);
+      db.prepare('UPDATE students SET full_name = ?, name_key = ?, gender = ?, employee_id = ?, school = ?, birth_date = ?, father_phone = ?, mother_phone = ? WHERE id = ?')
+        .run(v.full_name, keyOf(v.full_name), v.gender, v.employee_id, ...DETAIL_KEYS.map((k) => v[k]), before.id);
+      ctx.audit(req, 'update', 'student', before.id, forLog(Object.fromEntries(Object.keys(v).map((k) => [k, before[k]]))),
+        { ...forLog(v), ...Object.fromEntries(['father_phone', 'mother_phone'].filter((k) => v[k] && before[k] && v[k] !== before[k]).map((k) => [k, 'changed'])) });
     });
     res.json({ ok: true });
   });
 
   // A student with attendance leaves the list but stays in past reports, so old totals never change.
+  // The birth date and the parents' numbers are erased either way.
   api.delete('/students/:id(\\d+)', either, (req, res) => {
     const s = find(req);
     const kept = !!db.prepare('SELECT 1 FROM student_marks WHERE student_id = ?').get(s.id);
     tx(db, () => {
-      if (kept) db.prepare('UPDATE students SET removed_at = ? WHERE id = ?').run(nowIso(), s.id);
+      if (kept) db.prepare('UPDATE students SET removed_at = ?, birth_date = NULL, father_phone = NULL, mother_phone = NULL WHERE id = ?').run(nowIso(), s.id);
       else db.prepare('DELETE FROM students WHERE id = ?').run(s.id);
       ctx.audit(req, 'delete', 'student', s.id, { full_name: s.full_name, gender: s.gender, employee_id: s.employee_id }, null);
     });
@@ -168,7 +202,7 @@ module.exports = function studentRoutes(api, ctx) {
     const rows = new Map(); const days = new Map();
     const row = (s, coachId) => {
       const k = `${coachId}:${s.id}`;
-      if (!rows.has(k)) rows.set(k, { id: s.id, full_name: s.full_name, gender: s.gender, removed: !!s.removed_at, coach_id: coachId, coach_name: names.get(coachId), marks: {}, present: 0, absent: 0 });
+      if (!rows.has(k)) rows.set(k, { id: s.id, full_name: s.full_name, gender: s.gender, school: s.school, removed: !!s.removed_at, coach_id: coachId, coach_name: names.get(coachId), marks: {}, present: 0, absent: 0 });
       return rows.get(k);
     };
     const students = new Map(db.prepare('SELECT * FROM students').all().map((s) => [s.id, s]));
@@ -182,7 +216,7 @@ module.exports = function studentRoutes(api, ctx) {
     }
     const out = [...rows.values()].map((r) => ({ ...r, pct: pct(r.present, r.absent) }))
       .sort((a, b) => a.coach_name.localeCompare(b.coach_name) || a.full_name.localeCompare(b.full_name));
-    return { from, to, coach_name: coach ? names.get(coach) || null : null, dates: [...new Set(marks.map((m) => m.mark_date))], students: out,
+    return { from, to, coach_id: coach, coach_name: coach ? names.get(coach) || null : null, dates: [...new Set(marks.map((m) => m.mark_date))], students: out,
       days: [...days.values()].sort((a, b) => b.date.localeCompare(a.date) || a.coach_name.localeCompare(b.coach_name)) };
   }
 
@@ -203,10 +237,15 @@ module.exports = function studentRoutes(api, ctx) {
         header.forEach((_, i) => { ws.getColumn(i + 1).width = widths[i] || 13; });
         return ws;
       };
-      const p = sheet('Students', ['Student', 'Gender', 'Coach', 'Present', 'Absent', 'Attendance', ...r.dates.map(fmtDate)],
-        r.students.map((s) => [s.full_name + (s.removed ? ' (removed)' : ''), s.gender === 'male' ? 'Male' : 'Female', s.coach_name, s.present, s.absent, s.pct == null ? '' : s.pct / 100, ...r.dates.map((d) => s.marks[d] || '')]), [28, 10, 22]);
-      p.getColumn(6).numFmt = '0.0%';
+      const p = sheet('Students', ['Student', 'Gender', 'School', 'Coach', 'Present', 'Absent', 'Attendance', ...r.dates.map(fmtDate)],
+        r.students.map((s) => [s.full_name + (s.removed ? ' (removed)' : ''), s.gender === 'male' ? 'Male' : 'Female', s.school || '', s.coach_name, s.present, s.absent, s.pct == null ? '' : s.pct / 100, ...r.dates.map((d) => s.marks[d] || '')]), [28, 10, 26, 22]);
+      p.getColumn(7).numFmt = '0.0%';
       sheet('Day by day', ['Date', 'Coach', 'Present', 'Absent', 'Marked'], r.days.map((d) => [fmtDate(d.date), d.coach_name, d.present, d.absent, d.present + d.absent]), [14, 22]);
+      // Contact details only for students who are in the list now, and only with the coach they are with now.
+      const now = db.prepare(`SELECT s.*, e.full_name AS coach_name FROM students s JOIN employees e ON e.id = s.employee_id WHERE s.removed_at IS NULL ${r.coach_id ? 'AND s.employee_id = ?' : ''}
+        ORDER BY e.full_name COLLATE NOCASE, s.full_name COLLATE NOCASE`).all(...(r.coach_id ? [r.coach_id] : []));
+      sheet('Student details', ['Student', 'Gender', 'Birth date', 'School', 'Father mobile', 'Mother mobile', 'Coach'],
+        now.map((s) => [s.full_name, s.gender === 'male' ? 'Male' : 'Female', s.birth_date ? fmtDate(s.birth_date) : '', s.school || '', showPhone(s.father_phone), showPhone(s.mother_phone), s.coach_name]), [28, 10, 14, 26, 16, 16, 22]);
       const buf = await wb.xlsx.writeBuffer();
       ctx.audit(req, 'export', 'student_report', null, null, { from: r.from, to: r.to, coach: r.coach_name || 'all', rows: r.students.length });
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

@@ -1,6 +1,6 @@
 // Service worker: caches the app shell so it opens instantly and installs on the home screen.
 // Attendance data (/api) is never cached: check-in always needs the live server.
-const CACHE = 'attendance-m-v7';
+const CACHE = 'attendance-m-v8';
 const SHELL = ['/m/', '/m/m.js', '/css/app.css', '/css/m.css', '/css/theme.css', '/js/api.js', '/js/ui.js', '/js/icons.js', '/m/push.js', '/m/students.js', '/js/students.js', '/js/theme.js', '/js/theme-init.js', '/m/icon-192.png'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });

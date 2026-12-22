@@ -37,7 +37,7 @@ history. **Placeholders to replace:** each person's email and contact
 number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 45 tests: rules, students, reminders, geofence, API, permissions, constraints, exports
+npm test                 # 46 tests: rules, students, reminders, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie
@@ -73,7 +73,8 @@ Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks th
   and anyone with the employee's password can check in for them.
 * **Students.** Each coach keeps their own list in the phone app (add, edit, delete), marks P / A per day and sees a
   monthly report. Admins see every coach's students under Students. A coach can never see another coach's students,
-  and the Coach role cannot be given any admin permission. A deleted student stays in past reports.
+  and the Coach role cannot be given any admin permission. Each student has a school, birth date and the parents' mobiles (all optional).
+  A deleted student stays in past reports, but the birth date and mobiles are erased. The audit log never holds the mobiles.
 * **Google Sheets** export is a copy-and-paste table or an Excel file that Google Sheets opens. The app does not
   connect to a Google account.
 * **Coach photos** are shrunk on the phone to a 400 px JPEG and stored in the database.

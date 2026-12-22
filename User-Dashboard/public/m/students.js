@@ -1,7 +1,7 @@
 // Phone app: a coach's own students. Mark P / A for a day, edit the list, and see the month's report.
 import { api, qs, downloadFile } from '/js/api.js';
 import { html, $, $$, busy, toast, fmtDate, fmtMonth, fmtPct, todayOrg, emptyState } from '/js/ui.js';
-import { addStudents, editStudent, copyForSheets, counts, genderLabel } from '/js/students.js';
+import { addStudent, viewStudent, missing, copyForSheets, counts, genderLabel } from '/js/students.js';
 
 const moveDay = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const weekday = (iso) => new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
@@ -22,7 +22,7 @@ export async function pageStudents(el, q, reload) {
     <button class="btn btn--block" data-rest type="button">Mark the rest present</button>
     <div class="m-chips" role="group" aria-label="Show">${[['all', 'All', n.total], ['male', 'Male', n.male], ['female', 'Female', n.female]].map(([k, l, c]) => html`<button type="button" class="m-chip ${k === 'all' ? 'is-active' : ''}" data-show="${k}" aria-pressed="${k === 'all'}">${l} <strong>${c}</strong></button>`)}</div>
     <label><span class="sr-only">Search by name</span><input type="search" data-find placeholder="Search by name" maxlength="80"></label>
-    <ul class="m-card m-list m-students">${students.map((s) => html`<li data-id="${s.id}"><button type="button" class="linkish" data-edit="${s.id}" aria-label="Edit ${s.full_name}">${s.full_name}<span class="muted small">${genderLabel(s.gender)} · Edit</span></button>
+    <ul class="m-card m-list m-students">${students.map((s) => html`<li data-id="${s.id}"><button type="button" class="linkish" data-view="${s.id}">${s.full_name}<span class="muted small">${genderLabel(s.gender)}${s.school ? ` · ${s.school}` : ''}${missing(s).length ? ' · details missing' : ''}</span></button>
       <span class="pa" role="group" aria-label="${s.full_name}"><button type="button" data-mark="P" aria-label="Present">P</button><button type="button" data-mark="A" aria-label="Absent">A</button></span></li>`)}</ul>
     <p class="muted small center" data-none hidden>No student matches.</p>` : emptyState('No students yet', 'Tap Add to enter your group. You can then mark P or A every day.')}`);
 
@@ -53,8 +53,8 @@ export async function pageStudents(el, q, reload) {
   el.addEventListener('input', (e) => { if (e.target.matches('[data-find]')) { find = e.target.value.trim().toLowerCase(); paint(); } });
   el.addEventListener('click', async (e) => {
     const b = (k) => e.target.closest(`[data-${k}]`);
-    if (b('add')) sheet(addStudents({ onSaved: reload }));
-    if (b('edit')) sheet(editStudent({ student: students.find((s) => String(s.id) === b('edit').dataset.edit), onSaved: reload }));
+    if (b('add')) sheet(addStudent({ students, onSaved: reload }));
+    if (b('view')) sheet(viewStudent({ student: students.find((s) => String(s.id) === b('view').dataset.view), students, onSaved: reload }));
     if (b('mark')) { const s = students.find((x) => String(x.id) === b('mark').closest('li').dataset.id); const v = b('mark').dataset.mark; save([{ s, status: s.mark === v ? null : v }]); }
     if (b('rest')) await busy(b('rest'), 'Saving…', () => save(students.filter((s) => !s.mark).map((s) => ({ s, status: 'P' }))));
     if (b('show')) { show = b('show').dataset.show; $$('[data-show]', el).forEach((x) => { const on = x === b('show'); x.classList.toggle('is-active', on); x.setAttribute('aria-pressed', String(on)); }); paint(); }
