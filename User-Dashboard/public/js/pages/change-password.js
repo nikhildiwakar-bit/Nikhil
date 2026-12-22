@@ -1,3 +1,4 @@
+import { fullLogo } from '../theme.js';
 import { api } from '../api.js';
 import { html, $, field, formValues, clearErrors, showErrors, busy } from '../ui.js';
 
@@ -20,7 +21,8 @@ export async function submitPassword(form) {
 export async function render(root, { onDone }) {
   root.innerHTML = String(html`
     <div class="auth-card">
-      <div class="brand brand--center"><span><strong>Set a new password</strong><small>Your administrator gave you a temporary password. Choose your own to continue.</small></span></div>
+      ${fullLogo()}
+      <div class="brand"><span><strong>Set a new password</strong><small>Your admin gave you a temporary password. Choose your own to continue.</small></span></div>
       <form novalidate>${passwordForm()}<p class="form-error" role="alert" hidden></p>
         <button class="btn btn--primary btn--block" type="submit">Save password</button></form>
     </div>`);
