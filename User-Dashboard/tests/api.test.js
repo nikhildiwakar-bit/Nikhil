@@ -351,6 +351,18 @@ test('KG Farm upgrade: placeholder ground becomes KG Farm with its coaches, ever
   db.close();
 });
 
+test('temporary passwords: change is forced when live, not on a local run', async () => {
+  const { createApp } = require('../server/app');
+  const s = await makeSystem();
+  await s.admin.post('/api/users').send({ username: 'temp.admin', display_name: 'Temp', role: 'hr_admin', password: 'Welcome12345' }).expect(201);
+  for (const [force, status] of [[true, 403], [false, 200]]) {
+    const a = require('supertest').agent(createApp({ db: s.db, now: () => s.clock.t, forcePasswordChange: force }));
+    await a.post('/api/auth/login').set('X-Requested-With', 'ams').send({ username: 'temp.admin', password: 'Welcome12345' }).expect(200);
+    assert.equal((await a.get('/api/auth/me').expect(200)).body.user.must_change_password, force);
+    await a.get('/api/employees').expect(status);
+  }
+});
+
 test('sign in with the email as well as the username', async () => {
   const s = await makeSystem();
   await s.admin.post('/api/users').send({ username: 'mail.admin', display_name: 'Mail Admin', email: 'Mail.Admin@example.org', role: 'hr_admin', password: 'Welcome12345' }).expect(201);

@@ -31,12 +31,13 @@ DB_FILE=data/demo.db npm start
 
 Open `http://localhost:3000/` for the admin website and `http://localhost:3000/m/` for the phone app.
 Sign in as `nikhil.diwakar` (Super Admin) or a player such as `krishna.damor`; everyone's first password is
-`Welcome12345` and they must choose their own at first sign-in. The seed creates no attendance, leave or
+`Welcome12345`. On your own computer nobody is asked to change it; with `NODE_ENV=production` (live) everyone must
+choose their own at first sign-in. The seed creates no attendance, leave or
 history. **Placeholders to replace:** each person's email and contact
 number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 29 tests: rules, geofence, API, permissions, constraints, exports
+npm test                 # 30 tests: rules, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie

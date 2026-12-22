@@ -6,7 +6,7 @@ const { sessionUser } = require('./auth');
 const { permissionsFor, seedPermissions } = require('./rbac');
 const { HttpError } = require('./validate');
 
-function createApp({ db, now = () => Date.now(), secureCookies = false, trustProxy = false } = {}) {
+function createApp({ db, now = () => Date.now(), secureCookies = false, trustProxy = false, forcePasswordChange = true } = {}) {
   seedPermissions(db);
   const app = express();
   app.disable('x-powered-by');
@@ -37,6 +37,7 @@ function createApp({ db, now = () => Date.now(), secureCookies = false, trustPro
   // Load the signed-in user (if any) and their permissions.
   app.use('/api', (req, res, next) => {
     const u = sessionUser(db, req);
+    if (u && !forcePasswordChange) u.must_change_password = 0; // local use: the prompt waits until the app is live
     if (u) { req.user = u; req.perms = new Set(permissionsFor(db, u.role)); }
     next();
   });
