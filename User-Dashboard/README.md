@@ -37,7 +37,7 @@ history. **Placeholders to replace:** each person's email and contact
 number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 37 tests: rules, reminders, geofence, API, permissions, constraints, exports
+npm test                 # 45 tests: rules, students, reminders, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie
@@ -71,6 +71,12 @@ Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks th
 * **GPS can be faked.** The server checks the position the phone reports, but a rooted phone or a
   "mock location" app can report a false one. There is no photo, selfie, device binding or Wi-Fi check,
   and anyone with the employee's password can check in for them.
+* **Students.** Each coach keeps their own list in the phone app (add, edit, delete), marks P / A per day and sees a
+  monthly report. Admins see every coach's students under Students. A coach can never see another coach's students,
+  and the Coach role cannot be given any admin permission. A deleted student stays in past reports.
+* **Google Sheets** export is a copy-and-paste table or an Excel file that Google Sheets opens. The app does not
+  connect to a Google account.
+* **Coach photos** are shrunk on the phone to a 400 px JPEG and stored in the database.
 * **Reminders** go to phones as web push: 5 minutes before the shift starts and ends, once after the grace
   period if not checked in, and once 10 minutes after the end if not checked out. Each coach turns them on
   once in the phone app. They need HTTPS on phones, internet on the server, and the server running at that

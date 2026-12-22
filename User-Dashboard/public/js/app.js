@@ -1,5 +1,5 @@
 import { api, setUnauthorizedHandler } from './api.js';
-import { html, $, $$, state, errorState, loading, toast, busy } from './ui.js';
+import { html, $, $$, avatar, state, errorState, loading, toast, busy } from './ui.js';
 import { icon } from './icons.js';
 import { discMark, themeToggleButton, wireThemeToggles } from './theme.js';
 
@@ -9,6 +9,7 @@ const ROUTES = [
   { path: '/dashboard', page: 'dashboard', title: 'Dashboard', nav: 'dashboard', perms: ['dashboard.org'] },
   { path: '/employees', page: 'employees', title: 'All coaches', nav: 'employees', perms: ['employees.view'], group: 'Coaches' },
   { path: '/employees/:id', page: 'employee-profile', title: 'Coach profile', perms: null },
+  { path: '/students', page: 'students', title: 'Students', nav: 'students', perms: ['students.manage'], group: 'Coaches' },
   { path: '/attendance', page: 'attendance', title: 'Attendance', nav: 'attendance', perms: ['attendance.view_all'], group: 'Coaches' },
   { path: '/leave/requests', page: 'leave-requests', title: 'Leave requests', nav: 'approvals', perms: ['leave.approve'], group: 'Coaches' },
   { path: '/events', page: 'events', title: 'Events', nav: 'event', perms: ['events.manage'], group: 'Programme' },
@@ -26,7 +27,7 @@ const can = (...p) => p.some((x) => app.perms.has(x));
 const allowed = (r) => !r.perms || r.perms.some((p) => app.perms.has(p));
 const inNav = (r) => r.nav && allowed(r);
 // The website is for administrators. Anyone without an admin permission uses the phone app at /m/.
-const ADMIN_PERMS = ['dashboard.org', 'employees.view', 'attendance.view_all', 'leave.approve', 'reports.view', 'settings.manage', 'users.manage', 'shifts.manage', 'locations.manage', 'events.manage', 'social.manage', 'audit.view', 'leave_types.manage'];
+const ADMIN_PERMS = ['dashboard.org', 'employees.view', 'attendance.view_all', 'leave.approve', 'reports.view', 'settings.manage', 'users.manage', 'shifts.manage', 'locations.manage', 'events.manage', 'social.manage', 'students.manage', 'audit.view', 'leave_types.manage'];
 const isAdmin = () => ADMIN_PERMS.some((p) => app.perms.has(p));
 
 function match(pathname) {
@@ -74,7 +75,6 @@ function shell() {
     grp.items.push(r);
   }
   const u = app.me.user;
-  const initials = u.display_name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
   return html`
     <a class="skip" href="#main" data-skip>Skip to content</a>
     <aside class="sidebar" id="sidebar" aria-label="Main navigation">
@@ -90,7 +90,7 @@ function shell() {
         <span class="topbar__clock" data-clock title="Organization time (${state.tz})"></span>
         ${themeToggleButton()}
         <div class="usermenu">
-          <button class="usermenu__btn" data-usermenu aria-haspopup="true" aria-expanded="false"><span class="avatar" aria-hidden="true">${initials}</span><span class="usermenu__name">${u.display_name}<small>${u.role_label}</small></span></button>
+          <button class="usermenu__btn" data-usermenu aria-haspopup="true" aria-expanded="false">${avatar({ ...u.employee, full_name: u.display_name })}<span class="usermenu__name">${u.display_name}<small>${u.role_label}</small></span></button>
           <div class="usermenu__panel" role="menu" hidden>
             <a role="menuitem" href="#/profile">${icon('profile')} My profile</a>
             ${u.employee ? html`<a role="menuitem" href="/m/">${icon('phone')} My check-in (phone app)</a>` : ''}

@@ -123,12 +123,13 @@ async function usersTab(box) {
 
 async function permissionsTab(box) {
   const p = await api.get('/permissions');
-  const superOnly = new Set(p.super_only);
+  const superOnly = new Set(p.super_only); const coachOnly = new Set(p.coach_only);
   box.innerHTML = String(html`<form class="card form-card" novalidate>
-    <p class="muted">Super Admin always has every permission. Tick what Admin and Coach may do. Changes apply at once to everyone with that role.</p>
+    <p class="muted">Super Admin always has every permission. Tick what Admin and Coach may do. Coaches can never be given admin access. Changes apply at once to everyone with that role.</p>
     <div class="table-wrap"><table class="table table--matrix"><thead><tr><th scope="col">Permission</th><th scope="col">Super Admin</th><th scope="col">Admin</th><th scope="col">Coach</th></tr></thead>
     <tbody>${Object.entries(p.permissions).map(([k, label]) => html`<tr><th scope="row">${label}<br><span class="mono muted small">${k}</span></th><td>✔</td>
       ${['hr_admin', 'employee'].map((role) => html`<td>${superOnly.has(k) ? html`<span class="muted small" title="Reserved for Super Admin">—</span>`
+        : role === 'employee' && !coachOnly.has(k) ? html`<span class="muted small" title="Coaches never get admin access">—</span>`
         : html`<label class="check"><input type="checkbox" data-role="${role}" value="${k}" aria-label="${p.roles[role]}: ${label}" ${p.matrix[role].includes(k) ? raw('checked') : ''}></label>`}</td>`)}</tr>`)}</tbody></table></div>
     <p class="form-error" role="alert" hidden></p>
     <div class="form-actions"><button class="btn btn--primary" type="submit" disabled>Save permissions</button></div></form>`);

@@ -276,6 +276,35 @@ const MIGRATIONS = [
      sent_at TEXT NOT NULL,
      PRIMARY KEY (employee_id, work_date, kind)
    );`,
+  // 7: students of each coach with a daily P/A register, and coach photos
+  `CREATE TABLE IF NOT EXISTS students (
+     id INTEGER PRIMARY KEY,
+     employee_id INTEGER NOT NULL REFERENCES employees(id),
+     full_name TEXT NOT NULL CHECK (length(trim(full_name)) BETWEEN 2 AND 80),
+     name_key TEXT NOT NULL,
+     gender TEXT NOT NULL CHECK (gender IN ('male','female')),
+     created_at TEXT NOT NULL,
+     removed_at TEXT
+   );
+   CREATE UNIQUE INDEX IF NOT EXISTS students_one_name ON students(employee_id, name_key) WHERE removed_at IS NULL;
+   CREATE TABLE IF NOT EXISTS student_marks (
+     student_id INTEGER NOT NULL REFERENCES students(id),
+     mark_date TEXT NOT NULL,
+     status TEXT NOT NULL CHECK (status IN ('P','A')),
+     employee_id INTEGER NOT NULL REFERENCES employees(id),
+     marked_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+     marked_at TEXT NOT NULL,
+     PRIMARY KEY (student_id, mark_date)
+   );
+   CREATE INDEX IF NOT EXISTS student_marks_date ON student_marks(mark_date, employee_id);
+   CREATE TABLE IF NOT EXISTS employee_photos (
+     employee_id INTEGER PRIMARY KEY REFERENCES employees(id) ON DELETE CASCADE,
+     data BLOB NOT NULL CHECK (length(data) <= 307200),
+     updated_at TEXT NOT NULL
+   );
+   INSERT OR IGNORE INTO role_permissions (role, permission)
+     SELECT v.role, v.permission FROM (SELECT 'employee' AS role, 'students.own' AS permission UNION ALL SELECT 'hr_admin', 'students.own' UNION ALL SELECT 'hr_admin', 'students.manage') v
+     WHERE EXISTS (SELECT 1 FROM role_permissions);`,
 ];
 
 function openDb(file) {

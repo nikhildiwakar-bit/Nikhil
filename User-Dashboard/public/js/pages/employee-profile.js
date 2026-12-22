@@ -1,5 +1,5 @@
 import { api, qs } from '../api.js';
-import { html, $, badge, fmtDate, fmtTime, fmtMinutes, fmtPct, stat, dataTable, STATUS_LABEL, todayOrg } from '../ui.js';
+import { html, $, avatar, badge, fmtDate, fmtTime, fmtMinutes, fmtPct, stat, dataTable, STATUS_LABEL, todayOrg } from '../ui.js';
 import { employeeForm } from './employees.js';
 
 // (present + 0.5 × half day) / (present + half day + absent), the same formula as the server.
@@ -23,8 +23,9 @@ export async function render(el, c) {
   el.innerHTML = String(html`
     <p><a href="#/employees" class="link">← All coaches</a></p>
     <section class="card profile">
-      <div class="profile__avatar" aria-hidden="true">${e.full_name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</div>
+      ${avatar(e, 'profile__avatar')}
       <div class="profile__main"><h2>${e.full_name} ${badge(e.status)}</h2><p class="muted">${e.designation} · ${e.department_name || 'No department'}</p></div>
+      ${c.can('students.manage') ? html`<a class="btn" href="#/students?coach=${id}">Students</a>` : ''}
       ${c.can('employees.manage') ? html`<button class="btn" data-edit>Edit</button>` : ''}
       <dl class="deflist">
         <div><dt>Coach ID</dt><dd class="mono">${e.code}</dd></div>

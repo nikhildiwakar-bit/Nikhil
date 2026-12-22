@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { html, raw, $, $$, dataTable, modal, field, formValues, badge, fmtDate, toast, STATUS_LABEL, confirmDialog, todayOrg } from '../ui.js';
+import { avatar, html, raw, $, $$, dataTable, modal, field, formValues, badge, fmtDate, toast, STATUS_LABEL, confirmDialog, todayOrg } from '../ui.js';
 
 const STATUS_OPTIONS = ['active', 'on_notice', 'inactive'].map((v) => ({ value: v, label: STATUS_LABEL[v] }));
 
@@ -103,7 +103,7 @@ export async function render(el, c) {
     emptyTitle: 'No coaches yet', emptyText: c.can('employees.manage') ? 'Use "Add coach" to add the first one.' : '',
     columns: [
       { key: 'code', label: 'Coach ID', render: (r) => html`<a href="#/employees/${r.id}">${r.code}</a>` },
-      { key: 'full_name', label: 'Name', render: (r) => html`<a href="#/employees/${r.id}" class="strong">${r.full_name}</a><br><span class="muted small">${r.designation}${r.department_name ? ` · ${r.department_name}` : ''}</span>` },
+      { key: 'full_name', label: 'Name', render: (r) => html`<span class="who">${avatar(r)}<span><a href="#/employees/${r.id}" class="strong">${r.full_name}</a><br><span class="muted small">${r.designation}${r.department_name ? ` · ${r.department_name}` : ''}</span></span></span>` },
       { key: 'location_name', label: 'Location', render: (r) => r.location_name || html`<span class="muted">Any</span>` },
       { key: 'phone', label: 'Contact', sortable: false, render: (r) => html`<span class="nowrap">${r.phone}</span><br><span class="muted small">${r.email}</span>` },
       { key: 'joining_date', label: 'Joined', render: (r) => html`<span class="nowrap">${fmtDate(r.joining_date)}</span>` },

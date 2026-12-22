@@ -28,7 +28,7 @@ h1, h2, h3 { margin: 0; line-height: 1.25; font-family: var(--display); font-wei
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .muted { color: var(--muted); } .small { font-size: 13px; } .mono { font-family: var(--mono); font-size: 12.5px; }
 .strong { font-weight: 600; } .nowrap { white-space: nowrap; }
-.text-green { color: var(--green); font-weight: 600; } .text-amber { color: var(--amber); font-weight: 600; }
+.text-green { color: var(--green); font-weight: 600; } .text-red { color: var(--red); font-weight: 600; } .text-amber { color: var(--amber); font-weight: 600; }
 [hidden] { display: none !important; }
 
 /* ---------- Shell ---------- */
@@ -310,3 +310,15 @@ input[type=checkbox], input[type=radio] { width: 16px; height: 16px; accent-colo
 .table td:first-child { white-space: nowrap; }
 .table .linkish, .is-cards .table td:first-child { white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 380px) { .register tr > :not(:first-child):nth-last-child(n+6) { display: none; } .table--matrix { font-size: 13px; } .table--matrix tr { grid-template-columns: minmax(0, 1fr) repeat(3, 44px) !important; } .table--matrix th[scope=row] { overflow-wrap: anywhere; } .table--matrix thead th { font-size: 12px; overflow-wrap: anywhere; } }
+
+/* Photos and students */
+img.avatar, img.profile__avatar { object-fit: cover; }
+.who { display: flex; align-items: center; gap: 10px; } .who .avatar { flex: none; }
+.stack { display: flex; flex-direction: column; gap: 16px; }
+.coach-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; }
+.coach-card { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--text); } .coach-card:hover { text-decoration: none; border-color: var(--primary); }
+.coach-card .avatar { width: 48px; height: 48px; border-radius: 50%; flex: none; font-size: 16px; }
+.coach-card__main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.coach-card__n { font: 600 28px/1 var(--display); text-align: right; } .coach-card__n small { display: block; font: 400 13px/1.4 var(--font, inherit); color: var(--muted); }
+.report-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+.table .btn-row { flex-wrap: nowrap; }

@@ -1,7 +1,7 @@
 import { api, qs } from '../api.js';
 import { html, $, fmtDateTime, emptyState, busy, toast } from '../ui.js';
 
-const ENTITIES = ['attendance', 'leave_request', 'employee', 'user', 'shift', 'department', 'leave_type', 'organization', 'permissions', 'report', 'event', 'event_trip', 'location', 'social_post'];
+const ENTITIES = ['attendance', 'leave_request', 'employee', 'user', 'shift', 'department', 'leave_type', 'organization', 'permissions', 'report', 'event', 'event_trip', 'location', 'social_post', 'student', 'student_attendance', 'student_report', 'employee_photo'];
 const ENTITY_LABEL = { employee: 'coach', organization: 'settings', event_trip: 'event duty', social_post: 'social post' };
 const entityLabel = (e) => ENTITY_LABEL[e] || e.replace('_', ' ');
 const PAGE = 50;

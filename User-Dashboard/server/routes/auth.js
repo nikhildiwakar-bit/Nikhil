@@ -73,7 +73,7 @@ module.exports = function authRoutes(api, ctx) {
     if (!req.user) throw new HttpError(401, 'Please sign in.');
     const org = ctx.org();
     const emp = req.user.employee_id
-      ? db.prepare('SELECT id, code, full_name FROM employees WHERE id = ?').get(req.user.employee_id) : null;
+      ? db.prepare('SELECT id, code, full_name, (SELECT updated_at FROM employee_photos p WHERE p.employee_id = employees.id) AS photo_at FROM employees WHERE id = ?').get(req.user.employee_id) : null;
     res.json({
       user: {
         id: req.user.id, username: req.user.username, email: req.user.email || null, display_name: req.user.display_name,

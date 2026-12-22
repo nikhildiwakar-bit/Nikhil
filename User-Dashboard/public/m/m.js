@@ -1,14 +1,14 @@
 // Employee phone app: Today (geofenced check-in/out), History, Leave, Me.
 import { api, qs, setUnauthorizedHandler } from '/js/api.js';
 import { html, $, $$, state, field, formValues, clearErrors, showErrors, busy, toast, modal, confirmDialog,
-  fmtDate, fmtTime, fmtMinutes, fmtPct, fmtMonth, badge, todayOrg, loading, errorState, emptyState, STATUS_LABEL } from '/js/ui.js';
+  fmtDate, fmtTime, fmtMinutes, fmtPct, fmtMonth, badge, todayOrg, loading, errorState, emptyState, STATUS_LABEL, avatar } from '/js/ui.js';
+import { pageStudents, pageStudentReport } from '/m/students.js';
 import { icon } from '/js/icons.js';
 import { reminderState, turnOn, turnOff } from '/m/push.js';
 import { fullLogo, themeToggleButton, wireThemeToggles } from '/js/theme.js';
 
 const root = $('#m-app');
 const app = { me: null, watch: null, timers: [] };
-const ADMIN_PERMS = ['dashboard.org', 'employees.view', 'attendance.view_all', 'leave.approve', 'reports.view', 'settings.manage', 'users.manage', 'events.manage', 'social.manage'];
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/m/sw.js', { scope: '/m/' }).catch(() => {});
 setUnauthorizedHandler(() => { app.me = null; showLogin(); });
@@ -88,10 +88,9 @@ function showChangePassword() {
 }
 
 function showNotLinked() {
-  const admin = ADMIN_PERMS.some((p) => app.me.permissions.includes(p));
   root.className = 'm-public';
   root.innerHTML = String(authCard('No coach record', 'Your account is not linked to a coach, so there is nothing to check in.',
-    html`<div class="m-form">${admin ? html`<a class="btn btn--primary btn--block btn--xl" href="/">Open the admin website</a>` : html`<p class="muted center">Ask your admin to link your account.</p>`}
+    html`<div class="m-form"><p class="muted center">This app is for coaches. If you are a coach, ask your admin to link your account.</p>
     <button class="btn btn--block" data-logout>Sign out</button></div>`));
   $('[data-logout]', root).addEventListener('click', logout);
 }
@@ -104,6 +103,7 @@ async function logout(e) {
 // ---------- Shell with bottom tabs ----------
 const TABS = [
   ['today', 'Today', 'today'],
+  ['students', 'Students', 'students'],
   ['history', 'History', 'history'],
   ['leave', 'Leave', 'leave'],
   ['me', 'Me', 'profile'],
@@ -116,14 +116,14 @@ function renderShell() {
   route();
 }
 
-const PAGES = { today: pageToday, history: pageHistory, leave: pageLeave, me: pageMe };
+const PAGES = { today: pageToday, students: (el, q) => pageStudents(el, q, route), 'students-report': pageStudentReport, history: pageHistory, leave: pageLeave, me: pageMe };
 let token = 0;
 async function route() {
   if (!$('#m-main')) return;
   stopWatch(); clearTimers();
   const [name, q = ''] = (location.hash.slice(1) || 'today').split('?');
   const key = PAGES[name] ? name : 'today';
-  $$('[data-tab]').forEach((a) => { const on = a.dataset.tab === key; a.classList.toggle('is-active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  $$('[data-tab]').forEach((a) => { const on = a.dataset.tab === key.split('-')[0]; a.classList.toggle('is-active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   const main = $('#m-main');
   const t = ++token;
   main.innerHTML = String(loading());
@@ -373,14 +373,26 @@ async function pageLeave(el) {
 }
 
 // ---------- Me ----------
+// The middle square of a picture, 400 px wide. Also drops the hidden location a phone camera stores.
+async function squareJpeg(file) {
+  let img;
+  try { img = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { throw new Error('This picture could not be opened. Choose a JPG or PNG photo.'); }
+  const side = Math.min(img.width, img.height); const c = document.createElement('canvas'); c.width = 400; c.height = 400;
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 400, 400);
+  g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 400, 400);
+  const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
+  if (!blob) throw new Error('This picture could not be prepared. Try another one.');
+  return blob;
+}
+
 async function pageMe(el) {
   const u = app.me.user;
   const e = await api.get(`/employees/${u.employee.id}`);
-  const admin = ADMIN_PERMS.some((p) => app.me.permissions.includes(p));
   el.innerHTML = String(html`
     <header class="m-head"><h1>Me</h1></header>
-    <section class="m-card m-me"><div class="profile__avatar" aria-hidden="true">${e.full_name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</div>
-      <div><strong>${e.full_name}</strong><br><span class="muted small">${e.designation} · ${e.department_name || ''}</span></div></section>
+    <section class="m-card m-me">${avatar(e, 'profile__avatar')}
+      <div class="m-me__text"><strong>${e.full_name}</strong><br><span class="muted small">${e.designation} · ${e.department_name || ''}</span>
+        <div class="btn-row"><label class="btn btn--sm m-file"><span data-photo-label>${e.photo_at ? 'Change photo' : 'Add photo'}</span><input type="file" class="sr-only" accept="image/jpeg,image/png,image/webp" data-photo></label>${e.photo_at ? html`<button class="btn btn--sm btn--ghost" type="button" data-photo-del>Remove</button>` : ''}</div></div></section>
     <section class="m-card"><dl class="m-dl">
       <div><dt>Coach ID</dt><dd>${e.code}</dd></div><div><dt>Username</dt><dd>${u.username}</dd></div>
       <div><dt>Location</dt><dd>${e.location_name || 'Any location'}</dd></div><div><dt>Shift</dt><dd>${e.shift_name || 'Organization default'}</dd></div>
@@ -390,9 +402,16 @@ async function pageMe(el) {
     <section class="m-card m-remind" data-reminders></section>
     <section class="m-card m-theme-row"><div><strong>Appearance</strong><br><span class="muted small">Dark or light, remembered on this phone.</span></div>${themeToggleButton()}</section>
     <div class="m-actions"><button class="btn btn--block" data-pw>Change password</button>
-      ${admin ? html`<a class="btn btn--block" href="/">Open admin website</a>` : ''}
       <button class="btn btn--block btn--ghost" data-logout>Sign out</button></div>
     `);
+  $('[data-photo]', el).addEventListener('change', async (ev) => {
+    const input = ev.currentTarget; const file = input.files[0]; const label = $('[data-photo-label]', el);
+    if (!file) return;
+    const was = label.textContent; label.textContent = 'Saving…'; input.disabled = true;
+    try { await api.putPhoto('/me/photo', await squareJpeg(file)); toast('Photo saved.'); route(); } catch (err) { toast(err.message, 'error'); label.textContent = was; input.disabled = false; input.value = ''; }
+  });
+  $('[data-photo-del]', el)?.addEventListener('click', () => confirmDialog({ title: 'Remove photo?', message: 'Your initials will be shown instead.', confirmLabel: 'Remove', busyLabel: 'Removing…', danger: true,
+    onConfirm: async () => { await api.del('/me/photo'); toast('Photo removed.'); route(); } }).el.classList.add('m-sheet'));
   showReminderSettings($('[data-reminders]', el));
   wireThemeToggles(el);
   $('[data-logout]', el).addEventListener('click', logout);

@@ -16,6 +16,8 @@ const PERMISSIONS = {
   'locations.manage': 'Manage check-in locations',
   'events.manage': 'Manage events and tournament duty',
   'social.manage': 'Plan and track social media posts',
+  'students.own': 'Keep own student list and mark P / A',
+  'students.manage': 'View and edit every coach\'s students',
   'reports.view': 'View reports',
   'reports.export': 'Export reports to Excel and PDF',
   'audit.view': 'View the audit log',
@@ -26,9 +28,12 @@ const PERMISSIONS = {
 // Permissions only a Super Admin may ever hold (cannot be granted to other roles).
 const SUPER_ONLY = new Set(['settings.manage', 'users.manage']);
 
+// The only permissions the Coach role may ever hold: a coach account can never reach admin screens or data.
+const COACH_ONLY = new Set(['attendance.self', 'leave.apply', 'students.own']);
+
 const DEFAULTS = {
   hr_admin: Object.keys(PERMISSIONS).filter((p) => !SUPER_ONLY.has(p)),
-  employee: ['attendance.self', 'leave.apply'],
+  employee: [...COACH_ONLY],
 };
 
 const ROLES = { super_admin: 'Super Admin', hr_admin: 'Admin', employee: 'Coach' };
@@ -43,7 +48,7 @@ function seedPermissions(db) {
 function permissionsFor(db, role) {
   if (role === 'super_admin') return Object.keys(PERMISSIONS);
   return db.prepare('SELECT permission FROM role_permissions WHERE role = ?').all(role)
-    .map((r) => r.permission).filter((p) => PERMISSIONS[p]);
+    .map((r) => r.permission).filter((p) => PERMISSIONS[p] && (role !== 'employee' || COACH_ONLY.has(p)));
 }
 
-module.exports = { PERMISSIONS, SUPER_ONLY, DEFAULTS, ROLES, seedPermissions, permissionsFor };
+module.exports = { PERMISSIONS, SUPER_ONLY, COACH_ONLY, DEFAULTS, ROLES, seedPermissions, permissionsFor };

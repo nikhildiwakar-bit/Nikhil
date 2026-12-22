@@ -32,6 +32,14 @@ export const api = {
   get: (url) => request('GET', url),
   post: (url, body = {}) => request('POST', url, body),
   put: (url, body = {}) => request('PUT', url, body),
+  // A picture already shrunk to a JPEG.
+  putPhoto: async (url, blob) => {
+    let res;
+    try { res = await fetch(`/api${url}`, { method: 'PUT', credentials: 'same-origin', headers: { 'X-Requested-With': 'ams', 'Content-Type': 'image/jpeg' }, body: blob }); } catch { throw new ApiError(0, 'Cannot reach the server. Check your connection and try again.'); }
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new ApiError(res.status, data?.error || `Request failed (${res.status}).`);
+    return data;
+  },
   del: (url) => request('DELETE', url),
 };
 

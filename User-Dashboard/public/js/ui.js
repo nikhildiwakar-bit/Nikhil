@@ -47,6 +47,10 @@ export const STATUS_LABEL = { present: 'Present', half_day: 'Half day', absent: 
 const STATUS_TONE = { present: 'green', approved: 'green', active: 'green', half_day: 'amber', pending: 'amber', on_notice: 'amber', absent: 'red', rejected: 'red', inactive: 'grey', cancelled: 'grey', on_leave: 'leave', on_event: 'event' };
 export const badge = (status, label) => html`<span class="badge badge--${STATUS_TONE[status] || 'grey'}">${label || STATUS_LABEL[status] || status}</span>`;
 
+// A coach's photo, or their initials when there is none. p: { id, full_name, photo_at }
+export const initials = (name) => name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+export const avatar = (p, cls = 'avatar') => (p.photo_at ? html`<img class="${cls}" src="/api/employees/${p.id}/photo?v=${encodeURIComponent(p.photo_at)}" alt="">` : html`<span class="${cls}" aria-hidden="true">${initials(p.full_name)}</span>`);
+
 // ---------- Feedback ----------
 export function toast(message, tone = 'ok') {
   let box = $('#toasts');

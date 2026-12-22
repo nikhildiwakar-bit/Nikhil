@@ -5,6 +5,7 @@ const { validate, HttpError, USERNAME } = require('../validate');
 
 const EMP_SELECT = `
   SELECT e.*, d.name AS department_name, s.name AS shift_name, l.name AS location_name,
+         (SELECT updated_at FROM employee_photos p WHERE p.employee_id = e.id) AS photo_at,
          u.id AS user_id, u.username, u.role AS user_role, u.active AS user_active
   FROM employees e
   LEFT JOIN departments d ON d.id = e.department_id

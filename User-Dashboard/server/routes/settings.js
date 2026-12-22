@@ -3,7 +3,7 @@ const { tx, nowIso } = require('../db');
 const auth = require('../auth');
 const { validate, HttpError, USERNAME } = require('../validate');
 const { isValidTimeZone } = require('../time');
-const { PERMISSIONS, SUPER_ONLY, ROLES } = require('../rbac');
+const { PERMISSIONS, SUPER_ONLY, COACH_ONLY, ROLES } = require('../rbac');
 
 module.exports = function settingsRoutes(api, ctx) {
   const { db, can } = ctx;
@@ -177,7 +177,7 @@ module.exports = function settingsRoutes(api, ctx) {
     const rows = db.prepare('SELECT role, permission FROM role_permissions').all();
     const matrix = { hr_admin: [], employee: [] };
     for (const r of rows) if (matrix[r.role]) matrix[r.role].push(r.permission);
-    res.json({ permissions: PERMISSIONS, super_only: [...SUPER_ONLY], roles: ROLES, matrix });
+    res.json({ permissions: PERMISSIONS, super_only: [...SUPER_ONLY], coach_only: [...COACH_ONLY], roles: ROLES, matrix });
   });
 
   api.put('/permissions', can('users.manage'), (req, res) => {
@@ -188,6 +188,7 @@ module.exports = function settingsRoutes(api, ctx) {
       const list = Array.isArray(m[role]) ? m[role] : [];
       for (const p of list) {
         if (!PERMISSIONS[p]) throw new HttpError(400, `Unknown permission: ${p}`);
+        if (role === 'employee' && !COACH_ONLY.has(p)) throw new HttpError(400, `"${PERMISSIONS[p]}" cannot be given to coaches.`);
         if (SUPER_ONLY.has(p)) throw new HttpError(400, `"${PERMISSIONS[p]}" is reserved for Super Admin.`);
       }
       clean[role] = [...new Set(list)];

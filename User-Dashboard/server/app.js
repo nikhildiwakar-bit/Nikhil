@@ -76,7 +76,9 @@ function createApp({ db, now = () => Date.now(), secureCookies = false, trustPro
   require('./routes/auth')(api, ctx);
   api.use(ctx.auth);
   require('./routes/settings')(api, ctx);
+  require('./routes/photos')(api, ctx);
   require('./routes/employees')(api, ctx);
+  require('./routes/students')(api, ctx);
   require('./routes/shifts')(api, ctx);
   require('./routes/locations')(api, ctx);
   require('./routes/events')(api, ctx);

@@ -1,0 +1,217 @@
+'use strict';
+// Each coach's own student list, the daily present/absent register, and the report built from it.
+// A coach only ever reaches the students of their own coach record; admins (students.manage) reach all.
+const ExcelJS = require('exceljs');
+const { tx, nowIso } = require('../db');
+const { validate, HttpError } = require('../validate');
+const { todayLocal } = require('../services/roster');
+const { addDays, isValidDate } = require('../time');
+
+const NAME = { type: 'string', required: true, min: 2, max: 80, pattern: /^[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’()/-]*$/u, patternMessage: 'Use letters, numbers, spaces and . \' ( ) - only.', label: 'Name' };
+const GENDER = { type: 'enum', required: true, values: ['male', 'female'], label: 'Gender' };
+const MAX_BATCH = 60; const MAX_PER_COACH = 500; const MAX_DAYS = 93;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const fmtDate = (d) => `${d.slice(8, 10)}-${MONTHS[Number(d.slice(5, 7)) - 1]}-${d.slice(0, 4)}`;
+const pct = (p, a) => (p + a ? Math.round((p / (p + a)) * 1000) / 10 : null);
+
+module.exports = function studentRoutes(api, ctx) {
+  const { db, can } = ctx;
+  const either = can('students.own', 'students.manage');
+  const own = can('students.own');
+  const manage = can('students.manage');
+  const fieldErr = (f) => new HttpError(400, 'Please fix the highlighted fields.', f);
+
+  // The phone app always works on the signed-in person's own coach record, even for an admin.
+  function myCoach(req) {
+    if (!req.user.employee_id) throw new HttpError(409, 'Your account is not linked to a coach record.');
+    return req.user.employee_id;
+  }
+  const coachExists = (id) => { if (!db.prepare('SELECT 1 FROM employees WHERE id = ?').get(id)) throw fieldErr({ employee_id: 'This coach was not found.' }); return id; };
+
+  function find(req) {
+    const s = db.prepare('SELECT * FROM students WHERE id = ? AND removed_at IS NULL').get(Number(req.params.id) || 0);
+    // Somebody else's student reads as "not found", so ids give nothing away.
+    if (!s || (!req.perms.has('students.manage') && s.employee_id !== req.user.employee_id)) throw new HttpError(404, 'Student not found.');
+    return s;
+  }
+  const taken = (coach, name, except = 0) => db.prepare('SELECT 1 FROM students WHERE employee_id = ? AND name_key = ? AND removed_at IS NULL AND id <> ?').get(coach, keyOf(name), except);
+  const keyOf = (name) => name.normalize('NFC').toLowerCase().replace(/\s+/g, ' ');
+
+  function day(value) {
+    const d = String(value || todayLocal(ctx));
+    if (!isValidDate(d)) throw new HttpError(400, 'Choose a valid date.');
+    if (d > todayLocal(ctx)) throw new HttpError(400, 'Attendance cannot be marked for a future date.');
+    return d;
+  }
+
+  // ---------- Lists ----------
+  // Admin: every coach (also those with no students yet) and every student.
+  api.get('/students', manage, (req, res) => {
+    const today = todayLocal(ctx);
+    const month = today.slice(0, 7);
+    const students = db.prepare(`SELECT s.id, s.full_name, s.gender, s.employee_id, e.full_name AS coach_name,
+        (SELECT status FROM student_marks m WHERE m.student_id = s.id AND m.mark_date = ?) AS today,
+        (SELECT COUNT(*) FROM student_marks m WHERE m.student_id = s.id AND m.status = 'P' AND m.mark_date LIKE ?) AS present,
+        (SELECT COUNT(*) FROM student_marks m WHERE m.student_id = s.id AND m.status = 'A' AND m.mark_date LIKE ?) AS absent
+      FROM students s JOIN employees e ON e.id = s.employee_id WHERE s.removed_at IS NULL ORDER BY s.full_name COLLATE NOCASE, s.id`).all(today, `${month}-%`, `${month}-%`)
+      .map((s) => ({ ...s, pct: pct(s.present, s.absent) }));
+    const coaches = db.prepare(`SELECT e.id, e.code, e.full_name, e.status, p.updated_at AS photo_at FROM employees e LEFT JOIN employee_photos p ON p.employee_id = e.id
+      WHERE e.status <> 'inactive' OR EXISTS (SELECT 1 FROM students s WHERE s.employee_id = e.id AND s.removed_at IS NULL) ORDER BY e.code COLLATE NOCASE`).all();
+    res.json({ today, month, coaches, students });
+  });
+
+  // Coach: own register for one day.
+  api.get('/students/mine', own, (req, res) => {
+    const coach = myCoach(req);
+    const date = day(req.query.date);
+    res.json({ date, today: todayLocal(ctx), students: db.prepare(`SELECT s.id, s.full_name, s.gender, m.status AS mark FROM students s
+      LEFT JOIN student_marks m ON m.student_id = s.id AND m.mark_date = ? WHERE s.employee_id = ? AND s.removed_at IS NULL
+      ORDER BY s.full_name COLLATE NOCASE, s.id`).all(date, coach) });
+  });
+
+  // ---------- Add, edit, delete ----------
+  // One or many names at a time (one gender per go), so a full group is quick to enter.
+  api.post('/students', either, (req, res) => {
+    const forced = !req.perms.has('students.manage') || req.body?.employee_id == null;
+    const { gender, employee_id: chosen } = validate(req.body, { gender: GENDER, employee_id: { type: 'int', min: 1, label: 'Coach' } });
+    const coach = forced ? myCoach(req) : coachExists(chosen);
+    const list = Array.isArray(req.body.names) ? req.body.names.map((n) => String(n ?? '').trim().replace(/\s+/g, ' ')).filter(Boolean) : [];
+    if (!list.length) throw fieldErr({ names: 'Enter at least one name.' });
+    if (list.length > MAX_BATCH) throw fieldErr({ names: `Add at most ${MAX_BATCH} names at a time.` });
+    const seen = new Set();
+    for (const n of list) {
+      try { validate({ n }, { n: NAME }); } catch (e) { throw fieldErr({ names: `“${n.slice(0, 40)}”: ${e.fields.n}` }); }
+      if (seen.has(keyOf(n))) throw fieldErr({ names: `“${n}” is written twice.` });
+      if (taken(coach, n)) throw fieldErr({ names: `“${n}” is already in this list. Add a surname or initial to tell them apart.` });
+      seen.add(keyOf(n));
+    }
+    const have = db.prepare('SELECT COUNT(*) n FROM students WHERE employee_id = ? AND removed_at IS NULL').get(coach).n;
+    if (have + list.length > MAX_PER_COACH) throw fieldErr({ names: `A coach can have at most ${MAX_PER_COACH} students.` });
+    tx(db, () => {
+      const ins = db.prepare('INSERT INTO students (employee_id, full_name, name_key, gender, created_at) VALUES (?, ?, ?, ?, ?)');
+      for (const n of list) {
+        const id = Number(ins.run(coach, n, keyOf(n), gender, nowIso()).lastInsertRowid);
+        ctx.audit(req, 'create', 'student', id, null, { full_name: n, gender, employee_id: coach });
+      }
+    });
+    res.status(201).json({ added: list.length });
+  });
+
+  api.put('/students/:id(\\d+)', either, (req, res) => {
+    const before = find(req);
+    const v = validate(req.body, { full_name: NAME, gender: GENDER, employee_id: { type: 'int', min: 1, label: 'Coach' } });
+    v.full_name = v.full_name.replace(/\s+/g, ' ');
+    // Only an admin can move a student to another coach.
+    v.employee_id = req.perms.has('students.manage') && v.employee_id ? coachExists(v.employee_id) : before.employee_id;
+    if (taken(v.employee_id, v.full_name, before.id)) throw fieldErr({ full_name: 'This name is already in the list. Add a surname or initial.' });
+    tx(db, () => {
+      db.prepare('UPDATE students SET full_name = ?, name_key = ?, gender = ?, employee_id = ? WHERE id = ?').run(v.full_name, keyOf(v.full_name), v.gender, v.employee_id, before.id);
+      ctx.audit(req, 'update', 'student', before.id, { full_name: before.full_name, gender: before.gender, employee_id: before.employee_id }, v);
+    });
+    res.json({ ok: true });
+  });
+
+  // A student with attendance leaves the list but stays in past reports, so old totals never change.
+  api.delete('/students/:id(\\d+)', either, (req, res) => {
+    const s = find(req);
+    const kept = !!db.prepare('SELECT 1 FROM student_marks WHERE student_id = ?').get(s.id);
+    tx(db, () => {
+      if (kept) db.prepare('UPDATE students SET removed_at = ? WHERE id = ?').run(nowIso(), s.id);
+      else db.prepare('DELETE FROM students WHERE id = ?').run(s.id);
+      ctx.audit(req, 'delete', 'student', s.id, { full_name: s.full_name, gender: s.gender, employee_id: s.employee_id }, null);
+    });
+    res.json({ ok: true, kept_in_reports: kept });
+  });
+
+  // ---------- Register ----------
+  // marks: [{ student_id, status: 'P' | 'A' | null }]; null clears a mark.
+  api.put('/students/marks', own, (req, res) => {
+    const coach = myCoach(req);
+    const date = day(req.body?.date);
+    const marks = req.body?.marks;
+    if (!Array.isArray(marks) || !marks.length || marks.length > MAX_PER_COACH) throw new HttpError(400, 'Nothing to save.');
+    const mine = new Set(db.prepare('SELECT id FROM students WHERE employee_id = ? AND removed_at IS NULL').all(coach).map((s) => s.id));
+    for (const m of marks) {
+      if (!m || !mine.has(m.student_id)) throw new HttpError(404, 'A student is no longer in your list. Open the page again.');
+      if (!['P', 'A', null].includes(m.status)) throw new HttpError(400, 'Mark each student P or A.');
+    }
+    tx(db, () => {
+      const get = db.prepare('SELECT status FROM student_marks WHERE student_id = ? AND mark_date = ?');
+      const put = db.prepare(`INSERT INTO student_marks (student_id, mark_date, status, employee_id, marked_by, marked_at) VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(student_id, mark_date) DO UPDATE SET status = excluded.status, employee_id = excluded.employee_id, marked_by = excluded.marked_by, marked_at = excluded.marked_at`);
+      const del = db.prepare('DELETE FROM student_marks WHERE student_id = ? AND mark_date = ?');
+      const changes = [];
+      for (const m of marks) {
+        const was = get.get(m.student_id, date)?.status ?? null;
+        if (was === m.status) continue;
+        if (m.status) put.run(m.student_id, date, m.status, coach, req.user.id, nowIso()); else del.run(m.student_id, date);
+        if (was || date !== todayLocal(ctx)) changes.push({ student_id: m.student_id, from: was, to: m.status });
+      }
+      // First marks for today are routine; a changed mark or a past day is worth a line in the audit log.
+      if (changes.length) ctx.audit(req, 'update', 'student_attendance', null, null, { date, changes });
+    });
+    res.json({ ok: true });
+  });
+
+  // ---------- Report ----------
+  function report(req) {
+    const all = req.perms.has('students.manage') && req.query.scope === 'all';
+    const coach = all ? (req.query.employee_id ? Number(req.query.employee_id) : null) : myCoach(req);
+    const today = todayLocal(ctx);
+    const from = String(req.query.from || `${today.slice(0, 7)}-01`); const to = String(req.query.to || today);
+    if (!isValidDate(from) || !isValidDate(to) || from > to) throw new HttpError(400, 'Choose a valid period.');
+    if (addDays(from, MAX_DAYS) < to) throw new HttpError(400, `Choose a period of up to ${MAX_DAYS} days.`);
+    const marks = db.prepare(`SELECT m.student_id, m.mark_date, m.status, m.employee_id FROM student_marks m
+      WHERE m.mark_date BETWEEN ? AND ? ${coach ? 'AND m.employee_id = ?' : ''} ORDER BY m.mark_date`).all(from, to, ...(coach ? [coach] : []));
+    const names = new Map(db.prepare('SELECT id, full_name FROM employees').all().map((e) => [e.id, e.full_name]));
+    // One line per student and coach: a student who changed coach is counted with the coach who took that day.
+    const rows = new Map(); const days = new Map();
+    const row = (s, coachId) => {
+      const k = `${coachId}:${s.id}`;
+      if (!rows.has(k)) rows.set(k, { id: s.id, full_name: s.full_name, gender: s.gender, removed: !!s.removed_at, coach_id: coachId, coach_name: names.get(coachId), marks: {}, present: 0, absent: 0 });
+      return rows.get(k);
+    };
+    const students = new Map(db.prepare('SELECT * FROM students').all().map((s) => [s.id, s]));
+    for (const s of students.values()) if (!s.removed_at && (!coach || s.employee_id === coach)) row(s, s.employee_id);
+    for (const m of marks) {
+      const r = row(students.get(m.student_id), m.employee_id);
+      const dk = `${m.mark_date}:${m.employee_id}`;
+      if (!days.has(dk)) days.set(dk, { date: m.mark_date, coach_id: m.employee_id, coach_name: names.get(m.employee_id), present: 0, absent: 0 });
+      const key = m.status === 'P' ? 'present' : 'absent';
+      r.marks[m.mark_date] = m.status; r[key] += 1; days.get(dk)[key] += 1;
+    }
+    const out = [...rows.values()].map((r) => ({ ...r, pct: pct(r.present, r.absent) }))
+      .sort((a, b) => a.coach_name.localeCompare(b.coach_name) || a.full_name.localeCompare(b.full_name));
+    return { from, to, coach_name: coach ? names.get(coach) || null : null, dates: [...new Set(marks.map((m) => m.mark_date))], students: out,
+      days: [...days.values()].sort((a, b) => b.date.localeCompare(a.date) || a.coach_name.localeCompare(b.coach_name)) };
+  }
+
+  api.get('/students/report', either, (req, res) => res.json(report(req)));
+
+  api.get('/students/report/export', either, async (req, res, next) => {
+    try {
+      const r = report(req);
+      const wb = new ExcelJS.Workbook();
+      wb.creator = ctx.org().name;
+      const title = `${ctx.org().name} · ${r.coach_name || 'All coaches'} · ${fmtDate(r.from)} to ${fmtDate(r.to)}`;
+      const sheet = (name, header, rows, widths) => {
+        const ws = wb.addWorksheet(name, { views: [{ state: 'frozen', ySplit: 2, xSplit: 1 }] });
+        ws.addRow([title]).font = { bold: true };
+        const h = ws.addRow(header); h.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+        h.eachCell((c) => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2F4C97' } }; });
+        rows.forEach((x) => ws.addRow(x));
+        header.forEach((_, i) => { ws.getColumn(i + 1).width = widths[i] || 13; });
+        return ws;
+      };
+      const p = sheet('Students', ['Student', 'Gender', 'Coach', 'Present', 'Absent', 'Attendance', ...r.dates.map(fmtDate)],
+        r.students.map((s) => [s.full_name + (s.removed ? ' (removed)' : ''), s.gender === 'male' ? 'Male' : 'Female', s.coach_name, s.present, s.absent, s.pct == null ? '' : s.pct / 100, ...r.dates.map((d) => s.marks[d] || '')]), [28, 10, 22]);
+      p.getColumn(6).numFmt = '0.0%';
+      sheet('Day by day', ['Date', 'Coach', 'Present', 'Absent', 'Marked'], r.days.map((d) => [fmtDate(d.date), d.coach_name, d.present, d.absent, d.present + d.absent]), [14, 22]);
+      const buf = await wb.xlsx.writeBuffer();
+      ctx.audit(req, 'export', 'student_report', null, null, { from: r.from, to: r.to, coach: r.coach_name || 'all', rows: r.students.length });
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.setHeader('Content-Disposition', `attachment; filename="students-${r.from}_${r.to}.xlsx"`);
+      res.send(Buffer.from(buf));
+    } catch (e) { next(e); }
+  });
+};
