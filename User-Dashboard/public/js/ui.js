@@ -187,7 +187,7 @@ export function showErrors(form, err) {
 
 // ---------- Stat card (clickable when href is given) ----------
 export const stat = ({ label, value, hint, tone = '', href }) => {
-  const inner = html`<span class="stat__label">${label}</span><span class="stat__value">${value}</span>${hint ? html`<span class="stat__hint">${hint}</span>` : ''}`;
+  const inner = html`<span class="stat__label">${label}</span><span class="stat__value ${String(value).length > 5 ? 'stat__value--long' : ''}">${value}</span>${hint ? html`<span class="stat__hint">${hint}</span>` : ''}`;
   return href ? html`<a class="stat stat--${tone} stat--link" href="${href}">${inner}</a>` : html`<div class="stat stat--${tone}">${inner}</div>`;
 };
 
@@ -311,3 +311,17 @@ export function dataTable(container, { columns, rows, searchKeys = [], searchPla
 }
 
 export const download = (url) => { const a = document.createElement('a'); a.href = url; a.rel = 'noopener'; document.body.append(a); a.click(); a.remove(); };
+
+// Tables that do not fit become cards. Checked after every render and on resize.
+function fitTables() {
+  $$('.table-wrap').forEach((w) => {
+    if (!w.querySelector(':scope > .table:not(.table--matrix)')) return;
+    w.classList.remove('is-cards');
+    if (w.scrollWidth > w.clientWidth + 1) w.classList.add('is-cards');
+  });
+}
+let fitQueued = false;
+const queueFit = () => { if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; fitTables(); }); };
+new MutationObserver(queueFit).observe(document.documentElement, { childList: true, subtree: true });
+window.addEventListener('resize', queueFit);
+document.fonts?.ready.then(queueFit);

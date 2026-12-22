@@ -6,8 +6,7 @@ export async function render(root, { onDone }) {
   root.innerHTML = String(html`
     <div class="auth-theme">${themeToggleButton()}</div>
     <div class="login">
-      <div class="login__art" aria-hidden="true"><div class="hex"></div></div>
-      <div class="login__side"><div class="login__form">
+      <div class="login__form">
       ${fullLogo()}
       <h1>Sign in</h1>
       <form novalidate>
@@ -17,7 +16,7 @@ export async function render(root, { onDone }) {
         <button class="btn btn--primary btn--block" type="submit">Sign in</button>
         <p class="muted small">Forgot your password? Another admin can reset it in Settings.</p>
       </form>
-      </div></div>
+      </div>
     </div>`);
   wireThemeToggles(root);
   const form = $('form', root);

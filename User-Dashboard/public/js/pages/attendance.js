@@ -76,9 +76,7 @@ export async function render(el, c) {
     emptyTitle: 'No attendance in this range', emptyText: 'Add coaches first, or pick another date range.',
     columns: [
       { key: 'date', label: 'Date', render: (r) => fmtDate(r.date) },
-      { key: 'code', label: 'Coach ID' },
-      { key: 'full_name', label: 'Name', render: (r) => html`<a href="#/employees/${r.employee_id}">${r.full_name}</a>` },
-      { key: 'department_name', label: 'Department' },
+      { key: 'full_name', label: 'Name', render: (r) => html`<a href="#/employees/${r.employee_id}">${r.full_name}</a><br><span class="muted small">${r.code}</span>` },
       { key: 'status', label: 'Status', render: (r) => html`${badge(r.status)}${r.corrected ? html` <span class="tag" title="Corrected by an admin">corrected</span>` : ''}` },
       { key: 'check_in_at', label: 'Check-in', render: (r) => fmtTime(r.check_in_at) },
       { key: 'check_out_at', label: 'Check-out', render: (r) => (r.open ? html`<span class="text-green">In</span>` : fmtTime(r.check_out_at)) },
