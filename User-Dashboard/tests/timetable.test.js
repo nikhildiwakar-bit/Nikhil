@@ -116,3 +116,10 @@ test('15 m rule: an older database moves every ground to 15 m; 14 m is in, 17 m 
   assert.match((await s.go('10:30', 'check-in', north(17), 403)).error, /within 15 m/); await s.go('10:31', 'check-in', north(14), 201);
   await s.go('11:30', 'check-out', north(17), 403); await s.go('11:31', 'check-out', north(14), 200);
 });
+
+test('timetable: the coach list, the profile and the ground filter show every ground of a coach', async () => {
+  const s = await setUp(); const names = ['Head Office', 'School B'];
+  const row = (await s.admin.get('/api/employees').expect(200)).body.find((e) => e.id === s.c.id); assert.deepEqual(row.location_names.sort(), names);
+  for (const l of [s.office, s.b]) assert.ok((await s.admin.get(`/api/employees?location_id=${l}`).expect(200)).body.some((e) => e.id === s.c.id));
+  const me = (await s.c.session.get(`/api/employees/${s.c.id}`).expect(200)).body; assert.deepEqual([me.week.length, me.location_names.sort()], [3, names]);
+});

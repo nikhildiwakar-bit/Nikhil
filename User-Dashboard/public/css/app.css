@@ -362,3 +362,8 @@ img.avatar, img.profile__avatar { object-fit: cover; }
 .sess { display: flex; flex-direction: column; font-size: 12.5px; margin-top: 4px; line-height: 1.4; }
 @media (max-width: 1180px) { .tt__row { display: block; padding: 12px 0; } .tt__who { flex-direction: row; justify-content: space-between; align-items: center; padding: 0 0 8px; } .tt__day { border: 0; padding: 4px 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); } .tt__day.is-empty { display: none; } .tt__label { display: block; color: var(--muted); font-size: 14px; } .tt__slot { grid-column: 2; } .tt__none { padding: 0; } }
 @media (max-width: 1180px) { .tt__row.tt__row--head { display: none; } }
+
+/* A coach's grounds, one per line, and the week on the profile */
+.ground { display: block; } .ground + .ground { margin-top: 4px; }
+section > .tt-slots { margin: 0; padding: 8px 20px; } section > .tt-slots li { display: grid; grid-template-columns: 110px 120px minmax(0, 1fr); gap: 4px 16px; padding: 9px 0; border-bottom: 1px solid var(--border); } section > .tt-slots li:last-child { border-bottom: 0; } section > .tt-slots b { width: auto; }
+@media (max-width: 560px) { section > .tt-slots li { grid-template-columns: 96px minmax(0, 1fr); } section > .tt-slots a { grid-column: 2; } }

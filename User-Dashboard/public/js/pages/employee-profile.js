@@ -1,6 +1,7 @@
 import { api, qs } from '../api.js';
 import { html, $, avatar, badge, fmtDate, fmtTime, fmtMinutes, fmtPct, stat, dataTable, STATUS_LABEL, todayOrg } from '../ui.js';
 import { employeeForm } from './employees.js';
+import { DAYS } from '../parse-timetable.js';
 
 // (present + 0.5 × half day) / (present + half day + absent), the same formula as the server.
 function summaryOf(rows) {
@@ -33,10 +34,11 @@ export async function render(el, c) {
         <div><dt>Contact number</dt><dd>${e.phone}</dd></div>
         <div><dt>Joining date</dt><dd>${fmtDate(e.joining_date)}</dd></div>
         <div><dt>Shift</dt><dd>${e.has_timetable ? html`<a href="#/timetable">Follows the timetable</a>` : e.shift_name || 'Organization default'}</dd></div>
-        <div><dt>Work location</dt><dd>${e.location_name || 'Any location'}</dd></div>
+        <div><dt>Work location${e.location_names.length > 1 ? 's' : ''}</dt><dd>${e.location_names.length ? e.location_names.map((n) => html`<span class="ground">${n}</span>`) : 'Any location'}</dd></div>
         <div><dt>Login</dt><dd>${e.username ? html`<span class="mono">${e.username}</span> ${e.user_active ? '' : badge('inactive', 'Disabled')}` : 'None'}</dd></div>
       </dl>
     </section>
+    ${e.week.length ? html`<h2 class="section-title">Timetable</h2><section class="card"><ul class="tt-slots">${e.week.map((x) => html`<li><b>${DAYS[x.weekday - 1]}</b><span>${x.start_time} to ${x.end_time}</span><a href="https://www.google.com/maps?q=${x.latitude},${x.longitude}" target="_blank" rel="noopener">${x.location_name}</a></li>`)}</ul></section>` : ''}
     ${s ? html`<h2 class="section-title">This month</h2><div class="stats">
       ${stat({ label: 'Present', value: s.present, tone: 'green' })}${stat({ label: 'Half days', value: s.half_day, tone: 'amber' })}
       ${stat({ label: 'Absent', value: s.absent, tone: 'red' })}${stat({ label: 'Late', value: s.late, tone: 'amber' })}

@@ -95,7 +95,7 @@ export async function render(el, c) {
     rows, noun: 'coach', nounPlural: 'coaches', searchKeys: ['code', 'full_name', 'email', 'designation', 'phone'], searchPlaceholder: 'Search by ID, name, email, designation…',
     initialSort: { key: 'code', dir: 'asc' },
     filters: [
-      { key: 'location_id', label: 'Location', options: locations.map((l) => ({ value: l.id, label: l.name })), value: c.query.location_id || '' },
+      { key: 'location_id', label: 'Location', options: locations.map((l) => ({ value: l.id, label: l.name })), value: c.query.location_id || '', match: (r, v) => r.location_ids.includes(Number(v)) },
       { key: 'department_id', label: 'Department', options: departments.map((d) => ({ value: d.id, label: d.name })), value: c.query.department_id || '' },
       { key: 'status', label: 'Status', options: STATUS_OPTIONS, value: c.query.status || '' },
       { key: 'shift_id', label: 'Shift', options: shifts.map((s) => ({ value: s.id, label: s.name })) },
@@ -104,7 +104,7 @@ export async function render(el, c) {
     columns: [
       { key: 'code', label: 'Coach ID', render: (r) => html`<a href="#/employees/${r.id}">${r.code}</a>` },
       { key: 'full_name', label: 'Name', render: (r) => html`<span class="who">${avatar(r)}<span><a href="#/employees/${r.id}" class="strong">${r.full_name}</a><br><span class="muted small">${r.designation}${r.department_name ? ` · ${r.department_name}` : ''}</span></span></span>` },
-      { key: 'location_name', label: 'Location', render: (r) => r.location_name || html`<span class="muted">Any</span>` },
+      { key: 'location_name', label: 'Location', render: (r) => (r.location_names.length ? r.location_names.map((n) => html`<span class="ground">${n}</span>`) : html`<span class="muted">Any</span>`) },
       { key: 'phone', label: 'Contact', sortable: false, render: (r) => html`<span class="nowrap">${r.phone}</span><br><span class="muted small">${r.email}</span>` },
       { key: 'joining_date', label: 'Joined', render: (r) => html`<span class="nowrap">${fmtDate(r.joining_date)}</span>` },
       { key: 'shift_name', label: 'Shift', render: (r) => (r.has_timetable ? html`<a href="#/timetable">Timetable</a>` : r.shift_name || html`<span class="muted">Default</span>`) },

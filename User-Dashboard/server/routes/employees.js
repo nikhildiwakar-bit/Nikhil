@@ -2,6 +2,7 @@
 const { tx, nowIso } = require('../db');
 const auth = require('../auth');
 const { validate, HttpError, USERNAME } = require('../validate');
+const tt = require('../services/timetable');
 
 const EMP_SELECT = `
   SELECT e.*, d.name AS department_name, s.name AS shift_name, l.name AS location_name,
@@ -18,6 +19,16 @@ const SORTS = { location: 'l.name', code: 'e.code', full_name: 'e.full_name', de
 
 module.exports = function employeeRoutes(api, ctx) {
   const { db, can } = ctx;
+  // Coaches with a timetable work at every ground in it, not only at the main one.
+  const withGrounds = (rows, one = null) => {
+    const all = tt.load(db, one);
+    return rows.map((e) => {
+      const week = (all.get(e.id) || []).filter((s) => !s.valid_to).map((s) => ({ weekday: s.weekday, start_time: s.start_time, end_time: s.end_time, location_id: s.location_id, location_name: s.location_name, latitude: s.latitude, longitude: s.longitude }));
+      const grounds = [...new Map(week.map((s) => [s.location_id, s.location_name]))];
+      const ids = week.length ? grounds.map((g) => g[0]) : e.location_id ? [e.location_id] : [];
+      return { ...e, week, location_ids: ids, location_names: week.length ? grounds.map((g) => g[1]) : e.location_name ? [e.location_name] : [] };
+    });
+  };
   const fieldErr = (fields) => new HttpError(400, 'Please fix the highlighted fields.', fields);
 
   const spec = {
@@ -55,11 +66,11 @@ module.exports = function employeeRoutes(api, ctx) {
     if (req.query.department_id) { where.push('e.department_id = ?'); args.push(Number(req.query.department_id)); }
     if (req.query.status) { where.push('e.status = ?'); args.push(String(req.query.status)); }
     if (req.query.shift_id) { where.push('e.shift_id = ?'); args.push(Number(req.query.shift_id)); }
-    if (req.query.location_id) { where.push('e.location_id = ?'); args.push(Number(req.query.location_id)); }
     const sort = SORTS[req.query.sort] || 'e.code';
     const dir = req.query.dir === 'desc' ? 'DESC' : 'ASC';
     const rows = db.prepare(`${EMP_SELECT} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${sort} COLLATE NOCASE ${dir}, e.id`).all(...args);
-    res.json(rows);
+    const at = Number(req.query.location_id);
+    res.json(withGrounds(rows).filter((e) => !at || e.location_ids.includes(at)));
   });
 
   // Own profile is always readable; others need employees.view.
@@ -68,7 +79,7 @@ module.exports = function employeeRoutes(api, ctx) {
     if (!req.perms.has('employees.view') && req.user.employee_id !== id) throw new HttpError(403, 'You do not have permission to do this.');
     const e = db.prepare(`${EMP_SELECT} WHERE e.id = ?`).get(id);
     if (!e) throw new HttpError(404, 'Coach not found.');
-    res.json(e);
+    res.json(withGrounds([e], id)[0]);
   });
 
   api.post('/employees', can('employees.manage'), (req, res) => {

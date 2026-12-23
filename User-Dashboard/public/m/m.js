@@ -420,7 +420,7 @@ async function pageMe(el) {
         <div class="btn-row"><label class="btn btn--sm m-file"><span data-photo-label>${e.photo_at ? 'Change photo' : 'Add photo'}</span><input type="file" class="sr-only" accept="image/jpeg,image/png,image/webp" data-photo></label>${e.photo_at ? html`<button class="btn btn--sm btn--ghost" type="button" data-photo-del>Remove</button>` : ''}</div></div></section>
     <section class="m-card"><dl class="m-dl">
       <div><dt>Coach ID</dt><dd>${e.code}</dd></div><div><dt>Username</dt><dd>${u.username}</dd></div>
-      <div><dt>Location</dt><dd>${e.location_name || 'Any location'}</dd></div><div><dt>Shift</dt><dd>${e.shift_name || 'Organization default'}</dd></div>
+      <div><dt>Location${e.location_names.length > 1 ? 's' : ''}</dt><dd>${e.location_names.join(' and ') || 'Any location'}</dd></div><div><dt>Shift</dt><dd>${e.week.length ? 'Follows the timetable' : e.shift_name || 'Organization default'}</dd></div>
       <div><dt>Email</dt><dd>${e.email}</dd></div><div><dt>Phone</dt><dd>${e.phone}</dd></div><div><dt>Joined</dt><dd>${fmtDate(e.joining_date)}</dd></div>
     </dl></section>
     <section class="m-card"><h2 class="m-card__title">Install on your phone</h2><p class="small muted">Android (Chrome): menu ⋮ → <strong>Add to Home screen</strong>. iPhone (Safari): Share → <strong>Add to Home Screen</strong>. It then opens like an app.</p></section>
