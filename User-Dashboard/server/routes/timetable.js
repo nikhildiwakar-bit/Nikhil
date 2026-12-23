@@ -70,8 +70,8 @@ module.exports = function timetableRoutes(api, ctx) {
         const lat = Number(l.latitude); const lng = Number(l.longitude);
         if (l.latitude == null || l.longitude == null || !(Math.abs(lat) <= 90) || !(Math.abs(lng) <= 180)) throw bad(`${v.name}: the position is missing.`);
         if (db.prepare('SELECT 1 FROM locations WHERE lower(name) = lower(?)').get(v.name)) throw bad(`${v.name} already exists. Paste the list again.`);
-        const row = { name: v.name, address: '', latitude: Math.round(lat * 1e6) / 1e6, longitude: Math.round(lng * 1e6) / 1e6, radius_m: 50 };
-        const id = Number(db.prepare('INSERT INTO locations (name, address, latitude, longitude, radius_m, active, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)').run(row.name, '', row.latitude, row.longitude, 50, now).lastInsertRowid);
+        const row = { name: v.name, address: '', latitude: Math.round(lat * 1e6) / 1e6, longitude: Math.round(lng * 1e6) / 1e6, radius_m: 10 };
+        const id = Number(db.prepare('INSERT INTO locations (name, address, latitude, longitude, radius_m, active, created_at) VALUES (?, ?, ?, ?, ?, 1, ?)').run(row.name, '', row.latitude, row.longitude, row.radius_m, now).lastInsertRowid);
         ctx.audit(req, 'create', 'location', id, null, row); ground.set(v.key, id);
       }
       const dept = db.prepare('SELECT d.id FROM departments d ORDER BY (SELECT COUNT(*) FROM employees e WHERE e.department_id = d.id) DESC, d.id LIMIT 1').get();

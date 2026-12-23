@@ -103,3 +103,15 @@ test('map links: position from the pin, redirects followed only to Google Maps',
   assert.ok((await readLink('https://maps.app.goo.gl/x', to('http://127.0.0.1/'))).error); assert.ok((await readLink('http://localhost:3000/', to('x'))).error); assert.ok((await readLink('https://maps.app.goo.gl.evil.com/x', to('x'))).error);
   assert.equal(hops.length, 2);
 });
+
+test('10 m rule: an older database moves every ground to 10 m; 9 m is in, 12 m is not, for in and out', async () => {
+  const { openDb } = require('../server/db'); const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os');
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ams-')), 'a.db');
+  let db = openDb(file);
+  db.exec("ALTER TABLE locations DROP COLUMN radius_m; ALTER TABLE locations ADD COLUMN radius_m INTEGER NOT NULL DEFAULT 50 CHECK (radius_m BETWEEN 20 AND 5000); INSERT INTO locations (name, latitude, longitude, created_at) VALUES ('Old', 21, 72, 'x'); PRAGMA user_version = 9"); db.close();
+  db = openDb(file); assert.equal(db.prepare('SELECT radius_m r FROM locations').get().r, 10); db.close();
+  const s = await setUp(); const north = (m) => ({ ...A, latitude: A.latitude + m / 111195 });
+  await s.admin.put(`/api/locations/${s.office}`).send({ name: 'Head Office', address: '', ...OFFICE, radius_m: 10, active: true }).expect(200);
+  assert.match((await s.go('10:30', 'check-in', north(12), 403)).error, /within 10 m/); await s.go('10:31', 'check-in', north(9), 201);
+  await s.go('11:30', 'check-out', north(12), 403); await s.go('11:31', 'check-out', north(9), 200);
+});

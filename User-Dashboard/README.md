@@ -37,7 +37,7 @@ history. **Placeholders to replace:** each person's email and contact
 number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 54 tests: rules, students, reminders, geofence, API, permissions, constraints, exports
+npm test                 # 55 tests: rules, students, reminders, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie
@@ -50,7 +50,7 @@ Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks th
 | Sign-in | Username or email + password, scrypt hashes, server-side sessions (12 h, HttpOnly cookie), login throttling (5 failures / 15 min), forced password change for temporary passwords, sign-out everywhere on password change |
 | Roles | Super Admin, Admin, Coach. Permission matrix stored in the database and editable by Super Admin; settings and user management can never be granted to other roles; the last active Super Admin cannot be demoted or disabled |
 | Employees | Add/edit with validation (unique ID and email), departments, designation, contact, joining date, status, shift, optional login; profile with month summary and leave balance |
-| Locations | Latitude, longitude and an allowed radius (50 m for every location; KG Farm is the first); each employee is assigned one (or may use any active one); a location with employees cannot be deactivated |
+| Locations | Latitude, longitude and an allowed radius (10 m for every location; KG Farm is the first); each employee is assigned one (or may use any active one); a location with employees cannot be deactivated |
 | Location check | The phone sends its GPS position and accuracy; the **server** computes the distance (haversine) and refuses check-in and check-out outside the radius or with accuracy worse than the limit (default ±100 m); refused attempts go to the audit log and the dashboard; the position, nearest location and distance are stored on the record. Can be switched off in Settings |
 | Phone app | Today (live clock, live distance to the office, big check-in/out button), History by month, Leave (balances, apply, cancel), Me (profile, change password); installable (manifest + service worker; API calls are never cached) |
 | Attendance | Check-in/out on the **server clock**; one open session per employee (enforced by a partial unique index as well as code); check-out needs a check-in; late (after grace), early departure, net working time after break, full day / half day / absent from the shift's minimums; night shifts crossing midnight; working days with no record count as absent |
@@ -73,7 +73,7 @@ Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks th
   and anyone with the employee's password can check in for them.
 * **Timetable.** Each coach's sessions by weekday, each with its own ground and timing, several a day if needed. The
   whole table can be pasted from a sheet; the server opens the Google Maps links in it to read the positions. Check-in
-  opens 60 minutes before a session, only at that ground. A session counts as present from 80% of its time and half
+  opens 60 minutes before a session, only within 10 m of that ground. A session counts as present from 80% of its time and half
   from 40%; a day with a missed session is a half day. A coach without a timetable follows their shift.
 * **Calendar** shows events, coaches' leave, students' birthdays and social posts for admins, and a coach's own
   attendance, events, leave and students' birthdays on the phone. It reads what is already in the app.

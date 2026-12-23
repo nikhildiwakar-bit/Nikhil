@@ -331,7 +331,7 @@ test('dashboard: each coach shows their own timings and state', async () => {
   assert.deepEqual(await states(), { 'Person C-1': 'done', 'Person C-2': 'absent' });
 });
 
-test('KG Farm upgrade: placeholder ground becomes KG Farm with its coaches, every radius is 50 m', () => {
+test('KG Farm upgrade: placeholder ground becomes KG Farm with its coaches, every radius is 10 m', () => {
   const { openDb } = require('../server/db');
   const file = require('node:path').join(require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'ams-')), 'old.db');
   let db = openDb(file);
@@ -344,10 +344,10 @@ test('KG Farm upgrade: placeholder ground becomes KG Farm with its coaches, ever
   const rows = db.prepare('SELECT * FROM locations ORDER BY id').all();
   assert.equal(rows.length, 2);
   assert.equal(rows[0].id, id); assert.equal(rows[0].name, 'KG Farm'); assert.equal(rows[0].latitude, 21.241944);
-  assert.deepEqual(rows.map((r) => r.radius_m), [50, 50]);
+  assert.deepEqual(rows.map((r) => r.radius_m), [10, 10]);
   const { checkGeofence } = require('../server/geo');
   const at = (m) => checkGeofence({ lat: 21.241944 + m / 111195, lng: 72.750667, accuracy: 10 }, [rows[0]], 100).ok;
-  assert.equal(at(49), true); assert.equal(at(52), false);
+  assert.equal(at(9), true); assert.equal(at(52), false);
   db.close();
 });
 

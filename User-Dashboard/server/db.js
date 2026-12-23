@@ -350,6 +350,10 @@ const MIGRATIONS = [
    INSERT OR IGNORE INTO reminders_new (employee_id, work_date, kind, sent_at) SELECT employee_id, work_date, kind, sent_at FROM reminders_sent;
    DROP TABLE reminders_sent;
    ALTER TABLE reminders_new RENAME TO reminders_sent;`,
+  // 10: check-in and check-out only within 10 m, at every ground. The old column did not allow less than 20 m.
+  `ALTER TABLE locations ADD COLUMN radius_new INTEGER NOT NULL DEFAULT 10 CHECK (radius_new BETWEEN 5 AND 5000);
+   ALTER TABLE locations DROP COLUMN radius_m;
+   ALTER TABLE locations RENAME COLUMN radius_new TO radius_m;`,
 ];
 
 function openDb(file) {
