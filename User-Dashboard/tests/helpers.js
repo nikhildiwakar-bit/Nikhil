@@ -23,7 +23,8 @@ async function makeSystem(startIso = '2026-12-14T03:00:00Z', options = {}) { // 
   await admin.post('/api/setup').send({ org_name: 'Test Org', timezone: 'Asia/Kolkata', display_name: 'Root Admin', username: 'root', password: 'rootpass123' }).expect(201);
   await admin.post('/api/auth/login').send({ username: 'root', password: 'rootpass123' }).expect(200);
   const dept = (await admin.post('/api/departments').send({ name: 'Operations' }).expect(201)).body.id;
-  const office = (await admin.post('/api/locations').send({ name: 'Head Office', address: 'Test address', latitude: OFFICE.latitude, longitude: OFFICE.longitude, radius_m: 150 }).expect(201)).body.id;
+  const office = (await admin.post('/api/locations').send({ name: 'Head Office', address: 'Test address', latitude: OFFICE.latitude, longitude: OFFICE.longitude, radius_m: 15 }).expect(201)).body.id;
+  db.prepare('UPDATE locations SET radius_m = 150').run(); // wider than the app allows, so other tests can stand nearby
 
   async function addEmployee(code, username, extra = {}) {
     const res = await admin.post('/api/employees').send({

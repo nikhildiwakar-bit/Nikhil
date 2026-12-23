@@ -354,6 +354,8 @@ const MIGRATIONS = [
   `ALTER TABLE locations ADD COLUMN radius_new INTEGER NOT NULL DEFAULT 10 CHECK (radius_new BETWEEN 5 AND 5000);
    ALTER TABLE locations DROP COLUMN radius_m;
    ALTER TABLE locations RENAME COLUMN radius_new TO radius_m;`,
+  // 11: 15 m at every ground. The app does not accept more (see routes/locations.js).
+  `UPDATE locations SET radius_m = 15;`,
 ];
 
 function openDb(file) {

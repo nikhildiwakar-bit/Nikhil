@@ -9,7 +9,7 @@ const A = { ...OFFICE, accuracy: 10 }; const B = { latitude: 21.2, longitude: 72
 // Mon 14-Dec-2026. Two sessions on Monday: 10:30-11:30 at A, 15:00-17:00 at B. Tuesday only B.
 async function setUp() {
   const s = await makeSystem('2026-12-14T03:00:00Z'); const c = await s.addEmployee('C1', 'coach1');
-  const b = (await s.admin.post('/api/locations').send({ name: 'School B', ...B, radius_m: 50 }).expect(201)).body.id;
+  const b = (await s.admin.post('/api/locations').send({ name: 'School B', ...B, radius_m: 15 }).expect(201)).body.id;
   const slots = [{ weekday: 1, location_id: s.office, start_time: '10:30', end_time: '11:30' }, { weekday: 1, location_id: b, start_time: '15:00', end_time: '17:00' }, { weekday: 2, location_id: b, start_time: '15:00', end_time: '17:00' }];
   await s.admin.put(`/api/timetable/${c.id}`).send({ slots }).expect(200);
   const ist = (hhmm, date = '2026-12-14') => s.at(new Date(`${date}T${hhmm}:00+05:30`).toISOString());
@@ -104,14 +104,15 @@ test('map links: position from the pin, redirects followed only to Google Maps',
   assert.equal(hops.length, 2);
 });
 
-test('10 m rule: an older database moves every ground to 10 m; 9 m is in, 12 m is not, for in and out', async () => {
+test('15 m rule: an older database moves every ground to 15 m; 14 m is in, 17 m is not, for in and out', async () => {
   const { openDb } = require('../server/db'); const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os');
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ams-')), 'a.db');
   let db = openDb(file);
   db.exec("ALTER TABLE locations DROP COLUMN radius_m; ALTER TABLE locations ADD COLUMN radius_m INTEGER NOT NULL DEFAULT 50 CHECK (radius_m BETWEEN 20 AND 5000); INSERT INTO locations (name, latitude, longitude, created_at) VALUES ('Old', 21, 72, 'x'); PRAGMA user_version = 9"); db.close();
-  db = openDb(file); assert.equal(db.prepare('SELECT radius_m r FROM locations').get().r, 10); db.close();
+  db = openDb(file); assert.equal(db.prepare('SELECT radius_m r FROM locations').get().r, 15); db.close();
   const s = await setUp(); const north = (m) => ({ ...A, latitude: A.latitude + m / 111195 });
-  await s.admin.put(`/api/locations/${s.office}`).send({ name: 'Head Office', address: '', ...OFFICE, radius_m: 10, active: true }).expect(200);
-  assert.match((await s.go('10:30', 'check-in', north(12), 403)).error, /within 10 m/); await s.go('10:31', 'check-in', north(9), 201);
-  await s.go('11:30', 'check-out', north(12), 403); await s.go('11:31', 'check-out', north(9), 200);
+  await s.admin.put(`/api/locations/${s.office}`).send({ name: 'Head Office', address: '', ...OFFICE, radius_m: 16, active: true }).expect(400);
+  await s.admin.put(`/api/locations/${s.office}`).send({ name: 'Head Office', address: '', ...OFFICE, radius_m: 15, active: true }).expect(200);
+  assert.match((await s.go('10:30', 'check-in', north(17), 403)).error, /within 15 m/); await s.go('10:31', 'check-in', north(14), 201);
+  await s.go('11:30', 'check-out', north(17), 403); await s.go('11:31', 'check-out', north(14), 200);
 });

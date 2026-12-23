@@ -4,7 +4,7 @@ import { html, $, dataTable, modal, field, formValues, toast, badge, busy } from
 const mapUrl = (lat, lng) => `https://www.google.com/maps?q=${lat},${lng}`;
 
 function locationForm(existing, onSaved) {
-  const l = existing || { radius_m: 10, active: 1 };
+  const l = existing || { radius_m: 15, active: 1 };
   const m = modal({
     title: existing ? `Edit ${l.name}` : 'Add location', submitLabel: existing ? 'Save changes' : 'Add location', wide: true,
     body: html`<div class="grid-2">
@@ -17,7 +17,7 @@ function locationForm(existing, onSaved) {
         <a class="btn btn--ghost" data-map target="_blank" rel="noopener" href="#">Check on Google Maps</a>
         <p class="hint">Stand at the ground entrance and press "Use my current location", or copy the coordinates from Google Maps (long-press the place → the numbers at the top).</p>
       </div>
-      ${field({ name: 'radius_m', label: 'Allowed radius (metres)', type: 'number', required: true, value: l.radius_m, min: 5, max: 5000, hint: 'Coaches must be within this distance. 10 m is the standard here.' })}
+      ${field({ name: 'radius_m', label: 'Allowed radius (metres)', type: 'number', required: true, value: l.radius_m, min: 5, max: 15, hint: 'Coaches must be within this distance. 15 m is the most allowed.' })}
       ${existing ? field({ name: 'active', label: 'Active', type: 'checkbox', value: !!l.active, hint: 'Inactive locations cannot be used to check in.' }) : ''}
     </div>`,
     onSubmit: async (form) => {

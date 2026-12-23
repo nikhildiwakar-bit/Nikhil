@@ -212,7 +212,7 @@ test('an administrator cannot correct their own attendance', async () => {
 
 test('geofence: inside allowed, outside refused and logged, poor GPS refused, missing location refused', async () => {
   const s = await makeSystem();
-  const far = (await s.admin.post('/api/locations').send({ name: 'Warehouse', latitude: 21.2, longitude: 72.9, radius_m: 100 }).expect(201)).body.id;
+  const far = (await s.admin.post('/api/locations').send({ name: 'Warehouse', latitude: 21.2, longitude: 72.9, radius_m: 15 }).expect(201)).body.id;
   const { session: emp } = await s.addEmployee('E1', 'emp1', { location_id: far });
   s.at('2026-12-14T03:30:00Z');
   const none = await emp.post('/api/attendance/check-in').expect(400);
@@ -225,10 +225,11 @@ test('geofence: inside allowed, outside refused and logged, poor GPS refused, mi
   const blurry = await emp.post('/api/attendance/check-in').send({ latitude: 21.2, longitude: 72.9, accuracy: 500 }).expect(403);
   assert.match(blurry.body.error, /too imprecise/);
   await emp.post('/api/attendance/check-in').send({ latitude: 21.2, longitude: 72.9, accuracy: 'x' }).expect(400);
-  // ~60 m from the warehouse centre: inside 100 m
-  const ok = await emp.post('/api/attendance/check-in').send({ latitude: 21.20054, longitude: 72.9, accuracy: 20 }).expect(201);
+  // ~60 m from the centre is refused, ~11 m is inside the 15 m
+  await emp.post('/api/attendance/check-in').send({ latitude: 21.20054, longitude: 72.9, accuracy: 20 }).expect(403);
+  const ok = await emp.post('/api/attendance/check-in').send({ latitude: 21.2001, longitude: 72.9, accuracy: 20 }).expect(201);
   assert.equal(ok.body.check_in_location_id, far);
-  assert.ok(ok.body.check_in_distance_m >= 55 && ok.body.check_in_distance_m <= 65);
+  assert.ok(ok.body.check_in_distance_m >= 10 && ok.body.check_in_distance_m <= 12);
   s.at('2026-12-14T12:40:00Z');
   await emp.post('/api/attendance/check-out').send(HERE).expect(403); // check-out is geofenced too
   const co = await emp.post('/api/attendance/check-out').send({ latitude: 21.2, longitude: 72.9, accuracy: 10 }).expect(200);
@@ -331,7 +332,7 @@ test('dashboard: each coach shows their own timings and state', async () => {
   assert.deepEqual(await states(), { 'Person C-1': 'done', 'Person C-2': 'absent' });
 });
 
-test('KG Farm upgrade: placeholder ground becomes KG Farm with its coaches, every radius is 10 m', () => {
+test('KG Farm upgrade: placeholder ground becomes KG Farm with its coaches, every radius is 15 m', () => {
   const { openDb } = require('../server/db');
   const file = require('node:path').join(require('node:fs').mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'ams-')), 'old.db');
   let db = openDb(file);
@@ -344,10 +345,10 @@ test('KG Farm upgrade: placeholder ground becomes KG Farm with its coaches, ever
   const rows = db.prepare('SELECT * FROM locations ORDER BY id').all();
   assert.equal(rows.length, 2);
   assert.equal(rows[0].id, id); assert.equal(rows[0].name, 'KG Farm'); assert.equal(rows[0].latitude, 21.241944);
-  assert.deepEqual(rows.map((r) => r.radius_m), [10, 10]);
+  assert.deepEqual(rows.map((r) => r.radius_m), [15, 15]);
   const { checkGeofence } = require('../server/geo');
   const at = (m) => checkGeofence({ lat: 21.241944 + m / 111195, lng: 72.750667, accuracy: 10 }, [rows[0]], 100).ok;
-  assert.equal(at(9), true); assert.equal(at(52), false);
+  assert.equal(at(14), true); assert.equal(at(17), false);
   db.close();
 });
 

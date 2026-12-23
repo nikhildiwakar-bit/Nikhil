@@ -9,7 +9,7 @@ module.exports = function locationRoutes(api, ctx) {
   const spec = {
     name: { type: 'string', required: true, max: 80, label: 'Location name' },
     address: { type: 'string', max: 200, default: '', label: 'Address' },
-    radius_m: { type: 'int', required: true, min: 5, max: 5000, label: 'Allowed radius (metres)' },
+    radius_m: { type: 'int', required: true, min: 5, max: 15, label: 'Allowed radius (metres)' },
     active: { type: 'bool', default: true },
   };
   function coords(body) {
