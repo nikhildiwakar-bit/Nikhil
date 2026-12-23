@@ -310,6 +310,46 @@ const MIGRATIONS = [
    ALTER TABLE students ADD COLUMN birth_date TEXT;
    ALTER TABLE students ADD COLUMN father_phone TEXT CHECK (length(father_phone) = 10);
    ALTER TABLE students ADD COLUMN mother_phone TEXT CHECK (length(mother_phone) = 10);`,
+  // 9: weekly timetable per coach, and several visits in one day. The attendance row stays one per day:
+  // first check-in, last check-out and the totals of its visits. Reminders are counted per session.
+  `CREATE TABLE IF NOT EXISTS timetable (
+     id INTEGER PRIMARY KEY,
+     employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+     location_id INTEGER NOT NULL REFERENCES locations(id) ON DELETE RESTRICT,
+     weekday INTEGER NOT NULL CHECK (weekday BETWEEN 1 AND 7),
+     start_time TEXT NOT NULL CHECK (start_time GLOB '[0-2][0-9]:[0-5][0-9]'),
+     end_time TEXT NOT NULL CHECK (end_time GLOB '[0-2][0-9]:[0-5][0-9]'),
+     valid_from TEXT NOT NULL,
+     valid_to TEXT,
+     created_at TEXT NOT NULL,
+     CHECK (end_time > start_time)
+   );
+   CREATE INDEX IF NOT EXISTS timetable_emp ON timetable(employee_id, weekday);
+   CREATE TABLE IF NOT EXISTS attendance_visits (
+     id INTEGER PRIMARY KEY,
+     attendance_id INTEGER NOT NULL REFERENCES attendance(id) ON DELETE CASCADE,
+     location_id INTEGER REFERENCES locations(id) ON DELETE SET NULL,
+     start_time TEXT, end_time TEXT,
+     check_in_at TEXT NOT NULL, check_out_at TEXT,
+     status TEXT NOT NULL CHECK (status IN ('present','half_day','absent')),
+     late_minutes INTEGER NOT NULL DEFAULT 0, early_minutes INTEGER NOT NULL DEFAULT 0, worked_minutes INTEGER NOT NULL DEFAULT 0,
+     check_in_lat REAL, check_in_lng REAL, check_in_accuracy_m INTEGER, check_in_distance_m INTEGER,
+     check_out_lat REAL, check_out_lng REAL, check_out_accuracy_m INTEGER, check_out_distance_m INTEGER,
+     CHECK (check_out_at IS NULL OR check_out_at > check_in_at)
+   );
+   CREATE INDEX IF NOT EXISTS attendance_visits_day ON attendance_visits(attendance_id);
+   CREATE UNIQUE INDEX IF NOT EXISTS attendance_visits_one_open ON attendance_visits(attendance_id) WHERE check_out_at IS NULL;
+   CREATE TABLE reminders_new (
+     employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+     work_date TEXT NOT NULL,
+     kind TEXT NOT NULL CHECK (kind IN ('in_soon','in_forgot','out_soon','out_forgot')),
+     slot TEXT NOT NULL DEFAULT '',
+     sent_at TEXT NOT NULL,
+     PRIMARY KEY (employee_id, work_date, kind, slot)
+   );
+   INSERT OR IGNORE INTO reminders_new (employee_id, work_date, kind, sent_at) SELECT employee_id, work_date, kind, sent_at FROM reminders_sent;
+   DROP TABLE reminders_sent;
+   ALTER TABLE reminders_new RENAME TO reminders_sent;`,
 ];
 
 function openDb(file) {

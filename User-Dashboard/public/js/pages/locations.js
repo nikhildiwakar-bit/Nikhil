@@ -56,7 +56,7 @@ export async function render(el, c) {
       { key: 'name', label: 'Location', render: (r) => html`<strong>${r.name}</strong><br><span class="muted small">${r.address || ''}</span>` },
       { key: 'latitude', label: 'Coordinates', sortable: false, render: (r) => html`<span class="mono">${r.latitude.toFixed(6)}, ${r.longitude.toFixed(6)}</span><br><a class="small" href="${mapUrl(r.latitude, r.longitude)}" target="_blank" rel="noopener">Open map</a>` },
       { key: 'radius_m', label: 'Radius', render: (r) => `${r.radius_m} m`, className: 'num' },
-      { key: 'employee_count', label: 'Coaches', className: 'num', render: (r) => html`<a href="#/employees?location_id=${r.id}">${r.employee_count}</a>` },
+      { key: 'employee_count', label: 'Coaches', className: 'num', render: (r) => html`<a href="#/timetable?location=${r.id}">${r.employee_count}</a>` },
       { key: 'active', label: 'State', render: (r) => badge(r.active ? 'active' : 'inactive') },
       { key: '_a', label: 'Actions', sortable: false, render: (r) => html`<button class="btn btn--sm" data-edit="${r.id}">Edit</button>` },
     ],

@@ -19,8 +19,8 @@ export async function employeeForm(c, existing, onSaved) {
       ${field({ name: 'email', label: 'Email', type: 'email', required: true, value: e.email, maxLength: 254, placeholder: 'name@example.org' })}
       ${field({ name: 'phone', label: 'Contact number', type: 'tel', required: true, value: e.phone, maxLength: 20, placeholder: '+91 98765 43210' })}
       ${field({ name: 'joining_date', label: 'Joining date', type: 'date', required: true, value: e.joining_date, min: '1950-01-01', max: '2100-12-31' })}
-      ${field({ name: 'shift_id', label: 'Shift', type: 'select', value: e.shift_id, placeholder: 'Organization default shift', options: shifts.filter((s) => s.active || s.id === e.shift_id).map((s) => ({ value: s.id, label: `${s.name} (${s.start_time}–${s.end_time})` })) })}
-      ${field({ name: 'location_id', label: 'Work location', type: 'select', value: e.location_id, placeholder: 'Any location', options: locations.filter((l) => l.active || l.id === e.location_id).map((l) => ({ value: l.id, label: `${l.name} (${l.radius_m} m)` })), hint: 'Check-in from the phone is allowed only here.', full: true })}
+      ${field({ name: 'shift_id', label: 'Shift', type: 'select', value: e.shift_id, placeholder: 'Organization default shift', options: shifts.filter((s) => s.active || s.id === e.shift_id).map((s) => ({ value: s.id, label: `${s.name} (${s.start_time}–${s.end_time})` })), hint: e.has_timetable ? 'Not used: this coach follows the timetable.' : '' })}
+      ${field({ name: 'location_id', label: 'Work location', type: 'select', value: e.location_id, placeholder: 'Any location', options: locations.filter((l) => l.active || l.id === e.location_id).map((l) => ({ value: l.id, label: `${l.name} (${l.radius_m} m)` })), hint: e.has_timetable ? 'Main ground. Check-in follows the timetable.' : 'Check-in from the phone is allowed only here.', full: true })}
       ${field({ name: 'status', label: 'Status', type: 'radio', required: true, value: e.status, options: STATUS_OPTIONS, full: true })}
       ${isNew ? html`
         ${field({ name: 'create_login', label: 'Create a phone app login for this coach', type: 'checkbox', value: true, full: true, hint: 'They will be asked to choose their own password at first sign-in.' })}
@@ -107,7 +107,7 @@ export async function render(el, c) {
       { key: 'location_name', label: 'Location', render: (r) => r.location_name || html`<span class="muted">Any</span>` },
       { key: 'phone', label: 'Contact', sortable: false, render: (r) => html`<span class="nowrap">${r.phone}</span><br><span class="muted small">${r.email}</span>` },
       { key: 'joining_date', label: 'Joined', render: (r) => html`<span class="nowrap">${fmtDate(r.joining_date)}</span>` },
-      { key: 'shift_name', label: 'Shift', render: (r) => r.shift_name || html`<span class="muted">Default</span>` },
+      { key: 'shift_name', label: 'Shift', render: (r) => (r.has_timetable ? html`<a href="#/timetable">Timetable</a>` : r.shift_name || html`<span class="muted">Default</span>`) },
       { key: 'status', label: 'Status', render: (r) => badge(r.status) },
       { key: 'username', label: 'Login', render: (r) => (r.username ? html`<span class="mono">${r.username}</span>` : html`<span class="muted">None</span>`) },
       ...(c.can('employees.manage') ? [{ key: '_a', label: 'Actions', sortable: false, render: (r) => html`<button class="btn btn--sm" data-edit="${r.id}">Edit</button>` }] : []),

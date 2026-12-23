@@ -2,7 +2,8 @@
 // Phone reminders for check-in and check-out, sent as web push so they arrive with the app closed.
 // Four per shift at most: 5 minutes before start, once after the grace period if still not in,
 // 5 minutes before the end, and once 10 minutes after the end if still checked in.
-const { shiftFor, orgInfo, todayLocal } = require('./roster');
+const { shiftFor, graceFor, orgInfo, todayLocal } = require('./roster');
+const tt = require('./timetable');
 const { addDays, isoWeekday, hhmmToMin, localToUtcMs } = require('../time');
 
 const MIN = 60000;
@@ -17,8 +18,8 @@ function dueReminders(ctx) {
   const { org, tz, workingDays } = orgInfo(ctx);
   if (!org.allow_self_checkin) return [];
   const out = [];
-  const add = (e, date, kind, from, to, title, body) => {
-    if (now >= from && now < to) out.push({ employee_id: e.id, work_date: date, kind, title, body, ttl: Math.ceil((to - now) / 1000) });
+  const add = (e, date, kind, from, to, title, body, slot = '') => {
+    if (now >= from && now < to) out.push({ employee_id: e.id, work_date: date, kind, slot, title, body, ttl: Math.ceil((to - now) / 1000) });
   };
   const today = todayLocal(ctx);
   const people = db.prepare(`SELECT e.* FROM employees e WHERE e.status <> 'inactive'
@@ -26,13 +27,31 @@ function dueReminders(ctx) {
     AND NOT EXISTS (SELECT 1 FROM event_trips t WHERE t.employee_id = e.id AND t.end_at IS NULL)`).all();
 
   for (const e of people) {
+    const plan = tt.load(db, e.id).get(e.id);
     const open = db.prepare('SELECT * FROM attendance WHERE employee_id = ? AND check_in_at IS NOT NULL AND check_out_at IS NULL').get(e.id);
     if (open) {
-      const s = open.shift_id ? db.prepare('SELECT * FROM shifts WHERE id = ?').get(open.shift_id) : null;
+      const visit = db.prepare('SELECT * FROM attendance_visits WHERE attendance_id = ? AND check_out_at IS NULL').get(open.id);
+      const s = visit ? (visit.end_time && visit) : open.shift_id ? db.prepare('SELECT * FROM shifts WHERE id = ?').get(open.shift_id) : tt.dayShift(tt.slotsOn(plan, open.work_date), 10);
       if (!s) continue;
+      const slot = visit ? visit.start_time : ''; const what = visit ? 'session' : 'shift';
       const end = localToUtcMs(open.work_date, hhmmToMin(s.end_time) + (s.end_time <= s.start_time ? 1440 : 0), tz);
-      add(e, open.work_date, 'out_soon', end - LEAD * MIN, end, 'Check out soon', `Your shift ends at ${s.end_time}. Check out before you leave the ground.`);
-      add(e, open.work_date, 'out_forgot', end + FORGOT_OUT * MIN, end + (FORGOT_OUT + LATE_WINDOW) * MIN, 'You have not checked out', `Your shift ended at ${s.end_time}. Check out now if you are still at the ground.`);
+      add(e, open.work_date, 'out_soon', end - LEAD * MIN, end, 'Check out soon', `Your ${what} ends at ${s.end_time}. Check out before you leave the ground.`, slot);
+      add(e, open.work_date, 'out_forgot', end + FORGOT_OUT * MIN, end + (FORGOT_OUT + LATE_WINDOW) * MIN, 'You have not checked out', `Your ${what} ended at ${s.end_time}. Check out now if you are still at the ground.`, slot);
+      continue;
+    }
+    const todays = tt.slotsOn(plan, today);
+    if (todays) {
+      if (today < e.joining_date || db.prepare('SELECT 1 FROM event_trips WHERE employee_id = ? AND start_date <= ? AND end_date >= ?').get(e.id, today, today)) continue;
+      const rec = db.prepare('SELECT * FROM attendance WHERE employee_id = ? AND work_date = ?').get(e.id, today);
+      const visits = rec ? tt.visitsOf(db, rec.id) : [];
+      if (rec && (rec.corrected || !visits.length)) continue; // on leave, or recorded by an admin
+      const grace = Math.max(LEAD, graceFor(db, e, org));
+      for (const x of tt.sessionsFor(todays, visits, today, now, tz)) {
+        if (x.state !== 'next' && x.state !== 'now') continue;
+        const start = localToUtcMs(today, hhmmToMin(x.start_time), tz); const end = localToUtcMs(today, hhmmToMin(x.end_time), tz);
+        add(e, today, 'in_soon', start - LEAD * MIN, start, 'Check in soon', `Your session at ${x.location_name} starts at ${x.start_time}. Check in when you reach it.`, x.start_time);
+        add(e, today, 'in_forgot', start + grace * MIN, Math.min(end, start + (grace + LATE_WINDOW) * MIN), 'You have not checked in', `Your session at ${x.location_name} started at ${x.start_time}. Check in now if you are there.`, x.start_time);
+      }
       continue;
     }
     const s = shiftFor(db, e, org);
@@ -72,11 +91,11 @@ async function runReminders(ctx) {
   const { db } = ctx;
   let sent = 0;
   for (const r of dueReminders(ctx)) {
-    if (db.prepare('SELECT 1 FROM reminders_sent WHERE employee_id = ? AND work_date = ? AND kind = ?').get(r.employee_id, r.work_date, r.kind)) continue;
+    if (db.prepare('SELECT 1 FROM reminders_sent WHERE employee_id = ? AND work_date = ? AND kind = ? AND slot = ?').get(r.employee_id, r.work_date, r.kind, r.slot)) continue;
     let reached = 0;
     for (const u of db.prepare('SELECT id FROM users WHERE employee_id = ? AND active = 1').all(r.employee_id)) reached += await sendToUser(ctx, u.id, r);
     if (!reached) continue;
-    db.prepare('INSERT OR IGNORE INTO reminders_sent (employee_id, work_date, kind, sent_at) VALUES (?, ?, ?, ?)').run(r.employee_id, r.work_date, r.kind, new Date(ctx.now()).toISOString());
+    db.prepare('INSERT OR IGNORE INTO reminders_sent (employee_id, work_date, kind, slot, sent_at) VALUES (?, ?, ?, ?, ?)').run(r.employee_id, r.work_date, r.kind, r.slot, new Date(ctx.now()).toISOString());
     sent += 1;
   }
   return sent;

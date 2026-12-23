@@ -45,6 +45,10 @@ function correctionDialog(row, onSaved) {
   }
 }
 
+// Each session of a timetable day; only when there is more to say than the in and out columns.
+const sessionLines = (r) => { const l = (r.sessions || []).filter((s) => s.state === 'in' || s.state === 'done' || s.state === 'missed');
+  return l.length > 1 || l.some((s) => s.state === 'missed') ? html`<div class="sess">${l.map((s) => html`<span class="${s.state === 'missed' ? 'text-red' : 'muted'}">${s.location_name || 'Extra session'}: ${s.state === 'missed' ? `missed ${s.start_time} to ${s.end_time}` : `${fmtTime(s.check_in_at)} to ${s.state === 'in' ? 'now' : fmtTime(s.check_out_at)}`}</span>`)}</div>` : ''; };
+
 export async function render(el, c) {
   const today = todayOrg();
   const q = c.query;
@@ -68,7 +72,7 @@ export async function render(el, c) {
     filters: [
       { key: 'status', label: 'Status', options: [{ value: 'came_in', label: 'Came in (full or half day)' }, ...['present', 'half_day', 'absent', 'on_leave', 'on_event'].map((v) => ({ value: v, label: STATUS_LABEL[v] }))], value: q.status || '',
         match: (r, v) => (v === 'came_in' ? r.status === 'present' || r.status === 'half_day' : r.status === v) },
-      { key: 'location_id', label: 'Location', options: locations.map((l) => ({ value: l.id, label: l.name })), value: q.location_id || '' },
+      { key: 'location_id', label: 'Location', options: locations.map((l) => ({ value: l.id, label: l.name })), value: q.location_id || '', match: (r, v) => (r.location_ids || [r.location_id]).some((x) => String(x) === v) },
       { key: 'department_id', label: 'Department', options: departments.map((d) => ({ value: d.id, label: d.name })), value: q.department_id || '' },
       { key: 'late', label: 'Late', options: [{ value: '1', label: 'Late arrivals' }], value: q.late || '', match: (r) => r.late_minutes > 0 },
       { key: 'early', label: 'Early', options: [{ value: '1', label: 'Left early' }], match: (r) => r.early_minutes > 0 },
@@ -77,7 +81,7 @@ export async function render(el, c) {
     columns: [
       { key: 'date', label: 'Date', render: (r) => fmtDate(r.date) },
       { key: 'full_name', label: 'Name', render: (r) => html`<a href="#/employees/${r.employee_id}">${r.full_name}</a><br><span class="muted small">${r.code}</span>` },
-      { key: 'status', label: 'Status', render: (r) => html`${badge(r.status)}${r.corrected ? html` <span class="tag" title="Corrected by an admin">corrected</span>` : ''}` },
+      { key: 'status', label: 'Status', render: (r) => html`${badge(r.status)}${r.corrected ? html` <span class="tag" title="Corrected by an admin">corrected</span>` : ''}${sessionLines(r)}` },
       { key: 'check_in_at', label: 'Check-in', render: (r) => fmtTime(r.check_in_at) },
       { key: 'check_out_at', label: 'Check-out', render: (r) => (r.open ? html`<span class="text-green">In</span>` : fmtTime(r.check_out_at)) },
       { key: 'check_in_location_name', label: 'Where', render: (r) => where(r) },

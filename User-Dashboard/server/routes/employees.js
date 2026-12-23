@@ -6,6 +6,7 @@ const { validate, HttpError, USERNAME } = require('../validate');
 const EMP_SELECT = `
   SELECT e.*, d.name AS department_name, s.name AS shift_name, l.name AS location_name,
          (SELECT updated_at FROM employee_photos p WHERE p.employee_id = e.id) AS photo_at,
+         EXISTS (SELECT 1 FROM timetable t WHERE t.employee_id = e.id AND t.valid_to IS NULL) AS has_timetable,
          u.id AS user_id, u.username, u.role AS user_role, u.active AS user_active
   FROM employees e
   LEFT JOIN departments d ON d.id = e.department_id

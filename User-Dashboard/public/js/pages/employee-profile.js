@@ -32,7 +32,7 @@ export async function render(el, c) {
         <div><dt>Email</dt><dd>${e.email}</dd></div>
         <div><dt>Contact number</dt><dd>${e.phone}</dd></div>
         <div><dt>Joining date</dt><dd>${fmtDate(e.joining_date)}</dd></div>
-        <div><dt>Shift</dt><dd>${e.shift_name || 'Organization default'}</dd></div>
+        <div><dt>Shift</dt><dd>${e.has_timetable ? html`<a href="#/timetable">Follows the timetable</a>` : e.shift_name || 'Organization default'}</dd></div>
         <div><dt>Work location</dt><dd>${e.location_name || 'Any location'}</dd></div>
         <div><dt>Login</dt><dd>${e.username ? html`<span class="mono">${e.username}</span> ${e.user_active ? '' : badge('inactive', 'Disabled')}` : 'None'}</dd></div>
       </dl>

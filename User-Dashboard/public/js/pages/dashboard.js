@@ -15,7 +15,7 @@ const range = (a, b) => (a === b ? fmtDate(a) : `${fmtDate(a)} to ${fmtDate(b)}`
 const STATE = {
   in: (r) => html`<span class="badge badge--green">In since ${hhmm(r.in_min)}</span>`,
   done: (r) => html`<span class="badge badge--grey">${hhmm(r.in_min)} to ${hhmm(r.out_min)}</span>`,
-  due: (r) => html`<span class="badge badge--grey">${r.shift_start == null ? 'Not in yet' : `Due ${hhmm(r.shift_start)}`}</span>`,
+  due: (r) => html`<span class="badge badge--grey">${(r.next_start ?? r.shift_start) == null ? 'Not in yet' : `Due ${hhmm(r.next_start ?? r.shift_start)}`}</span>`,
   missing: () => html`<span class="badge badge--red">Not in yet</span>`,
   absent: () => badge('absent'), on_leave: () => badge('on_leave'), on_event: () => badge('on_event', 'At event'),
   half_day: () => badge('half_day'), present: () => badge('present'),
@@ -50,8 +50,8 @@ function board(d) {
   return html`<div class="board">
     <div class="board__row board__row--head" aria-hidden="true"><span></span><span class="track track--scale">${ticks.map((t) => html`<b data-left="${pos(t)}">${hhmm(t)}</b>`)}</span><span></span></div>
     ${d.roster.map((r) => html`<div class="board__row">
-      <div class="board__who"><a href="#/employees/${r.id}">${r.full_name}</a><small>${r.event_name || (r.shift_start == null ? 'No shift set' : `${hhmm(r.shift_start)} to ${hhmm(r.shift_end)}`)}</small></div>
-      <div class="track" aria-hidden="true">${band('track__shift', r.shift_start, r.shift_end)}${band(r.late_minutes ? 'track__in track__in--late' : 'track__in', r.in_min, r.state === 'in' ? Math.max(d.now_min, r.in_min) : r.out_min)}${now}</div>
+      <div class="board__who"><a href="#/employees/${r.id}">${r.full_name}</a><small>${r.event_name || ((r.sessions ? r.sessions.map((s) => `${hhmm(s.start)} to ${hhmm(s.end)}`).join(', ') || 'No session today' : r.shift_start == null ? 'No shift set' : `${hhmm(r.shift_start)} to ${hhmm(r.shift_end)}`))}</small></div>
+      <div class="track" aria-hidden="true">${r.sessions ? html`${r.sessions.map((s) => band('track__shift', s.start, s.end))}${r.visits.map((v) => band(v.late ? 'track__in track__in--late' : 'track__in', v.in, v.out ?? Math.max(d.now_min, v.in)))}` : band('track__shift', r.shift_start, r.shift_end)}${r.sessions?.length || r.visits?.length ? '' : band(r.late_minutes ? 'track__in track__in--late' : 'track__in', r.in_min, r.state === 'in' ? Math.max(d.now_min, r.in_min) : r.out_min)}${now}</div>
       <div class="board__state">${STATE[r.state](r)}${r.late_minutes ? html`<small class="text-amber">${fmtMinutes(r.late_minutes)} late</small>` : ''}</div></div>`)}
   </div>`;
 }

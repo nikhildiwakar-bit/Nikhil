@@ -29,7 +29,7 @@ module.exports = function locationRoutes(api, ctx) {
 
   // Any signed-in user may read locations (the phone app shows the distance to the office).
   api.get('/locations', (req, res) => {
-    res.json(db.prepare(`SELECT l.*, (SELECT COUNT(*) FROM employees e WHERE e.location_id = l.id AND e.status <> 'inactive') AS employee_count
+    res.json(db.prepare(`SELECT l.*, (SELECT COUNT(*) FROM employees e WHERE e.status <> 'inactive' AND (e.location_id = l.id OR EXISTS (SELECT 1 FROM timetable t WHERE t.employee_id = e.id AND t.location_id = l.id AND t.valid_to IS NULL))) AS employee_count
                          FROM locations l ORDER BY l.active DESC, l.name COLLATE NOCASE`).all());
   });
 
@@ -50,7 +50,7 @@ module.exports = function locationRoutes(api, ctx) {
     if (!before) throw new HttpError(404, 'Location not found.');
     const v = both(req.body);
     if (!v.active && before.active) {
-      const n = db.prepare("SELECT COUNT(*) c FROM employees WHERE location_id = ? AND status <> 'inactive'").get(before.id).c;
+      const n = db.prepare("SELECT COUNT(*) c FROM employees e WHERE e.status <> 'inactive' AND (e.location_id = ? OR EXISTS (SELECT 1 FROM timetable t WHERE t.employee_id = e.id AND t.location_id = ? AND t.valid_to IS NULL))").get(before.id, before.id).c;
       if (n) throw new HttpError(409, `${n} coach(es) are assigned to this location. Move them first.`);
     }
     tx(db, () => {

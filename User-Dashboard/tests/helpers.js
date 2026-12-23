@@ -8,12 +8,12 @@ const OFFICE = { latitude: 21.17024, longitude: 72.831062 };
 const HERE = { ...OFFICE, accuracy: 15 };
 
 // A fresh in-memory system with a controllable clock. IST = UTC+05:30.
-async function makeSystem(startIso = '2026-12-14T03:00:00Z') { // Mon 14-Dec-2026 08:30 IST
+async function makeSystem(startIso = '2026-12-14T03:00:00Z', options = {}) { // Mon 14-Dec-2026 08:30 IST
   const clock = { t: Date.parse(startIso) };
   const db = openDb(':memory:');
   const pushed = []; // what would have gone to phones; set pushed.fail to a status code to refuse
   const push = { publicKey: 'test-key', send: async (sub, payload) => { if (pushed.fail) throw Object.assign(new Error('refused'), { statusCode: pushed.fail }); pushed.push({ endpoint: sub.endpoint, ...JSON.parse(payload) }); } };
-  const app = createApp({ db, now: () => clock.t, push });
+  const app = createApp({ db, now: () => clock.t, push, ...options });
   const agent = () => {
     const a = request.agent(app);
     const wrap = (m) => (url) => a[m](url).set('X-Requested-With', 'ams');

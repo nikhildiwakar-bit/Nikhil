@@ -1,17 +1,19 @@
 'use strict';
-const { buildDays, todayLocal, orgInfo, shiftFor } = require('../services/roster');
+const { buildDays, todayLocal, orgInfo, shiftFor, graceFor } = require('../services/roster');
+const tt = require('../services/timetable');
 const { summarise } = require('../services/reports');
 const { addDays, isoWeekday, monthBounds, toLocal, hhmmToMin } = require('../time');
 
 module.exports = function dashboardRoutes(api, ctx) {
   const { db, can } = ctx;
+  const AT = '(location_id = ? OR EXISTS (SELECT 1 FROM timetable t WHERE t.employee_id = employees.id AND t.location_id = ? AND t.valid_to IS NULL))';
 
   api.get('/dashboard', can('dashboard.org'), (req, res) => {
     const today = todayLocal(ctx);
     const { workingDays } = orgInfo(ctx);
     const locationId = req.query.location_id ? Number(req.query.location_id) : null;
     const totalEmployees = locationId
-      ? db.prepare("SELECT COUNT(*) c FROM employees WHERE status <> 'inactive' AND location_id = ?").get(locationId).c
+      ? db.prepare(`SELECT COUNT(*) c FROM employees WHERE status <> 'inactive' AND ${AT}`).get(locationId, locationId).c
       : db.prepare("SELECT COUNT(*) c FROM employees WHERE status <> 'inactive'").get().c;
     const todayRows = buildDays(ctx, { from: today, to: today, locationId });
     const t = summarise(todayRows);
@@ -22,7 +24,7 @@ module.exports = function dashboardRoutes(api, ctx) {
     const range = buildDays(ctx, { from, to: today, locationId });
     const trend = [];
     for (let d = from; d <= today; d = addDays(d, 1)) {
-      if (!workingDays.includes(isoWeekday(d))) continue;
+      if (!workingDays.includes(isoWeekday(d)) && !range.some((r) => r.date === d && r.working_day)) continue;
       const s = summarise(range.filter((r) => r.date === d));
       trend.push({ date: d, present: s.present, half_day: s.half_day, absent: s.absent, on_leave: s.on_leave, late: s.late_count, attendance_pct: s.attendance_pct });
     }
@@ -64,10 +66,13 @@ module.exports = function dashboardRoutes(api, ctx) {
     const org = ctx.org(); const tz = ctx.tz();
     const nowMin = toLocal(ctx.now(), tz).minutes;
     const minutesOf = (iso) => { if (!iso) return null; const l = toLocal(iso, tz); return l.date > today ? 1440 + l.minutes : l.minutes; };
-    const people = db.prepare(`SELECT * FROM employees WHERE status <> 'inactive' ${locationId ? 'AND location_id = ?' : ''} ORDER BY full_name COLLATE NOCASE`).all(...(locationId ? [locationId] : []));
+    const people = db.prepare(`SELECT * FROM employees WHERE status <> 'inactive' ${locationId ? `AND ${AT}` : ''} ORDER BY full_name COLLATE NOCASE`).all(...(locationId ? [locationId, locationId] : []));
+    const plans = tt.load(db);
     const rowOf = new Map(todayRows.map((r) => [r.employee_id, r]));
     const roster = people.map((e) => {
-      const r = rowOf.get(e.id); const s = shiftFor(db, e, org);
+      const r = rowOf.get(e.id); const slots = tt.slotsOn(plans.get(e.id), today);
+      const s = slots ? tt.dayShift(slots, graceFor(db, e, org)) : shiftFor(db, e, org);
+      const sessions = r?.sessions || (slots ? [] : null);
       const start = s ? hhmmToMin(s.start_time) : null;
       const end = s ? hhmmToMin(s.end_time) + (s.end_time <= s.start_time ? 1440 : 0) : null;
       let state = 'off';
@@ -76,7 +81,19 @@ module.exports = function dashboardRoutes(api, ctx) {
       else if (r && r.status !== 'absent') state = r.status;
       else if (r && r.record_id) state = 'absent';
       else if (r) state = start === null || nowMin <= start + s.grace_minutes ? 'due' : nowMin < end ? 'missing' : 'absent';
-      return { id: e.id, full_name: e.full_name, state, shift_start: start, shift_end: end, event_name: r?.event_name || null,
+      let next = null;
+      // Several sessions a day: judge by the one that matters now, not by the whole day.
+      if (sessions && r?.record_id && !r.corrected && ['done', 'absent', 'half_day'].includes(state)) {
+        const n = sessions.find((x) => x.state === 'now' || x.state === 'next');
+        if (n) next = hhmmToMin(n.start_time);
+      }
+      if (next !== null) state = nowMin <= next + s.grace_minutes ? 'due' : 'missing';
+      else if (sessions && r && !r.record_id && state !== 'off' && r.status === 'absent') {
+        const n = sessions.find((x) => x.state === 'now' || x.state === 'next');
+        if (!n) state = 'absent'; else { next = hhmmToMin(n.start_time); state = nowMin <= next + s.grace_minutes ? 'due' : 'missing'; }
+      }
+      return { id: e.id, full_name: e.full_name, next_start: next, sessions: sessions && sessions.filter((x) => x.start_time).map((x) => ({ start: hhmmToMin(x.start_time), end: hhmmToMin(x.end_time), location_name: x.location_name, state: x.state })),
+        visits: sessions && sessions.filter((x) => x.check_in_at).map((x) => ({ in: minutesOf(x.check_in_at), out: minutesOf(x.check_out_at), late: x.late_minutes > 0 })), state, shift_start: start, shift_end: end, event_name: r?.event_name || null,
         in_min: r ? minutesOf(r.check_in_at) : null, out_min: r ? minutesOf(r.check_out_at) : null,
         late_minutes: r?.late_minutes || 0, worked_minutes: r?.worked_minutes || 0, location_name: r?.check_in_location_name || null };
     });
@@ -99,7 +116,7 @@ module.exports = function dashboardRoutes(api, ctx) {
 
     const month = summarise(buildDays(ctx, { ...monthBounds(today.slice(0, 7)), locationId }));
     res.json({
-      today, is_working_day: workingDays.includes(isoWeekday(today)),
+      today, is_working_day: todayRows.some((r) => r.working_day) || (!todayRows.length && workingDays.includes(isoWeekday(today))),
       kpis: {
         total_employees: totalEmployees,
         present: t.present + t.half_day, checked_in_now: checkedIn,

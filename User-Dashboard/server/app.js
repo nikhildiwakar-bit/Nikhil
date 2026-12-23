@@ -7,7 +7,7 @@ const { permissionsFor, seedPermissions } = require('./rbac');
 const { HttpError } = require('./validate');
 const { createPush } = require('./push');
 
-function createApp({ db, now = () => Date.now(), secureCookies = false, trustProxy = false, forcePasswordChange = true, push = createPush(db) } = {}) {
+function createApp({ db, now = () => Date.now(), secureCookies = false, trustProxy = false, forcePasswordChange = true, push = createPush(db), fetchFn = fetch } = {}) {
   seedPermissions(db);
   const app = express();
   app.disable('x-powered-by');
@@ -44,7 +44,7 @@ function createApp({ db, now = () => Date.now(), secureCookies = false, trustPro
   });
 
   const ctx = {
-    db, now, push,
+    db, now, push, fetch: fetchFn,
     secureCookies,
     org: () => db.prepare('SELECT * FROM organization WHERE id = 1').get(),
     tz: () => (db.prepare('SELECT timezone FROM organization WHERE id = 1').get() || {}).timezone || 'UTC',
@@ -80,6 +80,7 @@ function createApp({ db, now = () => Date.now(), secureCookies = false, trustPro
   require('./routes/employees')(api, ctx);
   require('./routes/students')(api, ctx);
   require('./routes/shifts')(api, ctx);
+  require('./routes/timetable')(api, ctx);
   require('./routes/locations')(api, ctx);
   require('./routes/events')(api, ctx);
   require('./routes/social')(api, ctx);

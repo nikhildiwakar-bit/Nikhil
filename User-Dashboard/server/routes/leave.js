@@ -1,8 +1,8 @@
 'use strict';
 const { tx, nowIso } = require('../db');
 const { validate, HttpError } = require('../validate');
-const { dateRange, isoWeekday, addDays } = require('../time');
-const { todayLocal } = require('../services/roster');
+const { addDays } = require('../time');
+const { todayLocal, workDates } = require('../services/roster');
 
 const BACKDATE_DAYS = 30;
 
@@ -10,10 +10,7 @@ module.exports = function leaveRoutes(api, ctx) {
   const { db, can } = ctx;
   const fieldErr = (f) => new HttpError(400, 'Please fix the highlighted fields.', f);
 
-  const workingDaysIn = (from, to) => {
-    const wd = ctx.org().working_days.split(',').map(Number);
-    return dateRange(from, to).filter((d) => wd.includes(isoWeekday(d)));
-  };
+  const workingDaysIn = (employeeId, from, to) => workDates(ctx, employeeId, from, to);
 
   // Balance per leave type for an employee and calendar year. Unpaid types have no limit.
   function balances(employeeId, year) {
@@ -69,7 +66,7 @@ module.exports = function leaveRoutes(api, ctx) {
     if (v.to_date > addDays(today, 365)) throw fieldErr({ to_date: 'Leave can be applied at most a year ahead.' });
     const emp = db.prepare('SELECT joining_date FROM employees WHERE id = ?').get(empId);
     if (v.from_date < emp.joining_date) throw fieldErr({ from_date: 'Leave cannot start before your joining date.' });
-    const days = workingDaysIn(v.from_date, v.to_date).length;
+    const days = workingDaysIn(empId, v.from_date, v.to_date).length;
     if (!days) throw fieldErr({ to_date: 'These dates contain no working days.' });
 
     const id = tx(db, () => {
@@ -119,7 +116,7 @@ module.exports = function leaveRoutes(api, ctx) {
             .get(r.employee_id, r.leave_type_id, r.from_date.slice(0, 4)).s;
           if (used + r.days > type.annual_quota) throw new HttpError(409, `Approving would exceed the ${type.name} quota (${used} of ${type.annual_quota} used).`);
         }
-        const days = workingDaysIn(r.from_date, r.to_date);
+        const days = workingDaysIn(r.employee_id, r.from_date, r.to_date);
         const worked = db.prepare(`SELECT work_date FROM attendance WHERE employee_id = ? AND work_date BETWEEN ? AND ? AND check_in_at IS NOT NULL`)
           .all(r.employee_id, r.from_date, r.to_date).map((x) => x.work_date);
         if (worked.length) throw new HttpError(409, `This coach has check-ins on ${worked.join(', ')}. Correct those days or ask them to change the request.`);

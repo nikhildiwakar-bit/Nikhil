@@ -165,12 +165,17 @@ async function pageToday(el) {
   const onLeave = r && r.status === 'on_leave';
   const trip = t.trip;
   const done = r && r.check_out_at;
-  const action = onLeave || trip || done || (!t.open && r) ? null : t.open ? 'check-out' : 'check-in';
+  // With a timetable the server says whether a session can be started now; there can be several a day.
+  const ses = t.sessions || null; const next = ses?.find((s) => s.state === 'now' || s.state === 'next');
+  const action = onLeave || trip ? null : t.open ? 'check-out' : ses ? (t.can_check_in ? 'check-in' : null) : done || r ? null : 'check-in';
   const locNames = t.locations.map((l) => l.name).join(', ');
 
   const statusText = trip ? html`<strong>On event duty</strong><span>${trip.event_name}${trip.venue ? `, ${trip.venue}` : ''} · since ${fmtDate(trip.start_date)}</span>`
     : onLeave ? html`<strong>On leave today</strong><span>Enjoy your day off.</span>`
     : t.open ? html`<strong>Checked in at ${fmtTime(r.check_in_at)}</strong><span><span data-elapsed></span> so far${r.late_minutes ? ` · ${fmtMinutes(r.late_minutes)} late` : ''}</span>`
+    : ses && next && !(r && r.corrected) ? html`<strong>${next.state === 'now' ? 'Session has started' : `Next session at ${next.start_time}`}</strong><span>${next.location_name}${next.state === 'now' ? `, since ${next.start_time}` : ''}${t.opens_at ? `. Check-in opens at ${t.opens_at}.` : ''}</span>`
+    : ses && !ses.length && !r ? html`<strong>No session today</strong><span>Teaching an extra one? You can still check in at your ground.</span>`
+    : ses && !r ? html`<strong>No check-in today</strong><span>Your sessions are over. Ask your admin if this is wrong.</span>`
     : done ? html`<strong>Day complete</strong><span>${fmtTime(r.check_in_at)} to ${fmtTime(r.check_out_at)} · worked ${fmtMinutes(r.worked_minutes)}${r.late_minutes ? ` · ${fmtMinutes(r.late_minutes)} late` : ''}${r.early_minutes ? ` · left ${fmtMinutes(r.early_minutes)} early` : ''}</span>`
     : r ? html`<strong>${STATUS_LABEL[r.status]}</strong><span>Recorded by an admin.</span>`
     : html`<strong>Not checked in yet</strong><span>${t.shift ? `Your shift ${shiftProgress(t.shift, fmtTime(new Date())) > 0 ? 'started' : 'starts'} at ${t.shift.start_time}.` : 'No shift is set for you.'}</span>`;
@@ -179,7 +184,7 @@ async function pageToday(el) {
     <header class="t-top"><div><p>${greet}</p><h1>${u.employee.full_name}</h1></div><a href="#me" aria-label="My profile">${avatar(u.employee, 't-face')}</a></header>
     <section class="t-board">
       <div class="t-board__row"><p class="t-date"><strong>${new Intl.DateTimeFormat('en-GB', { timeZone: state.tz, weekday: 'long' }).format(new Date())}</strong>${fmtDate(t.today)}</p><p class="t-clock" data-clock aria-live="off"></p></div>
-      ${t.shift ? html`<div class="t-shift"><span class="t-shift__bar"><span data-shift></span></span><p><span>${t.shift.start_time}</span><span>${t.shift.name} shift</span><span>${t.shift.end_time}</span></p></div>` : ''}
+      ${t.shift ? html`<div class="t-shift"><span class="t-shift__bar"><span data-shift></span></span><p><span>${t.shift.start_time}</span><span>${ses ? t.shift.name : `${t.shift.name} shift`}</span><span>${t.shift.end_time}</span></p></div>` : ''}
       <div class="m-status t-status">${statusText}</div>
       ${trip ? html`<button class="t-punch" data-trip-end type="button">I am back</button><p class="t-note">Press this on the day you return.</p>` : ''}
       ${action ? t.allow_self_checkin ? html`<button class="t-punch t-punch--${action}" data-punch="${action}" type="button">${action === 'check-in' ? 'Check in' : 'Check out'}</button>` : html`<p class="t-note">Self check-in is turned off. An admin records attendance.</p>` : ''}
@@ -189,6 +194,7 @@ async function pageToday(el) {
     ${!trip && !t.open && t.events_to_start.length ? html`<section class="t-block"><h2>Going to an event?</h2>${t.events_to_start.map((ev) => html`<div class="m-ev"><div><strong>${ev.name}</strong><br><span class="muted small">${ev.venue ? `${ev.venue} · ` : ''}${fmtDate(ev.start_date)} to ${fmtDate(ev.end_date)}</span></div>
       <button class="btn btn--primary btn--sm" data-trip-start="${ev.id}" type="button">I am leaving</button></div>`)}
       <p class="muted small">Press this on the day you leave. No daily check-in is needed until you return.</p></section>` : ''}
+    ${ses && ses.length > 1 ? html`<section class="t-block"><h2>Today’s sessions</h2><ul class="t-sess">${ses.map((s) => html`<li class="is-${s.state}"><b>${s.start_time || fmtTime(s.check_in_at)}</b><div><strong>${s.location_name || 'Extra session'}</strong><span class="muted small">${s.start_time ? `${s.start_time} to ${s.end_time}` : 'Extra session'}${s.check_in_at ? ` · in ${fmtTime(s.check_in_at)}${s.check_out_at ? `, out ${fmtTime(s.check_out_at)}` : ''}` : ''}</span></div><em>${{ next: 'Next', now: 'Now', in: 'Checked in', done: 'Done', missed: 'Missed' }[s.state]}</em></li>`)}</ul></section>` : ''}
     ${n ? html`<section class="t-block"><h2>Students today <a href="#students">${n.total ? 'Open list' : 'Add students'}</a></h2>
       ${n.total ? html`<a class="t-students" href="#students"><span class="t-split" aria-hidden="true"><i class="is-p" data-w="${(n.p / n.total) * 100}"></i><i class="is-a" data-w="${(n.a / n.total) * 100}"></i></span>
         <span class="t-nums"><span><b class="text-green">${n.p}</b>present</span><span><b class="text-red">${n.a}</b>absent</span><span><b>${n.total - n.p - n.a}</b>not marked</span><span><b>${n.total}</b>total</span></span></a>`
@@ -197,7 +203,8 @@ async function pageToday(el) {
       const mine = d === day0 && !w?.check_in_at && w?.status !== 'on_leave' && w?.status !== 'on_event' ? null : w;
       return html`<li class="${d === day0 ? 'is-today' : ''}"><span>${new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`))}</span><b class="${mine ? `is-${mine.status}` : ''}">${Number(d.slice(8))}</b><small>${mine ? { present: 'Present', half_day: 'Half', absent: 'Absent', on_leave: 'Leave', on_event: 'Event' }[mine.status] : d === day0 ? 'Today' : ''}</small></li>`; })}</ol></section>` : ''}
     ${!trip && t.events_upcoming.length ? html`<section class="t-block"><h2>Coming up</h2><ul class="m-list">${t.events_upcoming.map((ev) => html`<li><div><strong>${ev.name}</strong><br><span class="muted small">${ev.venue ? `${ev.venue} · ` : ''}${fmtDate(ev.start_date)} to ${fmtDate(ev.end_date)}</span></div></li>`)}</ul></section>` : ''}
-    ${t.locations.length ? html`<section class="t-block"><h2>Your ground${t.locations.length > 1 ? 's' : ''}</h2>
+    ${t.week?.length ? html`<section class="t-block"><h2>My timetable</h2><ul class="t-plan">${[1, 2, 3, 4, 5, 6, 7].map((d) => [d, t.week.filter((s) => s.weekday === d)]).filter(([, l]) => l.length).map(([d, l]) => html`<li><b>${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][d - 1]}</b><div>${l.map((s) => html`<p><strong>${s.start_time} to ${s.end_time}</strong><a href="https://www.google.com/maps?q=${s.latitude},${s.longitude}" target="_blank" rel="noopener">${s.location_name}</a></p>`)}</div></li>`)}</ul></section>`
+      : t.locations.length ? html`<section class="t-block"><h2>Your ground${t.locations.length > 1 ? 's' : ''}</h2>
       <ul class="m-list">${t.locations.map((l) => html`<li><div><strong>${l.name}</strong><br><span class="muted small">${l.address ? `${l.address} · ` : ''}Check in within ${l.radius_m} m</span></div>
       <a class="btn btn--sm" href="https://www.google.com/maps?q=${l.latitude},${l.longitude}" target="_blank" rel="noopener">Map</a></li>`)}</ul></section>` : ''}
     <div data-remind-slot></div>`);
@@ -215,6 +222,8 @@ async function pageToday(el) {
     if (ela && r) { const m = Math.max(0, Math.floor((Date.now() - Date.parse(r.check_in_at)) / 60000)); ela.textContent = fmtMinutes(m); }
   };
   tick(); app.timers.push(setInterval(tick, 1000));
+  // Between sessions: show the button as soon as check-in opens.
+  if (t.opens_at) app.timers.push(setInterval(() => { if (clock.textContent >= t.opens_at && !document.querySelector('.modal-backdrop')) route(); }, 15000));
   el.addEventListener('click', async (e) => {
     const st = e.target.closest('[data-trip-start]'); const en = e.target.closest('[data-trip-end]');
     try {
@@ -339,7 +348,7 @@ async function pageHistory(el, q) {
       <div class="m-day__date"><strong>${r.date.slice(8)}</strong><span>${new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' }).format(new Date(`${r.date}T00:00:00Z`))}</span></div>
       <div class="m-day__body"><div>${badge(r.status)}${r.corrected ? html` <span class="tag">corrected by admin</span>` : ''}${r.late_minutes ? html` <span class="tag tag--amber">${fmtMinutes(r.late_minutes)} late</span>` : ''}${r.event_name ? html` <span class="tag">${r.event_name}</span>` : ''}</div>
         ${r.check_in_at ? html`<p>${fmtTime(r.check_in_at)} – ${r.open ? 'now' : fmtTime(r.check_out_at)} · ${fmtMinutes(r.worked_minutes)}</p>` : ''}
-        ${r.check_in_location_name ? html`<p class="muted small">${r.check_in_location_name}${r.check_in_distance_m != null ? ` · ${fmtDist(r.check_in_distance_m)}` : ''}</p>` : ''}</div></li>`)}</ul>`
+        ${(r.sessions || []).length > 1 ? r.sessions.filter((x) => x.state !== 'next' && x.state !== 'now').map((x) => html`<p class="small ${x.state === 'missed' ? 'text-red' : 'muted'}">${x.location_name || 'Extra session'}: ${x.state === 'missed' ? `missed ${x.start_time} to ${x.end_time}` : `${fmtTime(x.check_in_at)} – ${x.check_out_at ? fmtTime(x.check_out_at) : 'now'}`}</p>`) : r.check_in_location_name ? html`<p class="muted small">${r.check_in_location_name}${r.check_in_distance_m != null ? ` · ${fmtDist(r.check_in_distance_m)}` : ''}</p>` : ''}</div></li>`)}</ul>`
       : emptyState(filter ? 'No matching days' : 'No attendance this month', filter ? 'Tap the filter again to clear it.' : '')}`);
 }
 
