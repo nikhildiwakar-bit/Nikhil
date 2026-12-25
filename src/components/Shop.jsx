@@ -77,7 +77,6 @@ export default function Shop() {
       <Screen id="nest">
         <div className="post"><h2>New birds, by post</h2>{mail ? <p role="status">Thanks! This is a demo, so your email was not saved.</p> : <form onSubmit={(e) => { e.preventDefault(); setMail(true); }}><input type="email" required placeholder="you@email.com" aria-label="Email" /><button className="pill solid">Sign up</button></form>}</div>
         <div className="links"><div><b>Shop</b><button onClick={() => go(0)}>Pick</button><button onClick={() => go(2)}>The line</button><button onClick={() => go(4)}>Everything</button></div><div><b>Read</b><button onClick={() => go(5)}>Portraits</button><button onClick={() => go(6)}>Stories</button></div></div>
-        <div className="corner"><button className="pill" onClick={() => engine.current?.rooms[7]?.another()}>Drop another</button><button className="pill" onClick={() => go(0)}>Back to the top</button></div>
       </Screen>
     </main>
   </>);
