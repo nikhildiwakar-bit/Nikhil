@@ -1,4 +1,4 @@
-# D Comney: 3D shoe shop
+# D Company: 3D shoe shop
 
 Ek page ki 3D dukaan: 13 joote, 8 screens (Pick, Look, Line, Walk, Ball, Portraits, Stories, Nest).
 Next.js, React, three.js, GSAP, Lenis, Rapier, zustand aur plain CSS. Yeh demo hai, kuch bikta nahi.

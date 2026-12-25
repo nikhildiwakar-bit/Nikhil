@@ -34,7 +34,7 @@ export default function Nav({ go }) {
   const jump = (i) => { setMenu(false); go(i); };
   return (
     <header className={'nav' + (dark ? ' dark' : '') + (menu ? ' open' : '')}>
-      <button className="logo" data-logo onClick={() => jump(0)} aria-label="D Comney, back to the start"><Logo /></button>
+      <button className="logo" data-logo onClick={() => jump(0)} aria-label="D Company, back to the start"><Logo /></button>
       <nav className="wire" ref={bar} aria-label="Screens">
         <svg className="string"><path ref={path} /></svg>
         <span className="bird" ref={bird} aria-hidden><Bird /></span>

@@ -37,7 +37,7 @@ export class Packing {
     const front = wall(W, H, print(shoe.name.toUpperCase(), W, H, 0.7), 0, D / 2, 0), back = wall(W, H, card, 0, -D / 2, Math.PI);
     const right = wall(D, H, print(String(size), D, H, 0.6), W / 2, 0, Math.PI / 2), left = wall(D, H, card, -W / 2, 0, -Math.PI / 2);
     const lid = new THREE.Group(); lid.position.y = H; back.add(lid);
-    const top = new THREE.Mesh(new THREE.PlaneGeometry(W + 0.03, D + 0.02).translate(0, D / 2, 0.006), print('D COMNEY', W, D, 0.42)); top.material.map.center.set(0.5, 0.5); top.material.map.rotation = Math.PI;
+    const top = new THREE.Mesh(new THREE.PlaneGeometry(W + 0.03, D + 0.02).translate(0, D / 2, 0.006), print('D COMPANY', W, D, 0.42)); top.material.map.center.set(0.5, 0.5); top.material.map.rotation = Math.PI;
     const under = new THREE.Mesh(new THREE.PlaneGeometry(W + 0.03, D + 0.02).rotateY(Math.PI).translate(0, D / 2, -0.004), cream);
     const lip = new THREE.Mesh(new THREE.BoxGeometry(W + 0.03, 0.012, 0.1).translate(0, D + 0.02, -0.045), card); lid.add(top, under, lip);
     const paperMat = new THREE.MeshStandardMaterial({ color: '#fff', roughness: 1, side: THREE.DoubleSide, flatShading: true });
@@ -68,6 +68,7 @@ export class Packing {
       .to(pivot.position, { y: 0.2, z: D / 2 - 0.26, duration: 0.55, ease: 'power2.in' }, 1.85)
       .to(papers[0].rotation, { x: -1.5, duration: 0.4 }, 2.4).to(papers[1].rotation, { x: 1.5, duration: 0.4 }, 2.5)
       .to(lid.rotation, { x: -Math.PI / 2 + 0.0, duration: 0.5, ease: 'power2.in' }, 2.8)
+      .set([...papers, pivot], { visible: false }, 3.29) // band dabbe se kaagaz ya joota bahar na jhaanke
       .to(root.scale, { y: '*=0.94', duration: 0.08, yoyo: true, repeat: 1 }, 3.3)
       .to(root.position, { x: end.x, duration: 0.8, ease: 'power1.in' }, 3.55).to(root.position, { y: end.y, duration: 0.8, ease: 'power2.out' }, 3.55)
       .to(root.rotation, { y: '+=4.2', duration: 0.8 }, 3.55).to(root.scale, { x: 0.05, y: 0.05, z: 0.05, duration: 0.8, ease: 'power1.in' }, 3.55);

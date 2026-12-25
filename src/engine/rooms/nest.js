@@ -9,7 +9,7 @@ export default class Nest extends Room {
   constructor(engine) { super(engine, { floor: -0.8, veil: 0.82 }); this.shoes = []; this.queue_ = []; this.physics = this.load(); }
   resize(w, h) {
     const a = w / h, up = a < 0.9; this.wide = up ? 1.0 : 1.9; this.frame(up ? Math.max(3.5, 2.15 / a) : Math.max(2.6, 4.6 / a), new THREE.Vector3(0, up ? 0.15 : 0.02, 0), 0.16);
-    if (this.word) this.content.remove(this.word); this.word = createWord('D COMNEY', { height: up ? 0.8 : 1.15, width: up ? 1.9 : 3.7, maxStretch: 1.45, color: '#c4121f', depth: 0.22 }); this.word.position.set(0, -0.8, -0.35); this.content.add(this.word); if (this.world) this.solids();
+    if (this.word) this.content.remove(this.word); this.word = createWord('D COMPANY', { height: up ? 0.8 : 1.15, width: up ? 1.9 : 3.7, maxStretch: 1.45, color: '#c4121f', depth: 0.22 }); this.word.position.set(0, -0.8, -0.35); this.content.add(this.word); if (this.world) this.solids();
   }
   async load() {
     const R = (this.R = (await import('@dimforge/rapier3d-compat')).default ?? (await import('@dimforge/rapier3d-compat'))); await R.init();
