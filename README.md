@@ -65,7 +65,7 @@ Google Scanned Objects ke OBJ ke liye pehle `scripts/obj-to-glb.mjs` chalao.
 
 ## Credits
 
-- Joote: [Google Scanned Objects](https://research.google/blog/scanned-objects-by-google-research-a-dataset-of-3d-scanned-common-household-items/), Google Research, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), chhote aur ek size ke kiye gaye. Yeh credit site par rehna zaroori hai.
+- Joote: [Google Scanned Objects](https://research.google/blog/scanned-objects-by-google-research-a-dataset-of-3d-scanned-common-household-items/), Google Research, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), chhote aur ek size ke kiye gaye.
 - Fonts: Anton aur Special Gothic, SIL Open Font License.
 - Design ka idea: [shoe-showcase](https://github.com/alagappan567/shoe-showcase) (Roost), alagappan567. Yahan ka code naya likha hai.
 
