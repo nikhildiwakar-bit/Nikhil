@@ -37,7 +37,7 @@ history. **Placeholders to replace:** each person's email and contact
 number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 79 tests: rules, students, pay, month lock, social media, observations, events, reminders, geofence, API, permissions, constraints, exports
+npm test                 # 85 tests: rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie
@@ -176,10 +176,25 @@ Each event has one page: what is pending, budget and expenses, money to take bac
 - **Money to take back**: person, amount, deadline, and ticks for half or full received (or another amount). Every payment can be undone.
 - **Coaches** say on the phone if they are going, add travel details and tick their own checklist. They see no money, and only their own students by name.
 - **Players** come from the student lists or are typed. The list is marked final, and each signature on paper is ticked when it is taken.
-- **Closing** needs the person in charge and a second Super Admin, on or after the last day, with all money back. Then the event is read-only.
-- While an event is open, the person in charge is notified every 7 days (or 10, or 15). The text holds the total and the next deadline, no names.
+- **Closing** needs the person who follows up and a second Super Admin, on or after the last day, with all money back. Then the event is read-only.
+- While an event is open, the person who follows up is notified every 7 days (or 10, or 15). The text holds the total and the next deadline, no names.
 
 Money and closing are for Super Admins only, also in the audit log.
+
+## Coach reports, salary status and responsibilities
+
+**Coach reports** (and the table on the dashboard) show every coach for a month, a year or the last 5 or 12 months: sessions, days came and
+absent, children, tournaments hosted and in charge of, observations, pay and averages. Click a coach for the details and a date for that day.
+PDF, Excel and Copy for Google Sheets hold the same numbers. Super Admins only.
+
+- Averages use finished months. Days before the first check-in in the app are not counted as absent.
+- Children are the students marked P. Per place, they are the ones marked on the days the coach was there.
+- **Processed or pending** is a tick a Super Admin sets for each coach and month after the month ends (or is locked). The app sends no money.
+- Each event has a **main in charge** coach, who hosts it, and whether it took place. The coach is notified when chosen.
+- The budget is due 7 days before an event we host and 30 days before one we travel to. The person who follows up the event is notified
+  3 days before that date, and once more after it.
+- A new event starts with the checklist items of the last event. The time of each tick is saved as its closing date.
+- **Responsibilities** can be given to any coach. The coach is notified, sees only their own, and ticks them on the phone.
 
 ## Start by itself on Ubuntu
 

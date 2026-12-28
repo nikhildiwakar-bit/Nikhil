@@ -187,7 +187,7 @@ module.exports = function attendanceRoutes(api, ctx) {
       allow_self_checkin: !!org.allow_self_checkin, require_location: !!org.require_location, max_accuracy_m: org.max_accuracy_m,
       locations: locs, trip: trips.openTrip(db, e.id) || null, events_to_start: trips.startableEvents(db, e.id, today),
       events_upcoming: trips.upcomingEvents(db, e.id, today), employee: { code: e.code, full_name: e.full_name }, server_time: new Date(ctx.now()).toISOString(), month_locked: isLocked(db, today),
-      new_lock: db.prepare('SELECT month FROM month_locks WHERE locked_at >= ? ORDER BY locked_at DESC LIMIT 1').get(new Date(ctx.now() - 7 * 86400000).toISOString())?.month || null, new_observations: req.perms.has('observations.own') ? ctx.newObservations(e.id) : [], events_to_fill: ctx.eventsToFill(e.id), external, ...session });
+      new_lock: db.prepare('SELECT month FROM month_locks WHERE locked_at >= ? ORDER BY locked_at DESC LIMIT 1').get(new Date(ctx.now() - 7 * 86400000).toISOString())?.month || null, new_observations: req.perms.has('observations.own') ? ctx.newObservations(e.id) : [], events_to_fill: ctx.eventsToFill(e.id), duties: ctx.dutiesOf(e.id).filter((d) => !d.done_at), external, ...session });
   });
 
   api.post('/attendance/check-in', can('attendance.self'), (req, res) => {

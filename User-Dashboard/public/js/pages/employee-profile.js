@@ -26,6 +26,7 @@ export async function render(el, c) {
     <section class="card profile">
       ${avatar(e, 'profile__avatar')}
       <div class="profile__main"><h2>${e.full_name} ${badge(e.status)}</h2><p class="muted">${e.designation} · ${e.department_name || 'No department'}</p></div>
+      ${c.can('pay.manage') ? html`<a class="btn btn--primary" href="#/coach-reports/${id}">Full report</a>` : ''}
       ${c.can('students.manage') ? html`<a class="btn" href="#/students?coach=${id}">Students</a>` : ''}
       ${c.can('employees.manage') ? html`<button class="btn" data-edit>Edit</button>` : ''}
       <dl class="deflist">

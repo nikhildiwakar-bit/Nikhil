@@ -267,7 +267,7 @@ input[type=checkbox], input[type=radio] { width: 16px; height: 16px; accent-colo
 .modal__body p { margin: 0; }
 .modal__foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--border); background: var(--surface-2); border-radius: 0 0 8px 8px; }
 .history summary { cursor: pointer; font-weight: 500; }
-#toasts { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 80; }
+#toasts { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 8px; z-index: 80; max-width: calc(100vw - 40px); }
 .toast { background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,.2); max-width: 380px; animation: pop .2s ease-out; }
 .toast--error { background: #991b1b; }
 @keyframes pop { from { transform: translateY(8px); opacity: 0; } }
@@ -396,3 +396,13 @@ section[id^="ev-"] { scroll-margin-top: 76px; } section[id^="ev-"] h3 { font-siz
 .ev-person { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px 16px; padding: 12px 0; } .ev-person > div { min-width: 0; flex: 1 1 220px; overflow-wrap: anywhere; } .ev-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0; }
 section[id^="ev-"] > .card__head { flex-wrap: wrap; }
 section[id^="ev-"] .badge { margin-left: 4px; } .ev-ret__sum { text-align: right; } #ev-close .notice { margin: 10px 0; } #ev-close .ev-btns { margin: 10px 0; } #ev-returns .ev-returns { margin-top: 10px; }
+
+/* Coach reports */
+.team-head { flex-wrap: wrap; } .team-sum { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 26px; margin: 0 0 14px; padding: 0; } .team-sum a { color: var(--text); } .team-sum b { font: 600 20px/1 var(--display); }
+.cr-day { list-style: none; margin: 0; padding: 0; } .cr-day li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.ev-result { margin: 10px 0; } section[id^="cr-"], section[id^="ev-"] { scroll-margin-top: 72px; } .card__head { flex-wrap: wrap; }
+.m-duty .check { align-items: flex-start; } .m-duty input { flex: none; margin-top: 4px; width: 20px; height: 20px; } .m-duty .check > span { overflow-wrap: anywhere; }
+.table .btn-row { flex-wrap: wrap; }
+@media (max-width: 520px) { #cr-average .ev-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .topbar__title { font-size: 19px; white-space: nowrap; } }
+@media (max-width: 380px) { .topbar__clock { display: none; } .topbar__title { margin-right: auto; } }

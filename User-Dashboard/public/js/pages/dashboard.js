@@ -1,5 +1,7 @@
 import { api, qs } from '../api.js';
-import { html, $, stat, applyWidths, badge, fmtDate, fmtTime, fmtDateTime, fmtMinutes, fmtPct, emptyState } from '../ui.js';
+import { coachTable, periodSelect } from '../coachreport.js';
+import { rupees } from '../pay.js';
+import { html, $, stat, applyWidths, badge, fmtDate, fmtTime, fmtDateTime, fmtMinutes, fmtPct, emptyState, toast } from '../ui.js';
 
 const ACTION_LABEL = {
   check_in: 'checked in', check_out: 'checked out', correct: 'attendance corrected', apply: 'applied for leave',
@@ -76,6 +78,7 @@ function waiting(d, c) {
     overdue && [overdue, `${overdue === 1 ? 'post is' : 'posts are'} past the planned date`, '#/social?status=overdue'],
     d.event_todo?.overdue.length && [d.event_todo.overdue.length, `event${d.event_todo.overdue.length === 1 ? ' has' : 's have'} money past its deadline`, d.event_todo.overdue.length === 1 ? `#/events/${d.event_todo.overdue[0]}?show=returns` : '#/events?money=overdue'],
     d.event_todo?.approve.length && [d.event_todo.approve.length, `event${d.event_todo.approve.length === 1 ? ' waits' : 's wait'} for you to approve closing`, d.event_todo.approve.length === 1 ? `#/events/${d.event_todo.approve[0]}?show=close` : '#/events?state=late'],
+    ...[['budget', 'needs its budget now', 'need their budgets now', 'budget'], ['checklist', 'starts soon with open checklist items', 'start soon with open checklist items', 'checklist'], ['confirm', 'is over: say if it took place', 'are over: say if they took place', 'host']].map(([k, a, b, show]) => { const l = d.event_todo?.[k] || []; return l.length && [l.length, `event${l.length === 1 ? ` ${a}` : `s ${b}`}`, l.length === 1 ? `#/events/${l[0]}?show=${show}` : k === 'confirm' ? '#/events?result=unsaid' : '#/events?phase=upcoming']; }),
     d.new_comments?.length && [d.new_comments.length, `${d.new_comments.length === 1 ? 'observation has' : 'observations have'} a new comment from the coach`, `#/observations?id=${d.new_comments[0]}`],
     d.social_due && [0, 'social media updates this week', '#/social'],
   ].filter(Boolean);
@@ -87,7 +90,8 @@ const section = (title, body, link) => html`<section class="card"><header class=
 
 export async function render(el, c) {
   const locationId = c.query.location_id || '';
-  const [d, locations] = await Promise.all([api.get(`/dashboard${qs({ location_id: locationId })}`), api.get('/locations')]);
+  const report = c.can('pay.manage'); const getTeam = (period) => api.get(`/coach-reports${qs({ period })}`);
+  const [d, locations, team] = await Promise.all([api.get(`/dashboard${qs({ location_id: locationId })}`), api.get('/locations'), report ? getTeam(c.query.period) : null]);
   const k = d.kpis;
   const day = (extra) => `#/attendance${qs({ from: d.today, to: d.today, location_id: locationId, ...extra })}`;
   el.innerHTML = String(html`
@@ -105,6 +109,7 @@ export async function render(el, c) {
       ${stat({ label: 'At events', value: k.on_event, href: day({ status: 'on_event' }) })}
       ${stat({ label: 'Attendance this month', value: fmtPct(k.month_attendance_pct), href: `#/reports${qs({ type: 'monthly', location_id: locationId })}` })}
     </div>
+    ${report ? html`<section class="card" data-team></section>` : ''}
     <div class="dash">
       <div class="dash__main">
         ${section('Today', board(d), html`<a class="link" href="${day({})}">Open attendance</a>`)}
@@ -122,6 +127,14 @@ export async function render(el, c) {
           <time class="muted small" title="${fmtDateTime(a.at)}">${fmtDateTime(a.at).startsWith(fmtDate(d.today)) ? fmtTime(a.at) : fmtDateTime(a.at).slice(0, 6)}</time></li>`)}</ul>` : html`<p class="muted flat">Check-ins and leave decisions show up here.</p>`)}
       </div>
     </div>`);
+  // Every coach for the chosen month or year: salary, days, children, tournaments, observations.
+  const drawTeam = (t) => { const box = $('[data-team]', el); const n = (s) => t.coaches.reduce((k, x) => k + x.months.filter((m) => m.state === s).length, 0); const to = (o) => `#/coach-reports${qs({ period: t.period, ...o })}`;
+    box.innerHTML = String(html`<header class="card__head team-head"><h2 class="card__title">Coaches, ${t.label}</h2><span class="ev-btns">${periodSelect(t)}<a class="link" href="${to({})}">Full report and export</a></span></header>
+      <ul class="team-sum"><li><a href="${to({ salary: 'processed', show: 'months' })}"><b>${n('processed')}</b> ${n('processed') === 1 ? 'salary' : 'salaries'} processed</a></li><li><a href="${to({ salary: 'pending', show: 'months' })}"><b class="${n('pending') ? 'text-amber' : ''}">${n('pending')}</b> pending${n('pending') ? `, ${rupees(t.coaches.reduce((k, x) => k + x.pending_paise, 0))}` : ''}</a></li>
+        <li><a href="#/events?host=us"><b>${t.events.hosted}</b> tournament${t.events.hosted === 1 ? '' : 's'} hosted</a></li>${t.observers.map((o) => html`<li><a href="${to({ show: 'observers' })}"><b>${o.count}</b> observation${o.count === 1 ? '' : 's'} by ${o.name}</a></li>`)}</ul><div data-coaches></div>`);
+    coachTable($('[data-coaches]', box), t);
+    $('[data-period]', box).addEventListener('change', async (e) => { e.target.disabled = true; try { drawTeam(await getTeam(e.target.value)); } catch (err) { toast(err.message, 'error'); e.target.disabled = false; } }); };
+  if (team) drawTeam(team);
   applyWidths(el);
   $('[data-loc]', el)?.addEventListener('change', (e) => c.navigate(`/dashboard${qs({ location_id: e.target.value })}`));
 }

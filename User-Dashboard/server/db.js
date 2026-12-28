@@ -475,6 +475,29 @@ const MIGRATIONS = [
      going INTEGER NOT NULL CHECK (going IN (0,1)), note TEXT NOT NULL DEFAULT '' CHECK (length(note) <= 300), at TEXT NOT NULL, PRIMARY KEY (event_id, employee_id)
    );
    INSERT OR IGNORE INTO event_plans (event_id, manager_id, reminded_on) SELECT id, (SELECT user_id FROM social_plan WHERE id = 1), date('now') FROM events;`,
+  // 18: who hosts an event, its main coach and whether it took place; responsibilities; salaries marked as processed.
+  `CREATE TABLE IF NOT EXISTS event_info (
+     event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+     hosted INTEGER NOT NULL DEFAULT 0 CHECK (hosted IN (0,1)),
+     lead_id INTEGER REFERENCES employees(id) ON DELETE SET NULL,
+     outcome TEXT CHECK (outcome IN ('held','cancelled'))
+   );
+   INSERT OR IGNORE INTO event_info (event_id) SELECT id FROM events;
+   INSERT OR IGNORE INTO event_checklist (event_id, side, title) SELECT p.event_id, 'admin', t.title FROM event_plans p, (SELECT 'Transport informed' AS title UNION ALL SELECT 'Food vendor informed') t WHERE p.close1_at IS NULL OR p.close2_at IS NULL;
+   CREATE TABLE IF NOT EXISTS event_notices (
+     event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE, kind TEXT NOT NULL, sent_at TEXT NOT NULL, PRIMARY KEY (event_id, kind)
+   );
+   CREATE TABLE IF NOT EXISTS duties (
+     id INTEGER PRIMARY KEY AUTOINCREMENT, employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+     event_id INTEGER REFERENCES events(id) ON DELETE CASCADE, title TEXT NOT NULL CHECK (length(title) BETWEEN 2 AND 120),
+     note TEXT NOT NULL DEFAULT '' CHECK (length(note) <= 500), due_date TEXT,
+     created_by INTEGER REFERENCES users(id) ON DELETE SET NULL, created_at TEXT NOT NULL, done_at TEXT
+   );
+   CREATE INDEX IF NOT EXISTS duties_of ON duties(employee_id);
+   CREATE TABLE IF NOT EXISTS pay_processed (
+     employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE, month TEXT NOT NULL, amount_paise INTEGER NOT NULL,
+     processed_by INTEGER REFERENCES users(id) ON DELETE SET NULL, processed_at TEXT NOT NULL, PRIMARY KEY (employee_id, month)
+   );`,
 ];
 
 function openDb(file) {

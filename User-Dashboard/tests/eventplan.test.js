@@ -79,7 +79,7 @@ test('an event closes only after its last day, with all money back, by two peopl
   const s = await setUp(); const { hitesh, swati, u, plan } = s;
   await hitesh.post(`${u}/close`).expect(409); s.at('2026-12-22T06:00:00Z');
   await hitesh.post(`${u}/returns`).send({ person: 'other', other_name: 'A Parent', amount: '200', due_date: '2026-12-21' }).expect(201); await hitesh.post(`${u}/close`).expect(409);
-  assert.deepEqual((await hitesh.get('/api/dashboard')).body.event_todo, { overdue: [s.id], approve: [] });
+  assert.deepEqual((await hitesh.get('/api/dashboard')).body.event_todo, { overdue: [s.id], approve: [], budget: [], confirm: [], checklist: [] });
   await hitesh.post(`${u}/returns/${(await plan()).returns[0].id}/payments`).send({ how: 'full', paid_on: '2026-12-22' }).expect(201);
   assert.equal((await hitesh.post(`${u}/close`).expect(200)).body.closed, false); await hitesh.post(`${u}/close`).expect(409); assert.deepEqual((await swati.get('/api/dashboard')).body.event_todo.approve, [s.id]);
   await hitesh.post(`${u}/checklist`).send({ side: 'admin', title: 'Late change' }).expect(201); assert.equal((await plan()).closing.first, null); // a change clears the approval

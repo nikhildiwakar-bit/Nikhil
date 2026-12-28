@@ -21,9 +21,9 @@ module.exports = function calendarRoutes(api, ctx) {
     const items = [];
 
     if (!all || req.perms.has('events.manage')) {
-      for (const e of db.prepare(`SELECT ev.*, (SELECT COUNT(*) FROM event_members x WHERE x.event_id = ev.id) AS going FROM events ev
+      for (const e of db.prepare(`SELECT ev.*, i.outcome, l.full_name AS lead_name, (SELECT COUNT(*) FROM event_members x WHERE x.event_id = ev.id) AS going FROM events ev LEFT JOIN event_info i ON i.event_id = ev.id LEFT JOIN employees l ON l.id = i.lead_id
         WHERE ev.start_date <= ? AND ev.end_date >= ? ${all ? '' : 'AND EXISTS (SELECT 1 FROM event_members m WHERE m.event_id = ev.id AND m.employee_id = ?)'}`).all(to, from, ...(all ? [] : [me]))) {
-        items.push({ type: 'event', id: e.id, title: e.name, detail: [e.venue, all ? `${e.going} coach${e.going === 1 ? '' : 'es'}` : ''].filter(Boolean).join(' · '), from: e.start_date, to: e.end_date });
+        items.push({ type: 'event', id: e.id, title: e.name, detail: [e.venue, e.outcome === 'cancelled' ? 'not taking place' : '', e.lead_name ? `in charge: ${e.lead_name}` : '', all ? `${e.going} coach${e.going === 1 ? '' : 'es'}` : ''].filter(Boolean).join(' · '), from: e.start_date, to: e.end_date });
       }
     }
     if (!all || req.perms.has('leave.approve')) {

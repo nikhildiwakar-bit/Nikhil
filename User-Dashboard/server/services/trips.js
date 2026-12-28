@@ -11,7 +11,7 @@ const openTrip = (db, employeeId) => db.prepare(`
 const startableEvents = (db, employeeId, today) => db.prepare(`
   SELECT ev.id, ev.name, ev.kind, ev.venue, ev.start_date, ev.end_date
   FROM events ev JOIN event_members m ON m.event_id = ev.id AND m.employee_id = ?
-  WHERE ev.end_date >= ? AND ev.start_date <= ?
+  WHERE ev.end_date >= ? AND ev.start_date <= ? AND NOT EXISTS (SELECT 1 FROM event_info i WHERE i.event_id = ev.id AND i.outcome = 'cancelled')
     AND NOT EXISTS (SELECT 1 FROM event_trips t WHERE t.event_id = ev.id AND t.employee_id = m.employee_id)
   ORDER BY ev.start_date`).all(employeeId, today, addDays(today, 1));
 
@@ -19,6 +19,6 @@ const startableEvents = (db, employeeId, today) => db.prepare(`
 const upcomingEvents = (db, employeeId, today) => db.prepare(`
   SELECT ev.id, ev.name, ev.kind, ev.venue, ev.start_date, ev.end_date
   FROM events ev JOIN event_members m ON m.event_id = ev.id AND m.employee_id = ?
-  WHERE ev.start_date > ? ORDER BY ev.start_date LIMIT 5`).all(employeeId, addDays(today, 1));
+  WHERE ev.start_date > ? AND NOT EXISTS (SELECT 1 FROM event_info i WHERE i.event_id = ev.id AND i.outcome = 'cancelled') ORDER BY ev.start_date LIMIT 5`).all(employeeId, addDays(today, 1));
 
 module.exports = { openTrip, startableEvents, upcomingEvents };

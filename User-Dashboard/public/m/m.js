@@ -1,6 +1,7 @@
 // Employee phone app: Today (geofenced check-in/out), History, Leave, Me.
 import { pagePay } from './pay.js';
 import { pageObservations } from './observations.js';
+import { pageDuties } from './duties.js';
 import { pageEvent } from './event.js';
 import { rupees } from '/js/pay.js';
 import { api, qs, setUnauthorizedHandler } from '/js/api.js';
@@ -121,7 +122,7 @@ function renderShell() {
   route();
 }
 
-const PAGES = { today: pageToday, students: (el, q) => pageStudents(el, q, route), 'students-report': pageStudentReport, history: pageHistory, calendar: (el, q) => pageCalendar(el, q, app.me.user.employee.id), leave: pageLeave, pay: pagePay, observations: pageObservations, event: pageEvent, me: pageMe };
+const PAGES = { today: pageToday, students: (el, q) => pageStudents(el, q, route), 'students-report': pageStudentReport, history: pageHistory, calendar: (el, q) => pageCalendar(el, q, app.me.user.employee.id), leave: pageLeave, pay: pagePay, observations: pageObservations, event: pageEvent, duties: pageDuties, me: pageMe };
 let token = 0;
 async function route() {
   if (!$('#m-main')) return;
@@ -194,6 +195,7 @@ async function pageToday(el) {
     <header class="t-top"><div><p>${greet}</p><h1>${u.employee.full_name}</h1></div><a href="#me" aria-label="My profile">${avatar(u.employee, 't-face')}</a></header>
     ${t.new_observations.map((o) => html`<a class="t-lock" href="#observations?id=${o.id}"><strong>${o.seen ? 'New comment on your observation' : 'New observation of your session'}</strong><span>${fmtDate(o.obs_date)}, ${o.place} · by ${o.observer_name || 'an admin'}. Tap to read.</span></a>`)}
     ${t.events_to_fill.map((ev) => html`<a class="t-lock" href="#event?id=${ev.id}"><strong>${ev.name}: fill your checklist</strong><span>${ev.venue ? `${ev.venue}, ` : ''}${fmtDate(ev.start_date)} to ${fmtDate(ev.end_date)}. Say if you are going.</span></a>`)}
+    ${t.duties.length ? html`<a class="t-lock" href="#duties"><strong>${t.duties.length === 1 ? t.duties[0].title : `${t.duties.length} responsibilities for you`}</strong><span>${t.duties.length === 1 ? `Your responsibility${t.duties[0].event_name ? ` for ${t.duties[0].event_name}` : ''}${t.duties[0].due_date ? `, by ${fmtDate(t.duties[0].due_date)}` : ''}. Tap to open.` : `First: ${t.duties[0].title}. Tap to open.`}</span></a>` : ''}
     ${t.new_lock ? html`<a class="t-lock" href="#pay?month=${t.new_lock}"><strong>${fmtMonth(t.new_lock)} is locked</strong><span>Your attendance and pay for this month are final. Tap to see them.</span></a>` : ''}
     <section class="t-board">
       <div class="t-board__row"><p class="t-date"><strong>${new Intl.DateTimeFormat('en-GB', { timeZone: state.tz, weekday: 'long' }).format(new Date())}</strong>${fmtDate(t.today)}</p><p class="t-clock" data-clock aria-live="off"></p></div>
@@ -452,6 +454,7 @@ async function pageMe(el) {
       <div><dt>Location${e.location_names.length > 1 ? 's' : ''}</dt><dd>${e.location_names.join(' and ') || 'Any location'}</dd></div><div><dt>Shift</dt><dd>${e.week.length ? 'Follows the timetable' : e.shift_name || 'Organization default'}</dd></div>
       <div><dt>Email</dt><dd>${e.email}</dd></div><div><dt>Phone</dt><dd>${e.phone}</dd></div><div><dt>Joined</dt><dd>${fmtDate(e.joining_date)}</dd></div>
     </dl></section>
+    <ul class="m-card m-list"><li><a href="#duties"><strong>My responsibilities</strong><br><span class="muted small">Jobs given to you, with their dates</span></a><a class="btn btn--sm" href="#duties">Open</a></li></ul>
     ${app.me.permissions.includes('pay.own') ? html`<ul class="m-card m-list"><li><a href="#pay"><strong>My pay</strong><br><span class="muted small">Your hours, rate and pay for each month</span></a><a class="btn btn--sm" href="#pay">Open</a></li></ul>` : ''}
     ${app.me.permissions.includes('observations.own') ? html`<ul class="m-card m-list"><li><a href="#observations"><strong>My observations</strong><br><span class="muted small">What admins wrote about your sessions, and your comments</span></a><a class="btn btn--sm" href="#observations">Open</a></li></ul>` : ''}
     <section class="m-card"><h2 class="m-card__title">Install on your phone</h2><p class="small muted">Android (Chrome): menu ⋮ → <strong>Add to Home screen</strong>. iPhone (Safari): Share → <strong>Add to Home Screen</strong>. It then opens like an app.</p></section>

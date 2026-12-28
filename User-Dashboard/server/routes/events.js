@@ -25,6 +25,20 @@ module.exports = function eventRoutes(api, ctx) {
     for (const id of ids) if (!db.prepare('SELECT 1 FROM employees WHERE id = ?').get(id)) throw fieldErr({ member_ids: 'A selected coach was not found.' });
     return ids;
   };
+  // Who hosts it, and the main coach. A field left out keeps what is saved. The main coach is always one of the coaches going.
+  const aboutHost = (body, ids, before = { hosted: 0, lead_id: null }) => {
+    const v = validate(body, { hosted: { type: 'bool', default: !!before.hosted }, lead_id: { type: 'int', min: 1, label: 'Main in charge' } }); const lead = body.lead_id === undefined ? before.lead_id : v.lead_id;
+    if (lead && !db.prepare('SELECT 1 FROM employees WHERE id = ?').get(lead)) throw fieldErr({ lead_id: 'Choose a coach.' });
+    if (lead && !ids.includes(lead)) ids.push(lead);
+    return { hosted: v.hosted ? 1 : 0, lead_id: lead || null };
+  };
+  // The new main coach and every newly added coach hear about it on the phone.
+  async function tellTeam(id, v, lead, added) {
+    const when = `${plans.showDate(v.start_date)}${v.end_date !== v.start_date ? ` to ${plans.showDate(v.end_date)}` : ''}${v.venue ? `, ${v.venue}` : ''}`; if (v.end_date < todayLocal(ctx)) return { told: 0, people: 0 };
+    const people = [...new Set([lead, ...added].filter(Boolean))];
+    const done = await Promise.all(people.map((e) => ctx.tellCoach(e, { kind: `event-${id}`, url: `/m/#event?id=${id}`, title: e === lead ? `You are the main in charge of ${v.name}` : `You are on the team for ${v.name}`, body: `${when}. Tap to say if you are going and fill your checklist.` })));
+    return { told: done.filter(Boolean).length, people: people.length };
+  }
   const checkDates = (v) => { if (v.end_date < v.start_date) throw fieldErr({ end_date: 'The end date cannot be before the start date.' }); };
   const phase = (ev, today) => (today < ev.start_date ? 'upcoming' : today > ev.end_date ? 'completed' : 'ongoing');
 
@@ -39,7 +53,7 @@ module.exports = function eventRoutes(api, ctx) {
     const about = (ev) => { // money only for Super Admins; a coach gets neither
       if (!manage) return {};
       const s = plans.summary(ctx, ev.id, req.perms.has('events.money'));
-      return { closed: s.closed, pending: s.pending, players_going: s.players_going, ...(req.perms.has('events.money') ? { approved_paise: s.money.approved_paise, used_paise: s.money.used_paise, to_come_paise: s.money.to_come_paise, overdue: s.returns.some((r) => r.state === 'overdue'), mine: s.plan.manager_id === req.user.id, manager_name: s.plan.manager_name } : {}) };
+      return { hosted: !!s.info.hosted, lead_name: s.info.lead_name, outcome: s.info.outcome, closed: s.closed, pending: s.pending, players_going: s.players_going, ...(req.perms.has('events.money') ? { approved_paise: s.money.approved_paise, used_paise: s.money.used_paise, to_come_paise: s.money.to_come_paise, overdue: s.returns.some((r) => r.state === 'overdue'), mine: s.plan.manager_id === req.user.id, manager_name: s.plan.manager_name } : {}) };
     };
     res.json(rows.map((ev) => ({
       ...ev, phase: phase(ev, today), ...about(ev),
@@ -57,12 +71,13 @@ module.exports = function eventRoutes(api, ctx) {
       FROM event_members m JOIN employees e ON e.id = m.employee_id
       LEFT JOIN event_trips t ON t.event_id = m.event_id AND t.employee_id = m.employee_id
       WHERE m.event_id = ? ORDER BY e.full_name COLLATE NOCASE`).all(ev.id);
-    res.json({ ...ev, phase: phase(ev, todayLocal(ctx)), members });
+    const info = plans.infoOf(db, ev.id);
+    res.json({ ...ev, hosted: !!info.hosted, lead_id: info.lead_id, lead_name: info.lead_name, outcome: info.outcome, phase: phase(ev, todayLocal(ctx)), members });
   });
 
-  api.post('/events', can('events.manage'), (req, res) => {
+  api.post('/events', can('events.manage'), async (req, res, next) => { try {
     const v = validate(req.body, spec); checkDates(v);
-    const ids = memberIds(req.body);
+    const ids = memberIds(req.body); const host = aboutHost(req.body, ids);
     const id = tx(db, () => {
       const r = db.prepare('INSERT INTO events (name, kind, venue, start_date, end_date, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
         .run(v.name, v.kind, v.venue, v.start_date, v.end_date, v.notes, nowIso());
@@ -70,18 +85,19 @@ module.exports = function eventRoutes(api, ctx) {
       for (const e of ids) db.prepare('INSERT INTO event_members (event_id, employee_id) VALUES (?, ?)').run(id, e);
       db.prepare('INSERT INTO event_plans (event_id, manager_id, reminded_on) VALUES (?, ?, ?)').run(id, plans.defaultManager(db), todayLocal(ctx));
       plans.addStarter(db, id);
-      ctx.audit(req, 'create', 'event', id, null, { ...v, member_ids: ids });
+      db.prepare('INSERT INTO event_info (event_id, hosted, lead_id) VALUES (?, ?, ?)').run(id, host.hosted, host.lead_id);
+      ctx.audit(req, 'create', 'event', id, null, { ...v, ...host, member_ids: ids });
       return id;
     });
-    res.status(201).json({ id });
-  });
+    res.status(201).json({ id, ...(await tellTeam(id, v, host.lead_id, ids)) });
+  } catch (e) { next(e); } });
 
-  api.put('/events/:id', can('events.manage'), (req, res) => {
+  api.put('/events/:id', can('events.manage'), async (req, res, next) => { try {
     const before = db.prepare('SELECT * FROM events WHERE id = ?').get(req.params.id);
     if (!before) throw new HttpError(404, 'Event not found.');
     if (plans.isClosed(plans.planOf(db, before.id))) throw new HttpError(409, 'This event is closed. Reopen it to make changes.');
     const v = validate(req.body, spec); checkDates(v);
-    const ids = memberIds(req.body);
+    const ids = memberIds(req.body); const was = plans.infoOf(db, before.id); const host = aboutHost(req.body, ids, was); let added = [];
     tx(db, () => {
       const current = db.prepare('SELECT employee_id FROM event_members WHERE event_id = ?').all(before.id).map((r) => r.employee_id);
       for (const e of current.filter((x) => !ids.includes(x))) {
@@ -92,14 +108,15 @@ module.exports = function eventRoutes(api, ctx) {
         db.prepare('DELETE FROM event_replies WHERE event_id = ? AND employee_id = ?').run(before.id, e);
         db.prepare('DELETE FROM event_ticks WHERE employee_id = ? AND item_id IN (SELECT id FROM event_checklist WHERE event_id = ?)').run(e, before.id);
       }
-      for (const e of ids.filter((x) => !current.includes(x))) db.prepare('INSERT INTO event_members (event_id, employee_id) VALUES (?, ?)').run(before.id, e);
+      added = ids.filter((x) => !current.includes(x)); db.prepare('UPDATE event_info SET hosted = ?, lead_id = ? WHERE event_id = ?').run(host.hosted, host.lead_id, before.id);
+      for (const e of added) db.prepare('INSERT INTO event_members (event_id, employee_id) VALUES (?, ?)').run(before.id, e);
       db.prepare('UPDATE events SET name=?, kind=?, venue=?, start_date=?, end_date=?, notes=? WHERE id=?')
         .run(v.name, v.kind, v.venue, v.start_date, v.end_date, v.notes, before.id);
       db.prepare('UPDATE event_plans SET close1_at = NULL, close1_by = NULL, close2_at = NULL, close2_by = NULL WHERE event_id = ?').run(before.id);
-      ctx.audit(req, 'update', 'event', before.id, before, { ...v, member_ids: ids });
+      ctx.audit(req, 'update', 'event', before.id, before, { ...v, ...host, member_ids: ids });
     });
-    res.json({ ok: true });
-  });
+    res.json({ ok: true, ...(await tellTeam(before.id, v, host.lead_id !== was.lead_id ? host.lead_id : null, added)) });
+  } catch (e) { next(e); } });
 
   // ---------- Self: press In when you leave, Out when you are back ----------
   api.post('/events/:id/start', can('attendance.self'), (req, res) => {
@@ -107,6 +124,7 @@ module.exports = function eventRoutes(api, ctx) {
     const empId = req.user.employee_id;
     const ev = db.prepare('SELECT * FROM events WHERE id = ?').get(req.params.id);
     if (!ev || !db.prepare('SELECT 1 FROM event_members WHERE event_id = ? AND employee_id = ?').get(ev.id, empId)) throw new HttpError(404, 'This event is not assigned to you.');
+    if (plans.infoOf(db, ev.id).outcome === 'cancelled') throw new HttpError(409, 'This event is not taking place.');
     const today = todayLocal(ctx);
     if (today < addDays(ev.start_date, -1)) throw new HttpError(409, `This event starts on ${ev.start_date}. You can start travel the day before.`);
     assertOpen(db, today);

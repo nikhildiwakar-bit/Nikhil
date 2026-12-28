@@ -6,7 +6,7 @@ const { permissionsFor } = require('../rbac');
 const { sendToUser } = require('./reminders');
 
 const STARTER = {
-  admin: ['Entry form and fee sent', 'Travel tickets booked', 'Stay booked', 'Food arranged', 'Jerseys and discs ready', 'Parents informed'],
+  admin: ['Entry form and fee sent', 'Travel tickets booked', 'Transport informed', 'Stay booked', 'Food vendor informed', 'Jerseys and discs ready', 'Parents informed'],
   coach: ['I have the final player list', 'I have parents’ phone numbers', 'First-aid kit packed', 'Discs and kit packed', 'Players know the reporting time'],
 };
 const today = (ctx) => toLocal(ctx.now(), ctx.tz()).date;
@@ -16,13 +16,19 @@ const showDate = (d) => `${d.slice(8)}-${MONTHS[Number(d.slice(5, 7)) - 1]}-${d.
 
 const planOf = (db, id) => db.prepare(`SELECT p.*, m.display_name AS manager_name, a.display_name AS close1_name, b.display_name AS close2_name
   FROM event_plans p LEFT JOIN users m ON m.id = p.manager_id LEFT JOIN users a ON a.id = p.close1_by LEFT JOIN users b ON b.id = p.close2_by WHERE p.event_id = ?`).get(id);
+const infoOf = (db, id) => db.prepare('SELECT i.*, e.full_name AS lead_name FROM event_info i LEFT JOIN employees e ON e.id = i.lead_id WHERE i.event_id = ?').get(id);
+// The budget is made a week before an event we host, and a month before one we travel to.
+const budgetDue = (ev, info) => addDays(ev.start_date, info.hosted ? -7 : -30);
 const isClosed = (p) => !!(p && p.close1_at && p.close2_at);
 
 // The last event's person in charge, else whoever looks after social media.
 const defaultManager = (db) => db.prepare(`SELECT id FROM (SELECT p.manager_id AS id, p.event_id AS n FROM event_plans p UNION ALL SELECT user_id, 0 FROM social_plan)
   WHERE id IN (SELECT id FROM users WHERE active = 1 AND role = 'super_admin') ORDER BY n DESC LIMIT 1`).get()?.id ?? null;
 
+// A new event starts with the checklist of the last one, so an item added once stays; the first event gets the usual list.
 function addStarter(db, eventId) {
+  const last = db.prepare('SELECT MAX(event_id) id FROM event_checklist WHERE event_id <> ?').get(eventId).id;
+  if (last) { db.prepare('INSERT OR IGNORE INTO event_checklist (event_id, side, title) SELECT ?, side, title FROM event_checklist WHERE event_id = ? ORDER BY id').run(eventId, last); return; }
   for (const [side, titles] of Object.entries(STARTER)) for (const t of titles) db.prepare('INSERT OR IGNORE INTO event_checklist (event_id, side, title) VALUES (?, ?, ?)').run(eventId, side, t);
 }
 
@@ -54,7 +60,10 @@ function summary(ctx, id, money = true) {
   const returns = returnsOf(db, id, now); const m = moneyOf(db, plan, returns);
   const of = (a, b) => `${a} of ${b}`; const signed = pg.filter((p) => p.signed_on).length; const done = list.filter((i) => i.done_at).length;
   const answered = coaches.filter((c) => c.going != null).length; const filled = coaches.filter((c) => c.filled).length;
+  const info = infoOf(db, id); const ev = db.prepare('SELECT start_date FROM events WHERE id = ?').get(id); const due = budgetDue(ev, info); const made = plan.planned_paise != null || m.approved_paise != null;
   const steps = [
+    ['host', 'Main in charge chosen', !!info.lead_id, info.lead_name || 'Not chosen'],
+    money && ['budget', 'Budget made in time', made, made ? inr(plan.planned_paise ?? m.approved_paise) : due < now ? `Was due ${showDate(due)}` : `Make by ${showDate(due)}`],
     money && ['budget', 'Pre-budget approved', m.approved_paise != null, m.approved_paise != null ? inr(m.approved_paise) : 'Not approved yet'],
     money && ['budget', 'Budget sheet link added', !!plan.sheet_url, plan.sheet_url ? 'Added' : 'Not added'],
     ['coaches', 'Every coach has said if they are going', coaches.length > 0 && answered === coaches.length, of(answered, coaches.length)],
@@ -63,8 +72,9 @@ function summary(ctx, id, money = true) {
     ['players', 'Signatures taken from players going', pg.length > 0 && signed === pg.length, of(signed, pg.length)],
     ['checklist', 'Organiser’s checklist done', list.length > 0 && done === list.length, of(done, list.length)],
     money && ['returns', 'All money is back', m.to_come_paise === 0, returns.length ? (m.to_come_paise ? `${inr(m.to_come_paise)} to come` : `${inr(m.received_paise)} received`) : 'Nothing to take back'],
+    ['host', 'Confirmed if it took place', !!info.outcome, info.outcome === 'held' ? 'Took place' : info.outcome ? 'Did not take place' : 'Not confirmed'],
   ].filter(Boolean).map(([section, label, ok, detail]) => ({ section, label, done: ok, detail }));
-  return { plan, closed: isClosed(plan), coaches, going: going.length, players_going: pg.length, returns, money: m, steps, pending: steps.filter((s) => !s.done).length };
+  return { plan, info, budget_due: due, closed: isClosed(plan), coaches, going: going.length, players_going: pg.length, returns, money: m, steps, pending: steps.filter((s) => !s.done).length };
 }
 
 // While an event is open the person in charge hears about it every 7 days (or 10 or 15), between 10:00 and 21:00.
@@ -87,4 +97,20 @@ async function runEventReminders(ctx) {
   return sent;
 }
 
-module.exports = { STARTER, planOf, isClosed, defaultManager, addStarter, returnsOf, moneyOf, coachesOf, summary, runEventReminders, today };
+// Tells the person in charge that the budget has to be made: 3 days before its date, and once more when the date has passed.
+async function runBudgetNotices(ctx) {
+  const { db } = ctx; const { date, minutes } = toLocal(ctx.now(), ctx.tz()); let sent = 0;
+  if (minutes < 600 || minutes >= 1260) return 0;
+  for (const p of db.prepare(`SELECT p.*, ev.name, ev.start_date, u.role FROM event_plans p JOIN events ev ON ev.id = p.event_id JOIN users u ON u.id = p.manager_id AND u.active = 1
+      WHERE p.planned_paise IS NULL AND p.approved_paise IS NULL AND ev.start_date >= ?`).all(date)) {
+    const info = infoOf(db, p.event_id); const due = budgetDue(p, info);
+    if (info.outcome || isClosed(p) || date < addDays(due, -3) || !permissionsFor(db, p.role).includes('events.money')) continue;
+    const kind = date > due ? 'budget-late' : 'budget-soon';
+    if (db.prepare('SELECT 1 FROM event_notices WHERE event_id = ? AND kind = ?').get(p.event_id, kind)) continue;
+    const reached = await sendToUser(ctx, p.manager_id, { kind: `budget-${p.event_id}`, url: `/#/events/${p.event_id}?show=budget`, ttl: 86400, title: `Make the budget for ${p.name}`, body: date > due ? `It was due on ${showDate(due)}. The event starts on ${showDate(p.start_date)}.` : `It is due by ${showDate(due)}.` });
+    if (reached) { db.prepare('INSERT OR IGNORE INTO event_notices (event_id, kind, sent_at) VALUES (?, ?, ?)').run(p.event_id, kind, new Date(ctx.now()).toISOString()); sent += 1; }
+  }
+  return sent;
+}
+
+module.exports = { infoOf, budgetDue, showDate, runBudgetNotices, STARTER, planOf, isClosed, defaultManager, addStarter, returnsOf, moneyOf, coachesOf, summary, runEventReminders, today };

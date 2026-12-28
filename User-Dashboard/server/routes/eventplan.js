@@ -49,18 +49,27 @@ module.exports = function eventPlanRoutes(api, ctx) {
     const ev = event(req); const rich = req.perms.has('events.money'); const s = plans.summary(ctx, ev.id, rich); const p = s.plan;
     const names = new Map(db.prepare('SELECT id, full_name FROM employees').all().map((e) => [e.id, e.full_name]));
     res.json({
-      today: today(), closed: s.closed, steps: s.steps, pending: s.pending, manager_name: p.manager_name, players_final_at: p.players_final_at, players_going: s.players_going, coaches_going: s.going,
+      today: today(), closed: s.closed, info: { hosted: !!s.info.hosted, lead_id: s.info.lead_id, lead_name: s.info.lead_name, outcome: s.info.outcome, started: today() >= ev.start_date }, duties: db.prepare('SELECT d.id, d.title, d.note, d.due_date, d.done_at, e.full_name FROM duties d JOIN employees e ON e.id = d.employee_id WHERE d.event_id = ? ORDER BY d.done_at IS NOT NULL, d.id').all(ev.id), steps: s.steps, pending: s.pending, manager_name: p.manager_name, players_final_at: p.players_final_at, players_going: s.players_going, coaches_going: s.going,
       coaches: s.coaches, players: db.prepare(`SELECT p.id, p.full_name, p.student_id, p.status, p.signed_on, e.full_name AS coach_name FROM event_players p LEFT JOIN students s ON s.id = p.student_id LEFT JOIN employees e ON e.id = s.employee_id WHERE p.event_id = ? ORDER BY p.full_name COLLATE NOCASE`).all(ev.id),
       checklist: db.prepare('SELECT c.id, c.side, c.title, c.done_at, u.display_name AS done_by FROM event_checklist c LEFT JOIN users u ON u.id = c.done_by WHERE c.event_id = ? ORDER BY c.id').all(ev.id)
         .map((c) => ({ ...c, coaches: c.side === 'coach' ? db.prepare('SELECT employee_id FROM event_ticks WHERE item_id = ?').all(c.id).map((t) => names.get(t.employee_id)) : [] })),
       ...(rich ? {
-        money: s.money, budget: { planned_paise: p.planned_paise, approved_paise: p.approved_paise, approved_by: p.approved_by, approved_on: p.approved_on, sheet_url: p.sheet_url }, manager_id: p.manager_id, remind_days: p.remind_days, next_reminder: addDays(p.reminded_on, p.remind_days),
+        money: s.money, budget_due: s.budget_due, budget: { planned_paise: p.planned_paise, approved_paise: p.approved_paise, approved_by: p.approved_by, approved_on: p.approved_on, sheet_url: p.sheet_url }, manager_id: p.manager_id, remind_days: p.remind_days, next_reminder: addDays(p.reminded_on, p.remind_days),
         managers: db.prepare("SELECT id, display_name FROM users WHERE active = 1 AND role = 'super_admin' ORDER BY display_name COLLATE NOCASE").all(),
         expenses: db.prepare('SELECT id, title, category, amount_paise, spent_on FROM event_expenses WHERE event_id = ? ORDER BY spent_on, id').all(ev.id),
         returns: s.returns.map((r) => ({ ...r, payments: db.prepare('SELECT y.id, y.amount_paise, y.paid_on, u.display_name AS noted_by FROM event_return_payments y LEFT JOIN users u ON u.id = y.noted_by WHERE y.return_id = ? ORDER BY y.id').all(r.id) })),
-        closing: { first: p.close1_at && { at: p.close1_at, name: p.close1_name }, second: p.close2_at && { at: p.close2_at, name: p.close2_name }, mine: p.manager_id === req.user.id ? 'first' : 'second', ended: today() >= ev.end_date },
+        closing: { first: p.close1_at && { at: p.close1_at, name: p.close1_name }, second: p.close2_at && { at: p.close2_at, name: p.close2_name }, mine: p.manager_id === req.user.id ? 'first' : 'second', ended: today() >= ev.end_date || s.info.outcome === 'cancelled' },
       } : {}),
     });
+  });
+
+  // Did it take place? held = yes, cancelled = no, empty = not said yet.
+  api.put('/events/:id(\\d+)/outcome', manage, (req, res) => {
+    const ev = openEvent(req); const b = plans.infoOf(db, ev.id); const { outcome } = validate(req.body, { outcome: { type: 'enum', values: ['held', 'cancelled'], label: 'Result' } });
+    if (outcome === 'held' && today() < ev.start_date) throw new HttpError(409, 'The event has not started yet.');
+    if (outcome === 'cancelled' && db.prepare('SELECT 1 FROM event_trips WHERE event_id = ?').get(ev.id)) throw new HttpError(409, 'A coach has event duty recorded for this event, so it took place.');
+    change(req, ev, 'outcome', 'event', { outcome: b.outcome }, { outcome }, () => db.prepare('UPDATE event_info SET outcome = ? WHERE event_id = ?').run(outcome, ev.id));
+    res.json({ ok: true });
   });
 
   // ---------- Budget ----------
@@ -76,7 +85,7 @@ module.exports = function eventPlanRoutes(api, ctx) {
   // Who looks after the event, and how often they are reminded.
   api.put('/events/:id(\\d+)/manager', money, (req, res) => {
     const ev = openEvent(req); const b = plans.planOf(db, ev.id);
-    const v = validate(req.body, { manager_id: { type: 'int', required: true, min: 1, label: 'Person in charge' }, remind_days: { type: 'int', required: true, min: 7, max: 15, label: 'Reminder' } });
+    const v = validate(req.body, { manager_id: { type: 'int', required: true, min: 1, label: 'Who follows up' }, remind_days: { type: 'int', required: true, min: 7, max: 15, label: 'Reminder' } });
     if (![7, 10, 15].includes(v.remind_days)) throw fieldErr({ remind_days: 'Choose 7, 10 or 15 days.' });
     if (!db.prepare("SELECT 1 FROM users WHERE id = ? AND active = 1 AND role = 'super_admin'").get(v.manager_id)) throw fieldErr({ manager_id: 'Choose a Super Admin.' });
     change(req, ev, 'update', 'event', { manager_id: b.manager_id, remind_days: b.remind_days }, v, () => db.prepare('UPDATE event_plans SET manager_id = ?, remind_days = ? WHERE event_id = ?').run(v.manager_id, v.remind_days, ev.id));
@@ -234,7 +243,7 @@ module.exports = function eventPlanRoutes(api, ctx) {
   }
   api.get('/events/:id(\\d+)/mine', self, (req, res) => {
     const { ev, emp, plan } = mine(req); const c = plans.coachesOf(db, ev.id).find((x) => x.employee_id === emp);
-    res.json({ id: ev.id, name: ev.name, kind: ev.kind, venue: ev.venue, start_date: ev.start_date, end_date: ev.end_date, notes: ev.notes, closed: plans.isClosed(plan), going: c.going, note: c.note, filled: c.filled,
+    res.json({ id: ev.id, name: ev.name, kind: ev.kind, venue: ev.venue, start_date: ev.start_date, end_date: ev.end_date, notes: ev.notes, lead_name: plans.infoOf(db, ev.id).lead_name, in_charge: plans.infoOf(db, ev.id).lead_id === emp, cancelled: plans.infoOf(db, ev.id).outcome === 'cancelled', closed: plans.isClosed(plan), going: c.going, note: c.note, filled: c.filled,
       coaches: db.prepare('SELECT e.full_name FROM event_members m JOIN employees e ON e.id = m.employee_id WHERE m.event_id = ? ORDER BY e.full_name COLLATE NOCASE').all(ev.id).map((e) => e.full_name),
       players_going: db.prepare("SELECT COUNT(*) c FROM event_players WHERE event_id = ? AND status = 'going'").get(ev.id).c, players_final: !!plan.players_final_at,
       my_players: db.prepare("SELECT p.full_name FROM event_players p JOIN students s ON s.id = p.student_id WHERE p.event_id = ? AND p.status = 'going' AND s.employee_id = ? ORDER BY p.full_name COLLATE NOCASE").all(ev.id, emp).map((p) => p.full_name),
@@ -258,7 +267,7 @@ module.exports = function eventPlanRoutes(api, ctx) {
   api.post('/events/:id(\\d+)/close', money, (req, res) => {
     const ev = openEvent(req); const p = plans.planOf(db, ev.id);
     if (!p.manager_id) throw new HttpError(409, 'Choose the person in charge first.');
-    if (today() < ev.end_date) throw new HttpError(409, 'The event stays open until its last day.');
+    if (today() < ev.end_date && plans.infoOf(db, ev.id).outcome !== 'cancelled') throw new HttpError(409, 'The event stays open until its last day.');
     const s = plans.summary(ctx, ev.id);
     if (s.money.to_come_paise) throw new HttpError(409, `Money is still to come back, so the event cannot be closed yet.`);
     const side = p.manager_id === req.user.id ? 'close1' : 'close2';
@@ -287,14 +296,18 @@ module.exports = function eventPlanRoutes(api, ctx) {
 
   // For the coach's Today page: events that still need their answer or checklist.
   ctx.eventsToFill = (emp) => db.prepare(`SELECT ev.id, ev.name, ev.start_date, ev.end_date, ev.venue FROM events ev JOIN event_members m ON m.event_id = ev.id WHERE m.employee_id = ? AND ev.end_date >= ? ORDER BY ev.start_date`).all(emp, today())
-    .filter((ev) => !plans.isClosed(plans.planOf(db, ev.id)) && !plans.coachesOf(db, ev.id).find((c) => c.employee_id === emp).filled);
+    .filter((ev) => plans.infoOf(db, ev.id).outcome !== 'cancelled' && !plans.isClosed(plans.planOf(db, ev.id)) && !plans.coachesOf(db, ev.id).find((c) => c.employee_id === emp).filled);
   // For the dashboard: events with overdue money, and ended events that wait for this person's approval.
   ctx.eventTodo = (userId) => {
-    const out = { overdue: [], approve: [] };
-    for (const p of db.prepare('SELECT p.*, ev.end_date FROM event_plans p JOIN events ev ON ev.id = p.event_id').all()) {
+    const out = { overdue: [], approve: [], budget: [], confirm: [], checklist: [] };
+    for (const p of db.prepare('SELECT p.*, ev.start_date, ev.end_date FROM event_plans p JOIN events ev ON ev.id = p.event_id').all()) {
       if (plans.isClosed(p)) continue; const r = plans.returnsOf(db, p.event_id, today());
       if (r.some((x) => x.state === 'overdue')) out.overdue.push(p.event_id);
-      if (p.end_date <= today() && !r.some((x) => x.left_paise > 0) && (p.manager_id === userId ? !p.close1_at : p.close1_at && !p.close2_at)) out.approve.push(p.event_id);
+      const info = plans.infoOf(db, p.event_id);
+      if (!info.outcome && p.planned_paise == null && p.approved_paise == null && p.start_date >= today() && today() >= addDays(plans.budgetDue(p, info), -3)) out.budget.push(p.event_id);
+      if (!info.outcome && p.end_date < today()) out.confirm.push(p.event_id);
+      if (!info.outcome && p.start_date >= today() && p.start_date <= addDays(today(), 14) && db.prepare("SELECT 1 FROM event_checklist WHERE event_id = ? AND side = 'admin' AND done_at IS NULL").get(p.event_id)) out.checklist.push(p.event_id);
+      if ((p.end_date <= today() || plans.infoOf(db, p.event_id).outcome === 'cancelled') && !r.some((x) => x.left_paise > 0) && (p.manager_id === userId ? !p.close1_at : p.close1_at && !p.close2_at)) out.approve.push(p.event_id);
     }
     return out;
   };
