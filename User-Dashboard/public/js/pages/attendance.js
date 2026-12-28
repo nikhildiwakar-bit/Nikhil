@@ -20,6 +20,7 @@ function correctionDialog(row, onSaved) {
         ${field({ name: 'check_in', label: 'Check-in', type: 'datetime-local', required: true, value: toLocalInput(row.check_in_at) || `${row.date}T09:00` })}
         ${field({ name: 'check_out', label: 'Check-out', type: 'datetime-local', value: toLocalInput(row.check_out_at), hint: 'Leave empty to keep the session open.' })}
       </div>
+      <div data-ext>${field({ name: 'external', label: 'External tournament or place', value: row.external || '', maxLength: 80, hint: 'Leave empty for a regular day.' })}</div>
       <p class="muted small">Times are in the organization's timezone. Status, late and early minutes are recalculated from the shift rules.</p>
       ${field({ name: 'reason', label: 'Reason', type: 'textarea', required: true, maxLength: 500, placeholder: 'e.g. Phone battery died; confirmed with the ground staff.', hint: 'Required. Saved in the audit log with the before and after values.' })}
       ${row.record_id ? html`<details class="history"><summary>Change history</summary><div data-history>Loading…</div></details>` : ''}`,
@@ -33,6 +34,7 @@ function correctionDialog(row, onSaved) {
   const sync = () => {
     const absent = $('[name=mode]:checked', m.form)?.value === 'absent';
     $$('[data-times] input', m.form).forEach((i) => { i.disabled = absent; });
+    $('[name=external]', m.form).disabled = absent;
     $('[data-times]', m.form).classList.toggle('is-disabled', absent);
   };
   m.form.addEventListener('change', (e) => { if (e.target.name === 'mode') sync(); });

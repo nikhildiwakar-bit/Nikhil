@@ -358,6 +358,17 @@ const MIGRATIONS = [
   `UPDATE locations SET radius_m = 15;`,
   // 12: external duty: a check-in away from the coach's own grounds, with the tournament or place typed in.
   `ALTER TABLE attendance_visits ADD COLUMN external TEXT CHECK (external IS NULL OR length(external) BETWEEN 3 AND 80);`,
+  // 13: hourly rates. Each counts from its date until the next one, in paise.
+  `CREATE TABLE IF NOT EXISTS pay_rates (
+     employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+     valid_from TEXT NOT NULL,
+     rate_paise INTEGER NOT NULL CHECK (rate_paise BETWEEN 100 AND 10000000),
+     set_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+     set_at TEXT NOT NULL,
+     PRIMARY KEY (employee_id, valid_from)
+   );
+   INSERT OR IGNORE INTO role_permissions (role, permission)
+     SELECT v.role, 'pay.own' FROM (SELECT 'employee' AS role UNION ALL SELECT 'hr_admin') v WHERE EXISTS (SELECT 1 FROM role_permissions);`,
 ];
 
 function openDb(file) {

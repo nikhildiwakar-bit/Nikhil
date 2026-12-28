@@ -1,4 +1,6 @@
 // Employee phone app: Today (geofenced check-in/out), History, Leave, Me.
+import { pagePay } from './pay.js';
+import { rupees } from '/js/pay.js';
 import { api, qs, setUnauthorizedHandler } from '/js/api.js';
 import { html, $, $$, state, field, formValues, clearErrors, showErrors, busy, toast, modal, confirmDialog,
   fmtDate, fmtTime, fmtMinutes, fmtPct, fmtMonth, badge, todayOrg, loading, errorState, emptyState, STATUS_LABEL, avatar, applyWidths } from '/js/ui.js';
@@ -117,14 +119,14 @@ function renderShell() {
   route();
 }
 
-const PAGES = { today: pageToday, students: (el, q) => pageStudents(el, q, route), 'students-report': pageStudentReport, history: pageHistory, calendar: (el, q) => pageCalendar(el, q, app.me.user.employee.id), leave: pageLeave, me: pageMe };
+const PAGES = { today: pageToday, students: (el, q) => pageStudents(el, q, route), 'students-report': pageStudentReport, history: pageHistory, calendar: (el, q) => pageCalendar(el, q, app.me.user.employee.id), leave: pageLeave, pay: pagePay, me: pageMe };
 let token = 0;
 async function route() {
   if (!$('#m-main')) return;
   stopWatch(); clearTimers();
   const [name, q = ''] = (location.hash.slice(1) || 'today').split('?');
   const key = PAGES[name] ? name : 'today';
-  $$('[data-tab]').forEach((a) => { const on = a.dataset.tab === (key === 'history' ? 'calendar' : key.split('-')[0]); a.classList.toggle('is-active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  $$('[data-tab]').forEach((a) => { const on = a.dataset.tab === (key === 'history' ? 'calendar' : key === 'pay' ? 'me' : key.split('-')[0]); a.classList.toggle('is-active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   const main = $('#m-main');
   const t = ++token;
   main.innerHTML = String(loading());
@@ -155,9 +157,10 @@ async function pageToday(el) {
   const day0 = todayOrg();
   const monday = addDay(day0, -((new Date(`${day0}T00:00:00Z`).getUTCDay() + 6) % 7));
   // The week and the students are extras: if one fails to load, check-in still works.
-  const [t, week, group] = await Promise.all([api.get('/attendance/me/today'),
+  const [t, week, group, pay] = await Promise.all([api.get('/attendance/me/today'),
     api.get(`/attendance${qs({ from: monday, to: day0, employee_id: app.me.user.employee.id })}`).then((x) => x.rows).catch(() => null),
-    app.me.permissions.includes('students.own') ? api.get('/students/mine').then((x) => x.students).catch(() => null) : null]);
+    app.me.permissions.includes('students.own') ? api.get('/students/mine').then((x) => x.students).catch(() => null) : null,
+    app.me.permissions.includes('pay.own') ? api.get('/pay/mine').catch(() => null) : null]);
   const r = t.record;
   const u = app.me.user;
   const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: state.tz, hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
@@ -203,6 +206,7 @@ async function pageToday(el) {
       ${n.total ? html`<a class="t-students" href="#students"><span class="t-split" aria-hidden="true"><i class="is-p" data-w="${(n.p / n.total) * 100}"></i><i class="is-a" data-w="${(n.a / n.total) * 100}"></i></span>
         <span class="t-nums"><span><b class="text-green">${n.p}</b>present</span><span><b class="text-red">${n.a}</b>absent</span><span><b>${n.total - n.p - n.a}</b>not marked</span><span><b>${n.total}</b>total</span></span></a>`
         : html`<p class="muted">Paste your list once, then mark P or A here every day.</p>`}</section>` : ''}
+    ${pay ? html`<section class="t-block"><h2>My pay this month <a href="#pay">Details</a></h2><a class="t-pay" href="#pay"><strong>${rupees(pay.amount_paise)}</strong><span class="muted">${fmtMinutes(pay.minutes)} coached${pay.rate_paise == null ? '. Rate not set yet' : ` at ${rupees(pay.rate_paise)} an hour`}</span></a></section>` : ''}
     ${week ? html`<section class="t-block"><h2>This week <a href="#calendar">Calendar</a></h2><ol class="t-week">${Array.from({ length: 7 }, (_, i) => { const d = addDay(monday, i); const w = week.find((x) => x.date === d);
       const mine = d === day0 && !w?.check_in_at && w?.status !== 'on_leave' && w?.status !== 'on_event' ? null : w;
       return html`<li class="${d === day0 ? 'is-today' : ''}"><span>${new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`))}</span><b class="${mine ? `is-${mine.status}` : ''}">${Number(d.slice(8))}</b><small>${mine ? { present: 'Present', half_day: 'Half', absent: 'Absent', on_leave: 'Leave', on_event: 'Event' }[mine.status] : d === day0 ? 'Today' : ''}</small></li>`; })}</ol></section>` : ''}
@@ -438,6 +442,7 @@ async function pageMe(el) {
       <div><dt>Location${e.location_names.length > 1 ? 's' : ''}</dt><dd>${e.location_names.join(' and ') || 'Any location'}</dd></div><div><dt>Shift</dt><dd>${e.week.length ? 'Follows the timetable' : e.shift_name || 'Organization default'}</dd></div>
       <div><dt>Email</dt><dd>${e.email}</dd></div><div><dt>Phone</dt><dd>${e.phone}</dd></div><div><dt>Joined</dt><dd>${fmtDate(e.joining_date)}</dd></div>
     </dl></section>
+    ${app.me.permissions.includes('pay.own') ? html`<ul class="m-card m-list"><li><a href="#pay"><strong>My pay</strong><br><span class="muted small">Your hours, rate and pay for each month</span></a><a class="btn btn--sm" href="#pay">Open</a></li></ul>` : ''}
     <section class="m-card"><h2 class="m-card__title">Install on your phone</h2><p class="small muted">Android (Chrome): menu ⋮ → <strong>Add to Home screen</strong>. iPhone (Safari): Share → <strong>Add to Home Screen</strong>. It then opens like an app.</p></section>
     <section class="m-card m-remind" data-reminders></section>
     <section class="m-card m-theme-row"><div><strong>Appearance</strong><br><span class="muted small">Dark or light, remembered on this phone.</span></div>${themeToggleButton()}</section>

@@ -140,3 +140,5 @@ button.m-chip { font: inherit; font-size: 13.5px; cursor: pointer; }
 .t-place { margin-bottom: 12px; } .t-place label { display: block; margin-bottom: 5px; font-size: 14px; font-weight: 600; }
 .t-place input { width: 100%; min-height: 48px; padding: 0 12px; border: 1px solid #7f92c6; border-radius: 8px; background: #fff; color: #18264d; font: inherit; font-size: 16px; }
 .t-place p { color: #ffc2c2; font-size: 14px; } .t-place p:not(:empty) { margin-top: 6px; }
+
+.t-pay { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; color: var(--text); } .t-pay strong { font: 600 30px/1.2 var(--display); font-variant-numeric: tabular-nums; } .t-pay:hover { text-decoration: none; }

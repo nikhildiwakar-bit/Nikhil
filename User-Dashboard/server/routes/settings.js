@@ -206,6 +206,7 @@ module.exports = function settingsRoutes(api, ctx) {
   // ---------- Audit log ----------
   api.get('/audit', can('audit.view'), (req, res) => {
     const where = []; const args = [];
+    if (!req.perms.has('pay.manage')) where.push("entity <> 'pay'"); // rates are for Super Admins only
     if (req.query.entity) { where.push('entity = ?'); args.push(String(req.query.entity)); }
     if (req.query.action) { where.push('action = ?'); args.push(String(req.query.action)); }
     if (req.query.q) { where.push('(user_name LIKE ? OR reason LIKE ? OR action LIKE ?)'); const q = `%${String(req.query.q).slice(0, 100)}%`; args.push(q, q, q); }

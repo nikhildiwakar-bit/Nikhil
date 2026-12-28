@@ -130,18 +130,14 @@ export const deleteStudent = ({ student, onSaved }) => confirmDialog({
 });
 
 // Tab-separated text pastes into Google Sheets as proper rows and columns.
-function sheetText(r) {
+export async function copyRows(rows) {
   const cell = (v) => { const s = String(v ?? '').replace(/[\t\r\n]+/g, ' '); return /^[=+@-]/.test(s) ? `'${s}` : s; };
-  const rows = [
+  try { await navigator.clipboard.writeText(rows.map((x) => x.map(cell).join('\t')).join('\n')); } catch { throw new Error('Could not copy here. Use Download Excel, then open the file in Google Sheets.'); }
+  return modal({ title: 'Copied', body: html`<p>Open a new Google Sheet, select the first cell and paste.</p><p><a class="btn btn--primary" href="https://sheets.new" target="_blank" rel="noopener noreferrer">Open Google Sheets</a></p>` });
+}
+export const copyForSheets = (r) => copyRows([
     ['Student', 'Gender', 'School', 'Coach', 'Present', 'Absent', 'Attendance', ...r.dates.map(fmtDate)],
     ...r.students.map((s) => [s.full_name + (s.removed ? ' (removed)' : ''), genderLabel(s.gender), s.school || '', s.coach_name, s.present, s.absent, s.pct == null ? '' : fmtPct(s.pct), ...r.dates.map((d) => s.marks[d] || '')]),
     [], ['Date', 'Coach', 'Present', 'Absent', 'Total marked'],
     ...r.days.map((d) => [fmtDate(d.date), d.coach_name, d.present, d.absent, d.present + d.absent]),
-  ];
-  return rows.map((x) => x.map(cell).join('\t')).join('\n');
-}
-
-export async function copyForSheets(report) {
-  try { await navigator.clipboard.writeText(sheetText(report)); } catch { throw new Error('Could not copy here. Use Download Excel, then open the file in Google Sheets.'); }
-  return modal({ title: 'Copied', body: html`<p>Open a new Google Sheet, select the first cell and paste.</p><p><a class="btn btn--primary" href="https://sheets.new" target="_blank" rel="noopener noreferrer">Open Google Sheets</a></p>` });
-}
+]);

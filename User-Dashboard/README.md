@@ -37,7 +37,7 @@ history. **Placeholders to replace:** each person's email and contact
 number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 58 tests: rules, students, reminders, geofence, API, permissions, constraints, exports
+npm test                 # 63 tests: rules, students, pay, reminders, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie
@@ -131,6 +131,17 @@ scripts/seed-demo.js
 On the phone a coach picks **Regular** (always the default) or **External** above the check-in button. External needs the tournament or place
 and accepts any position at any time, for check-in and check-out. The position is saved and admins see it on Attendance (Type: External).
 A day with external duty is Present, and regular sessions not attended that day are not counted as missed.
+
+## Pay
+
+Pay is time coached × the coach's hourly rate. A Super Admin sets the rate under **Pay**; a new rate counts from its date, so earlier days keep the old one.
+
+- Regular session: the time between check-in and check-out that falls inside the session. A half day pays the time that was coached.
+- External and extra sessions: all of the time from check-in to check-out.
+- No check-out: nothing is paid until an admin corrects the day under Attendance. Event trips and leave have no hours, so they pay nothing.
+
+Only Super Admins see everyone's pay (Admins do not, not even in the audit log). A coach sees only their own, under **My pay** on the phone.
+Both can copy it for Google Sheets or download Excel. The app only calculates; it does not send money.
 
 ## Start by itself on Ubuntu
 

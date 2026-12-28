@@ -300,6 +300,7 @@ module.exports = function attendanceRoutes(api, ctx) {
       check_in: { type: 'datetime', label: 'Check-in' },
       check_out: { type: 'datetime', label: 'Check-out' },
       reason: { type: 'string', required: true, min: 5, max: 500, label: 'Reason' },
+      external: { type: 'string', min: 3, max: 80, label: 'External tournament or place' },
     });
     const fieldErr = (f) => new HttpError(400, 'Please fix the highlighted fields.', f);
     const e = db.prepare('SELECT * FROM employees WHERE id = ?').get(v.employee_id);
@@ -316,7 +317,8 @@ module.exports = function attendanceRoutes(api, ctx) {
       const before = db.prepare('SELECT * FROM attendance WHERE employee_id = ? AND work_date = ?').get(e.id, v.work_date) || null;
       if (before && before.status === 'on_leave') throw new HttpError(409, 'This day is approved leave. Cancel the leave request instead.');
       const slots = slotsFor(e, v.work_date);
-      const shift = before && before.shift_id ? db.prepare('SELECT * FROM shifts WHERE id = ?').get(before.shift_id) : slots ? tt.dayShift(slots, graceFor(db, e, org)) : shiftFor(db, e, org);
+      const away = v.mode === 'times' && v.external; // external duty has no planned hours: all of the time counts
+      const shift = away ? null : before && before.shift_id ? db.prepare('SELECT * FROM shifts WHERE id = ?').get(before.shift_id) : slots ? tt.dayShift(slots, graceFor(db, e, org)) : shiftFor(db, e, org);
       // The admin's times replace the day's visits; the audit entry keeps what they were.
       if (before) { before.visits = tt.visitsOf(db, before.id); if (!before.visits.length) delete before.visits; }
       let fields;
@@ -340,8 +342,8 @@ module.exports = function attendanceRoutes(api, ctx) {
       }
       let id;
       if (before) {
-        db.prepare(`UPDATE attendance SET check_in_at=?, check_out_at=?, status=?, late_minutes=?, early_minutes=?, worked_minutes=?, source='correction', corrected=1, updated_at=? WHERE id=?`)
-          .run(fields.check_in_at, fields.check_out_at, fields.status, fields.late_minutes, fields.early_minutes, fields.worked_minutes, nowIso(), before.id);
+        db.prepare(`UPDATE attendance SET check_in_at=?, check_out_at=?, status=?, late_minutes=?, early_minutes=?, worked_minutes=?, shift_id=?, source='correction', corrected=1, updated_at=? WHERE id=?`)
+          .run(fields.check_in_at, fields.check_out_at, fields.status, fields.late_minutes, fields.early_minutes, fields.worked_minutes, away ? null : before.shift_id, nowIso(), before.id);
         db.prepare('DELETE FROM attendance_visits WHERE attendance_id = ?').run(before.id);
         id = before.id;
       } else {
@@ -350,7 +352,8 @@ module.exports = function attendanceRoutes(api, ctx) {
           .run(e.id, v.work_date, shift?.id ?? null, fields.check_in_at, fields.check_out_at, fields.status, fields.late_minutes, fields.early_minutes, fields.worked_minutes, nowIso(), nowIso());
         id = Number(r.lastInsertRowid);
       }
-      const after = db.prepare('SELECT * FROM attendance WHERE id = ?').get(id);
+      if (away) db.prepare('INSERT INTO attendance_visits (attendance_id, external, check_in_at, check_out_at, status, worked_minutes) VALUES (?, ?, ?, ?, ?, ?)').run(id, v.external, fields.check_in_at, fields.check_out_at, fields.status, fields.worked_minutes);
+      const after = db.prepare('SELECT * FROM attendance WHERE id = ?').get(id); if (away) after.external = v.external;
       ctx.audit(req, 'correct', 'attendance', id, before, after, v.reason);
       return after;
     });
