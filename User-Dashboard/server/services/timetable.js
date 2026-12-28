@@ -38,24 +38,27 @@ function dayShift(slots, grace) {
   return { start_time: start, end_time: end, break_minutes: Math.max(0, hhmmToMin(end) - hhmmToMin(start) - planned), grace_minutes: grace, full_day_minutes: Math.max(1, Math.floor(planned * 0.8)), half_day_minutes: Math.max(1, Math.floor(planned * 0.4)) };
 }
 
+const externalName = (v) => `External: ${v.external}`;
+
 // The day's sessions with what happened in each. state: next, now, missed, in, done.
 function sessionsFor(slots, visits, date, nowMs, tz) {
-  const left = visits.slice();
-  const of = (v) => ({ state: v.check_out_at ? 'done' : 'in', status: v.status, check_in_at: v.check_in_at, check_out_at: v.check_out_at, late_minutes: v.late_minutes, worked_minutes: v.worked_minutes });
+  const left = visits.slice(); const away = visits.some((v) => v.external); // on external duty the day's sessions are not owed
+  const of = (v) => ({ state: v.check_out_at ? 'done' : 'in', status: v.status, check_in_at: v.check_in_at, check_out_at: v.check_out_at, late_minutes: v.late_minutes, worked_minutes: v.worked_minutes, ...(v.external ? { external: v.external } : {}) });
   const out = (slots || []).map((s) => {
     const i = left.findIndex((v) => v.start_time && v.location_id === s.location_id && v.start_time < s.end_time && v.end_time > s.start_time);
     const base = { location_id: s.location_id, location_name: s.location_name, start_time: s.start_time, end_time: s.end_time };
     if (i >= 0) return { ...base, ...of(left.splice(i, 1)[0]) };
     const start = localToUtcMs(date, hhmmToMin(s.start_time), tz); const end = localToUtcMs(date, hhmmToMin(s.end_time), tz);
-    return { ...base, state: nowMs >= end ? 'missed' : nowMs >= start ? 'now' : 'next', opens_at: minToHhmm(Math.max(0, hhmmToMin(s.start_time) - EARLY_MIN)), open: nowMs >= start - EARLY_MIN * 60000 && nowMs < end };
-  });
-  for (const v of left) out.push({ location_id: v.location_id, location_name: v.location_name, start_time: v.start_time, end_time: v.end_time, extra: true, ...of(v) });
+    if (away && nowMs >= end) return null;
+    return { ...base, ...(away ? { optional: true } : {}), state: nowMs >= end ? 'missed' : nowMs >= start ? 'now' : 'next', opens_at: minToHhmm(Math.max(0, hhmmToMin(s.start_time) - EARLY_MIN)), open: nowMs >= start - EARLY_MIN * 60000 && nowMs < end };
+  }).filter(Boolean);
+  for (const v of left) out.push({ location_id: v.location_id, location_name: v.external ? externalName(v) : v.location_name, start_time: v.start_time, end_time: v.end_time, extra: true, ...of(v) });
   return out;
 }
 
 // All sessions attended: present. None: absent. Anything between: half day. Sessions still to come do not count yet.
 function dayStatus(sessions) {
-  if (sessions.some((s) => s.state === 'in')) return 'present';
+  if (sessions.some((s) => s.state === 'in' || s.external)) return 'present';
   const st = sessions.map((s) => (s.state === 'missed' ? 'absent' : s.state === 'done' ? s.status : null)).filter(Boolean);
   if (!st.length) return null;
   return st.every((x) => x === 'present') ? 'present' : st.every((x) => x === 'absent') ? 'absent' : 'half_day';
@@ -100,4 +103,4 @@ function save(db, employeeId, slots, today, nowIso) {
   if (slots.length) db.prepare(`UPDATE employees SET location_id = ? WHERE id = ? AND (location_id IS NULL OR location_id NOT IN (${slots.map(() => '?').join(',')}))`).run(slots[0].location_id, employeeId, ...slots.map((s) => s.location_id));
 }
 
-module.exports = { load, validOn, slotsOn, dayShift, sessionsFor, dayStatus, visitsOf, evaluateVisit, clash, save };
+module.exports = { load, validOn, slotsOn, dayShift, sessionsFor, dayStatus, visitsOf, externalName, evaluateVisit, clash, save };

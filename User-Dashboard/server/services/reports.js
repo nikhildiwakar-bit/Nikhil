@@ -90,7 +90,7 @@ function buildReport(ctx, type, q) {
     return { ...base,
       columns: [
         ...(type === 'employee' ? [C('date', 'Date', 'date')] : [C('code', 'Coach ID'), C('full_name', 'Name'), C('department_name', 'Department')]),
-        C('location_name', 'Location'), C('status', 'Status', 'status'), C('check_in_at', 'Check-in', 'time'), C('check_out_at', 'Check-out', 'time'),
+        C('location_name', 'Location'), C('external', 'External duty'), C('status', 'Status', 'status'), C('check_in_at', 'Check-in', 'time'), C('check_out_at', 'Check-out', 'time'),
         C('check_in_distance_m', 'Distance at check-in (m)', 'int'),
         C('late_minutes', 'Late (min)', 'int'), C('early_minutes', 'Early (min)', 'int'), C('worked_minutes', 'Worked', 'minutes'),
       ],

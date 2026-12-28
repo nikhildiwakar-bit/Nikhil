@@ -356,6 +356,8 @@ const MIGRATIONS = [
    ALTER TABLE locations RENAME COLUMN radius_new TO radius_m;`,
   // 11: 15 m at every ground. The app does not accept more (see routes/locations.js).
   `UPDATE locations SET radius_m = 15;`,
+  // 12: external duty: a check-in away from the coach's own grounds, with the tournament or place typed in.
+  `ALTER TABLE attendance_visits ADD COLUMN external TEXT CHECK (external IS NULL OR length(external) BETWEEN 3 AND 80);`,
 ];
 
 function openDb(file) {

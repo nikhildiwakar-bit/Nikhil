@@ -168,11 +168,12 @@ async function pageToday(el) {
   // With a timetable the server says whether a session can be started now; there can be several a day.
   const ses = t.sessions || null; const next = ses?.find((s) => s.state === 'now' || s.state === 'next');
   const action = onLeave || trip ? null : t.open ? 'check-out' : ses ? (t.can_check_in ? 'check-in' : null) : done || r ? null : 'check-in';
+  const ext = t.external.can && t.allow_self_checkin; const awayNow = t.external.now; // external duty: any place
   const locNames = t.locations.map((l) => l.name).join(', ');
 
   const statusText = trip ? html`<strong>On event duty</strong><span>${trip.event_name}${trip.venue ? `, ${trip.venue}` : ''} · since ${fmtDate(trip.start_date)}</span>`
     : onLeave ? html`<strong>On leave today</strong><span>Enjoy your day off.</span>`
-    : t.open ? html`<strong>Checked in at ${fmtTime(r.check_in_at)}</strong><span><span data-elapsed></span> so far${r.late_minutes ? ` · ${fmtMinutes(r.late_minutes)} late` : ''}</span>`
+    : t.open ? html`<strong>Checked in at ${fmtTime(r.check_in_at)}</strong><span>${awayNow ? `External: ${awayNow} · ` : ''}<span data-elapsed></span> so far${r.late_minutes ? ` · ${fmtMinutes(r.late_minutes)} late` : ''}</span>`
     : ses && next && !(r && r.corrected) ? html`<strong>${next.state === 'now' ? 'Session has started' : `Next session at ${next.start_time}`}</strong><span>${next.location_name}${next.state === 'now' ? `, since ${next.start_time}` : ''}${t.opens_at ? `. Check-in opens at ${t.opens_at}.` : ''}</span>`
     : ses && !ses.length && !r ? html`<strong>No session today</strong><span>Teaching an extra one? You can still check in at your ground.</span>`
     : ses && !r ? html`<strong>No check-in today</strong><span>Your sessions are over. Ask your admin if this is wrong.</span>`
@@ -187,14 +188,17 @@ async function pageToday(el) {
       ${t.shift ? html`<div class="t-shift"><span class="t-shift__bar"><span data-shift></span></span><p><span>${t.shift.start_time}</span><span>${ses ? t.shift.name : `${t.shift.name} shift`}</span><span>${t.shift.end_time}</span></p></div>` : ''}
       <div class="m-status t-status">${statusText}</div>
       ${trip ? html`<button class="t-punch" data-trip-end type="button">I am back</button><p class="t-note">Press this on the day you return.</p>` : ''}
-      ${action ? t.allow_self_checkin ? html`<button class="t-punch t-punch--${action}" data-punch="${action}" type="button">${action === 'check-in' ? 'Check in' : 'Check out'}</button>` : html`<p class="t-note">Self check-in is turned off. An admin records attendance.</p>` : ''}
-      ${action ? html`<div class="t-geo" data-geo><i aria-hidden="true"></i><div><strong data-geo-title>Finding your location…</strong><span data-geo-sub>${t.require_location ? `You must be at ${locNames || 'your ground'}.` : 'Location is recorded but not required.'}</span></div>
+      ${ext ? html`<fieldset class="t-mode"><legend class="sr-only">Type of attendance</legend>
+        <label><input type="radio" name="att-mode" value="regular" checked><span>Regular</span></label><label><input type="radio" name="att-mode" value="external"><span>External</span></label></fieldset>
+        <div class="t-place" data-place hidden><label for="ext-place">Tournament or place</label><input id="ext-place" type="text" maxlength="80" value="${t.external.last}" placeholder="Mumbai tournament" autocomplete="off" aria-describedby="ext-err"><p id="ext-err" role="alert" data-place-err></p></div>` : ''}
+      ${action || ext ? t.allow_self_checkin ? html`<button class="t-punch t-punch--${action || 'check-in'}" data-punch type="button" ${action ? '' : 'hidden'}>${action === 'check-out' ? 'Check out' : 'Check in'}</button>` : html`<p class="t-note">Self check-in is turned off. An admin records attendance.</p>` : ''}
+      ${action || ext ? html`<div class="t-geo" data-geo ${action ? '' : 'hidden'}><i aria-hidden="true"></i><div><strong data-geo-title>Finding your location…</strong><span data-geo-sub>${t.require_location ? `You must be at ${locNames || 'your ground'}.` : 'Location is recorded but not required.'}</span></div>
         <button data-refresh type="button">Refresh</button></div>` : ''}
     </section>
     ${!trip && !t.open && t.events_to_start.length ? html`<section class="t-block"><h2>Going to an event?</h2>${t.events_to_start.map((ev) => html`<div class="m-ev"><div><strong>${ev.name}</strong><br><span class="muted small">${ev.venue ? `${ev.venue} · ` : ''}${fmtDate(ev.start_date)} to ${fmtDate(ev.end_date)}</span></div>
       <button class="btn btn--primary btn--sm" data-trip-start="${ev.id}" type="button">I am leaving</button></div>`)}
       <p class="muted small">Press this on the day you leave. No daily check-in is needed until you return.</p></section>` : ''}
-    ${ses && ses.length > 1 ? html`<section class="t-block"><h2>Today’s sessions</h2><ul class="t-sess">${ses.map((s) => html`<li class="is-${s.state}"><b>${s.start_time || fmtTime(s.check_in_at)}</b><div><strong>${s.location_name || 'Extra session'}</strong><span class="muted small">${s.start_time ? `${s.start_time} to ${s.end_time}` : 'Extra session'}${s.check_in_at ? ` · in ${fmtTime(s.check_in_at)}${s.check_out_at ? `, out ${fmtTime(s.check_out_at)}` : ''}` : ''}</span></div><em>${{ next: 'Next', now: 'Now', in: 'Checked in', done: 'Done', missed: 'Missed' }[s.state]}</em></li>`)}</ul></section>` : ''}
+    ${ses && ses.length > 1 ? html`<section class="t-block"><h2>Today’s sessions</h2><ul class="t-sess">${ses.map((s) => html`<li class="is-${s.state}"><b>${s.start_time || fmtTime(s.check_in_at)}</b><div><strong>${s.location_name || 'Extra session'}</strong><span class="muted small">${s.start_time ? `${s.start_time} to ${s.end_time}` : s.external ? 'Away' : 'Extra session'}${s.check_in_at ? ` · in ${fmtTime(s.check_in_at)}${s.check_out_at ? `, out ${fmtTime(s.check_out_at)}` : ''}` : ''}</span></div><em>${{ next: 'Next', now: 'Now', in: 'Checked in', done: 'Done', missed: 'Missed' }[s.state]}</em></li>`)}</ul></section>` : ''}
     ${n ? html`<section class="t-block"><h2>Students today <a href="#students">${n.total ? 'Open list' : 'Add students'}</a></h2>
       ${n.total ? html`<a class="t-students" href="#students"><span class="t-split" aria-hidden="true"><i class="is-p" data-w="${(n.p / n.total) * 100}"></i><i class="is-a" data-w="${(n.a / n.total) * 100}"></i></span>
         <span class="t-nums"><span><b class="text-green">${n.p}</b>present</span><span><b class="text-red">${n.a}</b>absent</span><span><b>${n.total - n.p - n.a}</b>not marked</span><span><b>${n.total}</b>total</span></span></a>`
@@ -223,7 +227,8 @@ async function pageToday(el) {
   };
   tick(); app.timers.push(setInterval(tick, 1000));
   // Between sessions: show the button as soon as check-in opens.
-  if (t.opens_at) app.timers.push(setInterval(() => { if (clock.textContent >= t.opens_at && !document.querySelector('.modal-backdrop')) route(); }, 15000));
+  const external = () => !!awayNow || $('[name=att-mode]:checked', el)?.value === 'external';
+  if (t.opens_at) app.timers.push(setInterval(() => { if (clock.textContent >= t.opens_at && !external() && !document.querySelector('.modal-backdrop')) route(); }, 15000));
   el.addEventListener('click', async (e) => {
     const st = e.target.closest('[data-trip-start]'); const en = e.target.closest('[data-trip-end]');
     try {
@@ -231,7 +236,7 @@ async function pageToday(el) {
       if (en) { await busy(en, 'Saving…', () => api.post('/trips/end')); toast('Welcome back. Event duty ended.'); route(); }
     } catch (err) { toast(err.message, 'error'); }
   });
-  if (!action) return;
+  if (!action && !ext) return;
 
   // Live location status (a hint for the person; the server makes the real decision).
   const geoBox = $('[data-geo]', el); const punch = $('[data-punch]', el);
@@ -245,6 +250,7 @@ async function pageToday(el) {
     last = pos;
     const { latitude, longitude, accuracy } = pos.coords;
     const acc = Math.round(accuracy);
+    if (external()) return show('ok', 'Location found', `Any place is accepted, and it is saved (±${acc} m).`);
     if (!t.require_location) return show('ok', 'Location found', `±${acc} m. It will be saved with your ${action === 'check-in' ? 'check-in' : 'check-out'}.`);
     if (!t.locations.length) return show('bad', 'No location set', 'Ask your admin to assign your location.');
     const ranked = t.locations.map((l) => ({ l, d: distanceM(latitude, longitude, l.latitude, l.longitude) })).sort((a, b) => (a.d - a.l.radius_m) - (b.d - b.l.radius_m));
@@ -260,11 +266,20 @@ async function pageToday(el) {
     show('wait', 'Finding your location…', 'This can take a few seconds.');
     app.watch = navigator.geolocation.watchPosition(evaluate, fail, { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 });
   };
-  startWatch();
+  if (action) startWatch();
+  el.querySelectorAll('[name=att-mode]').forEach((x) => x.addEventListener('change', () => {
+    const on = external(); $('[data-place]', el).hidden = !on; $('[data-place-err]', el).textContent = '';
+    punch.hidden = geoBox.hidden = !on && !action;
+    if (punch.hidden) stopWatch(); else if (last) evaluate(last); else startWatch();
+    if (on && !$('#ext-place', el).value) $('#ext-place', el).focus();
+  }));
+  $('#ext-place', el)?.addEventListener('input', () => { $('[data-place-err]', el).textContent = ''; });
   $('[data-refresh]', el).addEventListener('click', startWatch);
 
   punch?.addEventListener('click', async () => {
-    const label = action === 'check-in' ? 'Checking in…' : 'Checking out…';
+    const label = action === 'check-out' ? 'Checking out…' : 'Checking in…';
+    const away = external(); const place = away && !awayNow ? $('#ext-place', el).value.trim() : '';
+    if (away && !awayNow && place.length < 3) { $('[data-place-err]', el).textContent = 'Type the tournament or place, at least 3 letters.'; $('#ext-place', el).focus(); return; }
     try {
       const res = await busy(punch, label, async () => {
         let body = {};
@@ -276,13 +291,13 @@ async function pageToday(el) {
           if (t.require_location) { fail(e); throw new Error(geoError(e)); }
           if (last) body = { latitude: last.coords.latitude, longitude: last.coords.longitude, accuracy: last.coords.accuracy };
         }
-        return api.post(`/attendance/${action}`, body);
+        return api.post(`/attendance/${action || 'check-in'}`, away && !awayNow ? { ...body, mode: 'external', place } : body);
       });
-      resultSheet(true, action === 'check-in' ? 'Checked in' : 'Checked out',
-        action === 'check-in' ? `${fmtTime(res.check_in_at)}${res.late_minutes ? ` · ${fmtMinutes(res.late_minutes)} late` : ' · on time'}${res.check_in_distance_m != null ? ` · ${fmtDist(res.check_in_distance_m)} from the centre` : ''}`
+      resultSheet(true, action === 'check-out' ? 'Checked out' : 'Checked in',
+        res.external ? `${fmtTime(res.check_in_at)} · External: ${res.external}` : action === 'check-in' ? `${fmtTime(res.check_in_at)}${res.late_minutes ? ` · ${fmtMinutes(res.late_minutes)} late` : ' · on time'}${res.check_in_distance_m != null ? ` · ${fmtDist(res.check_in_distance_m)} from the centre` : ''}`
           : `${fmtTime(res.check_out_at)} · worked ${fmtMinutes(res.worked_minutes)} · ${STATUS_LABEL[res.status]}`);
       route();
-    } catch (err) { resultSheet(false, action === 'check-in' ? 'Could not check in' : 'Could not check out', err.message); }
+    } catch (err) { resultSheet(false, action === 'check-out' ? 'Could not check out' : 'Could not check in', err.message); }
   });
 }
 

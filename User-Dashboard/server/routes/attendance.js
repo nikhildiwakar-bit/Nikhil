@@ -74,7 +74,7 @@ module.exports = function attendanceRoutes(api, ctx) {
     const waiting = sessions.filter((s) => s.state === 'now' || s.state === 'next');
     const ready = waiting.filter((s) => s.open);
     const blocked = !!rec && (rec.status === 'on_leave' || !!rec.corrected || !visits.length);
-    const extra = !slots.length && !visits.length;
+    const extra = !slots.length && !visits.some((v) => !v.external);
     return { sessions, waiting, ready, blocked, extra, can: !blocked && (ready.length > 0 || extra), grounds: grounds(extra ? tt.validOn(tt.load(db, e.id).get(e.id), today) : ready.length ? ready : waiting) };
   }
 
@@ -108,10 +108,38 @@ module.exports = function attendanceRoutes(api, ctx) {
     });
   }
 
+  // External duty: any place, any time. The position is still saved, with the name of the tournament or place.
+  function anywhere(req, org) {
+    const pos = geo.readPosition(req.body);
+    if (pos.error) { if (org.require_location) throw new HttpError(400, pos.error); return {}; }
+    return { lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy };
+  }
+  // Not on leave, and nothing an admin (or a plain shift check-in) has already settled for the day.
+  const externalBlocked = (rec) => !!rec && (rec.status === 'on_leave' ? 'You are on approved leave today. Ask your admin to cancel the leave to check in.'
+    : rec.corrected || !tt.visitsOf(db, rec.id).length ? 'Your attendance for today is already recorded. Ask your admin if this needs correcting.' : false);
+
+  function externalCheckIn(req, e, org, today, nowMs) {
+    const { place } = validate(req.body, { place: { type: 'string', required: true, min: 3, max: 80, label: 'Tournament or place' } });
+    const day = () => db.prepare('SELECT * FROM attendance WHERE employee_id = ? AND work_date = ?').get(e.id, today);
+    const no = externalBlocked(day()); if (no) throw new HttpError(409, no);
+    const where = anywhere(req, org);
+    return tx(db, () => {
+      if (openSession(e.id)) throw new HttpError(409, 'You are already checked in. Check out first.');
+      const at = new Date(nowMs).toISOString();
+      if (!day()) db.prepare(`INSERT INTO attendance (employee_id, work_date, check_in_at, status, source, created_at, updated_at) VALUES (?, ?, ?, 'present', 'self', ?, ?)`).run(e.id, today, at, nowIso(), nowIso());
+      const rec = day();
+      db.prepare(`INSERT INTO attendance_visits (attendance_id, external, check_in_at, status, check_in_lat, check_in_lng, check_in_accuracy_m) VALUES (?, ?, ?, 'present', ?, ?, ?)`)
+        .run(rec.id, place, at, where.lat ?? null, where.lng ?? null, where.accuracy ?? null);
+      syncDay(rec, slotsFor(e, today) || [], nowMs, org.timezone);
+      ctx.audit(req, 'check_in', 'attendance', rec.id, null, { employee_id: e.id, work_date: today, check_in_at: at, external: place, latitude: where.lat ?? null, longitude: where.lng ?? null, accuracy_m: where.accuracy ?? null });
+      return { ...day(), check_in_at: at, late_minutes: 0, check_in_distance_m: null, external: place };
+    });
+  }
+
   function sessionCheckOut(req, e, org, open, visit, nowMs) {
     const tz = org.timezone;
     const place = visit.location_id && db.prepare('SELECT * FROM locations WHERE id = ?').get(visit.location_id);
-    const where = locate(req, e, org, 'check_out', place ? [place] : undefined);
+    const where = visit.external ? anywhere(req, org) : locate(req, e, org, 'check_out', place ? [place] : undefined);
     return tx(db, () => {
       const v = openVisit(open);
       if (!v) throw new HttpError(409, 'You are not checked in. Check-out must follow a check-in.');
@@ -123,7 +151,7 @@ module.exports = function attendanceRoutes(api, ctx) {
       db.prepare('UPDATE attendance_visits SET check_out_at=?, status=?, early_minutes=?, worked_minutes=?, check_out_lat=?, check_out_lng=?, check_out_accuracy_m=?, check_out_distance_m=? WHERE id=?')
         .run(at, ev.status, ev.early_minutes, ev.worked_minutes, where.lat ?? null, where.lng ?? null, where.accuracy ?? null, where.distance ?? null, v.id);
       syncDay(open, slotsFor(e, open.work_date) || [], nowMs, tz);
-      ctx.audit(req, 'check_out', 'attendance', open.id, null, { employee_id: e.id, work_date: open.work_date, check_out_at: at, ...ev, late_minutes: v.late_minutes, location: where.location_name || null, distance_m: where.distance ?? null, accuracy_m: where.accuracy ?? null });
+      ctx.audit(req, 'check_out', 'attendance', open.id, null, { employee_id: e.id, work_date: open.work_date, check_out_at: at, ...ev, late_minutes: v.late_minutes, ...(v.external ? { external: v.external } : {}), location: where.location_name || null, distance_m: where.distance ?? null, accuracy_m: where.accuracy ?? null });
       return { ...db.prepare('SELECT * FROM attendance WHERE id = ?').get(open.id), check_in_at: v.check_in_at, status: ev.status, worked_minutes: ev.worked_minutes };
     });
   }
@@ -141,6 +169,8 @@ module.exports = function attendanceRoutes(api, ctx) {
     const recLoc = rec && rec.check_in_location_id ? db.prepare('SELECT name FROM locations WHERE id = ?').get(rec.check_in_location_id) : null;
     const slots = slotsFor(e, today); const visit = openVisit(open);
     let session = {};
+    const recent = db.prepare(`SELECT v.external FROM attendance_visits v JOIN attendance a ON a.id = v.attendance_id WHERE a.employee_id = ? AND v.external IS NOT NULL AND a.work_date >= date(?, '-7 day') ORDER BY v.check_in_at DESC LIMIT 1`).get(e.id, today);
+    const external = { can: !open && !externalBlocked(rec) && !trips.openTrip(db, e.id), now: visit?.external || null, last: recent?.external || '' };
     if (slots || visit) {
       const nowMs = ctx.now();
       const p = sessionPlan(e, slots || [], today, open && open.work_date !== today ? null : rec, nowMs, org.timezone);
@@ -155,7 +185,7 @@ module.exports = function attendanceRoutes(api, ctx) {
     res.json({ linked: true, today, shift, record: rec ? { ...rec, check_in_location_name: recLoc ? recLoc.name : null } : null, open: !!open,
       allow_self_checkin: !!org.allow_self_checkin, require_location: !!org.require_location, max_accuracy_m: org.max_accuracy_m,
       locations: locs, trip: trips.openTrip(db, e.id) || null, events_to_start: trips.startableEvents(db, e.id, today),
-      events_upcoming: trips.upcomingEvents(db, e.id, today), employee: { code: e.code, full_name: e.full_name }, server_time: new Date(ctx.now()).toISOString(), ...session });
+      events_upcoming: trips.upcomingEvents(db, e.id, today), employee: { code: e.code, full_name: e.full_name }, server_time: new Date(ctx.now()).toISOString(), external, ...session });
   });
 
   api.post('/attendance/check-in', can('attendance.self'), (req, res) => {
@@ -163,6 +193,7 @@ module.exports = function attendanceRoutes(api, ctx) {
     const org = ctx.org();
     if (!org.allow_self_checkin) throw new HttpError(403, 'Self check-in is turned off. Ask your admin to record your attendance.');
     if (e.status === 'inactive') throw new HttpError(403, 'Inactive coaches cannot check in.');
+    const external = validate(req.body, { mode: { type: 'enum', values: ['regular', 'external'], label: 'Type' } }).mode === 'external';
     const nowMs = ctx.now();
     const tz = org.timezone;
     const shift = shiftFor(db, e, org);
@@ -172,6 +203,7 @@ module.exports = function attendanceRoutes(api, ctx) {
     const away = trips.openTrip(db, e.id);
     if (away) throw new HttpError(409, `You are on event duty (${away.event_name}). Press "I am back" when you return.`);
     const slots = slotsFor(e, todayLocal(ctx));
+    if (external) return res.status(201).json(externalCheckIn(req, e, org, todayLocal(ctx), nowMs));
     if (slots) return res.status(201).json(sessionCheckIn(req, e, org, slots, todayLocal(ctx), nowMs));
     const where = locate(req, e, org, 'check_in');
     const rec = tx(db, () => {

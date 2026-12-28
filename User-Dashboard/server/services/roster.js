@@ -80,14 +80,15 @@ function buildDays(ctx, { from, to, departmentId = null, employeeId = null, loca
       const planName = slots?.length ? slots.map((s) => `${s.start_time} to ${s.end_time}`).join(', ') : null;
       if (r) {
         // A session missed after the last check-out changes the day, so the status is worked out here, not read.
+        const [first, last] = [seen[0], seen[seen.length - 1]];
         const status = seen.length && !r.corrected ? tt.dayStatus(plan.sessions || []) || r.status : r.status;
         out.push({ ...pick(e), ...plan, date: d, working_day: working, record_id: r.id, status, check_in_at: r.check_in_at,
           check_out_at: r.check_out_at, late_minutes: r.late_minutes, early_minutes: r.early_minutes,
-          worked_minutes: r.worked_minutes, shift_name: r.shift_name || planName, corrected: !!r.corrected, source: r.source,
+          worked_minutes: r.worked_minutes, shift_name: r.shift_name || planName, corrected: !!r.corrected, source: r.source, external: [...new Set(seen.map((v) => v.external).filter(Boolean))].join(', ') || null,
           open: !!(r.check_in_at && !r.check_out_at),
-          check_in_location_name: r.check_in_location_name, check_in_lat: r.check_in_lat, check_in_lng: r.check_in_lng,
+          check_in_location_name: first?.external ? tt.externalName(first) : r.check_in_location_name, check_in_lat: r.check_in_lat, check_in_lng: r.check_in_lng,
           check_in_accuracy_m: r.check_in_accuracy_m, check_in_distance_m: r.check_in_distance_m,
-          check_out_location_name: r.check_out_location_name, check_out_lat: r.check_out_lat, check_out_lng: r.check_out_lng,
+          check_out_location_name: last?.external ? tt.externalName(last) : r.check_out_location_name, check_out_lat: r.check_out_lat, check_out_lng: r.check_out_lng,
           check_out_accuracy_m: r.check_out_accuracy_m, check_out_distance_m: r.check_out_distance_m });
       } else if ((tripsBy.get(e.id) || []).find((t) => t.start_date <= d && d <= (t.end_date || today))) {
         const t = tripsBy.get(e.id).find((x) => x.start_date <= d && d <= (x.end_date || today));

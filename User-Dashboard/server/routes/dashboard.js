@@ -84,16 +84,16 @@ module.exports = function dashboardRoutes(api, ctx) {
       let next = null;
       // Several sessions a day: judge by the one that matters now, not by the whole day.
       if (sessions && r?.record_id && !r.corrected && ['done', 'absent', 'half_day'].includes(state)) {
-        const n = sessions.find((x) => x.state === 'now' || x.state === 'next');
+        const n = sessions.find((x) => !x.optional && (x.state === 'now' || x.state === 'next'));
         if (n) next = hhmmToMin(n.start_time);
       }
       if (next !== null) state = nowMin <= next + s.grace_minutes ? 'due' : 'missing';
       else if (sessions && r && !r.record_id && state !== 'off' && r.status === 'absent') {
-        const n = sessions.find((x) => x.state === 'now' || x.state === 'next');
+        const n = sessions.find((x) => !x.optional && (x.state === 'now' || x.state === 'next'));
         if (!n) state = 'absent'; else { next = hhmmToMin(n.start_time); state = nowMin <= next + s.grace_minutes ? 'due' : 'missing'; }
       }
       return { id: e.id, full_name: e.full_name, next_start: next, sessions: sessions && sessions.filter((x) => x.start_time).map((x) => ({ start: hhmmToMin(x.start_time), end: hhmmToMin(x.end_time), location_name: x.location_name, state: x.state })),
-        visits: sessions && sessions.filter((x) => x.check_in_at).map((x) => ({ in: minutesOf(x.check_in_at), out: minutesOf(x.check_out_at), late: x.late_minutes > 0 })), state, shift_start: start, shift_end: end, event_name: r?.event_name || null,
+        visits: sessions && sessions.filter((x) => x.check_in_at).map((x) => ({ in: minutesOf(x.check_in_at), out: minutesOf(x.check_out_at), late: x.late_minutes > 0 })), state, shift_start: start, shift_end: end, event_name: r?.event_name || (r?.external ? `External: ${r.external}` : null),
         in_min: r ? minutesOf(r.check_in_at) : null, out_min: r ? minutesOf(r.check_out_at) : null,
         late_minutes: r?.late_minutes || 0, worked_minutes: r?.worked_minutes || 0, location_name: r?.check_in_location_name || null };
     });

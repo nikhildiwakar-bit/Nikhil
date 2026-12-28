@@ -149,7 +149,7 @@ test('an existing database gets the new permissions for coaches and admins', () 
   const { openDb } = require('../server/db');
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ams-')), 'old.db');
   let db = openDb(file);
-  db.exec("DELETE FROM role_permissions; INSERT INTO role_permissions (role, permission) VALUES ('employee', 'attendance.self'); DROP TABLE student_marks; DROP TABLE students; DROP TABLE employee_photos; PRAGMA user_version = 6");
+  db.exec("DELETE FROM role_permissions; INSERT INTO role_permissions (role, permission) VALUES ('employee', 'attendance.self'); DROP TABLE student_marks; DROP TABLE students; DROP TABLE employee_photos; ALTER TABLE attendance_visits DROP COLUMN external; PRAGMA user_version = 6");
   db.close(); db = openDb(file);
   assert.deepEqual(db.prepare('SELECT role, permission FROM role_permissions ORDER BY role, permission').all().map((r) => `${r.role}:${r.permission}`),
     ['employee:attendance.self', 'employee:students.own', 'hr_admin:students.manage', 'hr_admin:students.own']);

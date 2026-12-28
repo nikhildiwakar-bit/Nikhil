@@ -47,7 +47,7 @@ function dueReminders(ctx) {
       if (rec && (rec.corrected || !visits.length)) continue; // on leave, or recorded by an admin
       const grace = Math.max(LEAD, graceFor(db, e, org));
       for (const x of tt.sessionsFor(todays, visits, today, now, tz)) {
-        if (x.state !== 'next' && x.state !== 'now') continue;
+        if (x.optional || (x.state !== 'next' && x.state !== 'now')) continue;
         const start = localToUtcMs(today, hhmmToMin(x.start_time), tz); const end = localToUtcMs(today, hhmmToMin(x.end_time), tz);
         add(e, today, 'in_soon', start - LEAD * MIN, start, 'Check in soon', `Your session at ${x.location_name} starts at ${x.start_time}. Check in when you reach it.`, x.start_time);
         add(e, today, 'in_forgot', start + grace * MIN, Math.min(end, start + (grace + LATE_WINDOW) * MIN), 'You have not checked in', `Your session at ${x.location_name} started at ${x.start_time}. Check in now if you are there.`, x.start_time);

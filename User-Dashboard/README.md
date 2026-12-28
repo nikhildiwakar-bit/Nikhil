@@ -37,7 +37,7 @@ history. **Placeholders to replace:** each person's email and contact
 number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 56 tests: rules, students, reminders, geofence, API, permissions, constraints, exports
+npm test                 # 58 tests: rules, students, reminders, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie
@@ -125,6 +125,12 @@ public/            admin website, single-page app (no framework, no build step)
 tests/             node:test + supertest
 scripts/seed-demo.js
 ```
+
+## External duty
+
+On the phone a coach picks **Regular** (always the default) or **External** above the check-in button. External needs the tournament or place
+and accepts any position at any time, for check-in and check-out. The position is saved and admins see it on Attendance (Type: External).
+A day with external duty is Present, and regular sessions not attended that day are not counted as missed.
 
 ## Start by itself on Ubuntu
 

@@ -48,7 +48,7 @@ test('timetable: a missed session makes a half day; none at all is absent; days 
   await s.go('10:00', 'check-in', B, 201, '2026-12-19'); await s.go('11:00', 'check-out', B, 200, '2026-12-19'); // an extra one
   assert.equal((await s.day('2026-12-19')).status, 'present');
   await s.go('12:00', 'check-in', B, 409, '2026-12-19');
-  for (const t of ['daily', 'monthly', 'location', 'late', 'hours']) await s.admin.get(`/api/reports?type=${t}`).expect((r) => assert.notEqual(r.status, 500));
+  for (const t of ['daily', 'monthly', 'location', 'late', 'hours']) await s.admin.get(`/api/reports/${t}?from=2026-12-14&to=2026-12-18&month=2026-12&employee_id=${s.c.id}`).expect((r) => assert.ok(r.status < 500, t));
 });
 
 test('timetable: a change starts today, past days keep the old one; a correction replaces the visits; leave counts sessions', async () => {
@@ -108,7 +108,7 @@ test('15 m rule: an older database moves every ground to 15 m; 14 m is in, 17 m 
   const { openDb } = require('../server/db'); const fs = require('node:fs'); const path = require('node:path'); const os = require('node:os');
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ams-')), 'a.db');
   let db = openDb(file);
-  db.exec("ALTER TABLE locations DROP COLUMN radius_m; ALTER TABLE locations ADD COLUMN radius_m INTEGER NOT NULL DEFAULT 50 CHECK (radius_m BETWEEN 20 AND 5000); INSERT INTO locations (name, latitude, longitude, created_at) VALUES ('Old', 21, 72, 'x'); PRAGMA user_version = 9"); db.close();
+  db.exec("ALTER TABLE locations DROP COLUMN radius_m; ALTER TABLE locations ADD COLUMN radius_m INTEGER NOT NULL DEFAULT 50 CHECK (radius_m BETWEEN 20 AND 5000); INSERT INTO locations (name, latitude, longitude, created_at) VALUES ('Old', 21, 72, 'x'); ALTER TABLE attendance_visits DROP COLUMN external; PRAGMA user_version = 9"); db.close();
   db = openDb(file); assert.equal(db.prepare('SELECT radius_m r FROM locations').get().r, 15); db.close();
   const s = await setUp(); const north = (m) => ({ ...A, latitude: A.latitude + m / 111195 });
   await s.admin.put(`/api/locations/${s.office}`).send({ name: 'Head Office', address: '', ...OFFICE, radius_m: 16, active: true }).expect(400);
@@ -122,4 +122,34 @@ test('timetable: the coach list, the profile and the ground filter show every gr
   const row = (await s.admin.get('/api/employees').expect(200)).body.find((e) => e.id === s.c.id); assert.deepEqual(row.location_names.sort(), names);
   for (const l of [s.office, s.b]) assert.ok((await s.admin.get(`/api/employees?location_id=${l}`).expect(200)).body.some((e) => e.id === s.c.id));
   const me = (await s.c.session.get(`/api/employees/${s.c.id}`).expect(200)).body; assert.deepEqual([me.week.length, me.location_names.sort()], [3, names]);
+});
+
+test('external duty: in and out anywhere, any time, with a place; the regular rules stay for everything else', async () => {
+  const s = await setUp(); const far = { latitude: 19.076, longitude: 72.8777, accuracy: 400 }; const ext = (place) => ({ ...far, mode: 'external', place });
+  await s.go('06:00', 'check-in', far, 409); // regular: too early
+  await s.go('06:00', 'check-in', ext(' x '), 400); await s.go('06:00', 'check-in', { mode: 'external', place: 'Mumbai tournament' }, 400); await s.go('06:00', 'check-in', { ...far, mode: 'other' }, 400);
+  assert.equal((await s.go('06:00', 'check-in', ext('Mumbai tournament'), 201)).external, 'Mumbai tournament');
+  const me = async () => (await s.c.session.get('/api/attendance/me/today').expect(200)).body;
+  let t = await me(); assert.deepEqual([t.open, t.external.now, t.external.can], [true, 'Mumbai tournament', false]);
+  await s.go('06:05', 'check-in', ext('Again'), 409);
+  await s.go('09:00', 'check-out', { latitude: 18.5, longitude: 73.8, accuracy: 30 }, 200);
+  let d = await s.day(); assert.deepEqual([d.status, d.external, d.check_in_location_name, d.worked_minutes, d.check_in_lat], ['present', 'Mumbai tournament', 'External: Mumbai tournament', 180, 19.076]);
+  s.ist('10:50'); let r = (await s.admin.get('/api/dashboard').expect(200)).body.roster[0]; assert.equal(r.state, 'done'); assert.match(r.event_name, /^External/);
+  // coming back for the afternoon still works, at the right ground only
+  await s.go('15:00', 'check-in', far, 403); await s.go('15:00', 'check-in', B, 201); await s.go('17:00', 'check-out', far, 403); await s.go('17:00', 'check-out', B, 200);
+  await s.go('21:00', 'check-in', ext('Late camp'), 201); await s.go('22:00', 'check-out', far, 200);
+  s.ist('23:00'); d = await s.day(); assert.deepEqual([d.status, d.external, d.sessions.length], ['present', 'Mumbai tournament, Late camp', 3]); // the missed morning is not held against them
+  await s.go('10:00', 'check-in', ext('Sunday final'), 201, '2026-12-20'); await s.go('12:00', 'check-out', far, 200, '2026-12-20'); // a day without sessions
+  t = await me(); assert.equal(t.external.last, 'Sunday final');
+  assert.equal((await s.day('2026-12-20')).status, 'present'); assert.equal((await s.day('2026-12-15')).status, 'absent');
+  const rep = (await s.admin.get('/api/reports/daily?date=2026-12-14').expect(200)).body; assert.equal(rep.rows[0].external, 'Mumbai tournament, Late camp'); for (const f of ['xlsx', 'pdf']) await s.admin.get(`/api/reports/daily/export?format=${f}&date=2026-12-14`).expect(200);
+});
+
+test('external duty: a coach on a plain shift; refused on leave and after a correction', async () => {
+  const s = await makeSystem('2026-12-14T03:00:00Z'); const { id, session } = await s.addEmployee('S1', 'shift1'); const ext = { latitude: 19, longitude: 72.8, accuracy: 20, mode: 'external', place: 'Pune league' };
+  await session.post('/api/attendance/check-in').send(ext).expect(201); s.at('2026-12-14T06:00:00Z'); await session.post('/api/attendance/check-out').send(ext).expect(200);
+  const day = async () => (await s.admin.get(`/api/attendance?from=2026-12-14&to=2026-12-14&employee_id=${id}`)).body.rows[0];
+  assert.deepEqual([(await day()).status, (await day()).check_out_location_name], ['present', 'External: Pune league']);
+  await s.admin.put('/api/attendance/correct').send({ employee_id: id, work_date: '2026-12-14', mode: 'absent', reason: 'Did not travel' }).expect(200);
+  assert.equal((await day()).external, null); await session.post('/api/attendance/check-in').send(ext).expect(409);
 });

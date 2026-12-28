@@ -74,6 +74,7 @@ export async function render(el, c) {
         match: (r, v) => (v === 'came_in' ? r.status === 'present' || r.status === 'half_day' : r.status === v) },
       { key: 'location_id', label: 'Location', options: locations.map((l) => ({ value: l.id, label: l.name })), value: q.location_id || '', match: (r, v) => (r.location_ids || [r.location_id]).some((x) => String(x) === v) },
       { key: 'department_id', label: 'Department', options: departments.map((d) => ({ value: d.id, label: d.name })), value: q.department_id || '' },
+      { key: 'external', label: 'Type', options: [{ value: 'external', label: 'External' }, { value: 'regular', label: 'Regular' }], value: q.type || '', match: (r, v) => (v === 'external' ? !!r.external : !r.external && !!r.check_in_at) },
       { key: 'late', label: 'Late', options: [{ value: '1', label: 'Late arrivals' }], value: q.late || '', match: (r) => r.late_minutes > 0 },
       { key: 'early', label: 'Early', options: [{ value: '1', label: 'Left early' }], match: (r) => r.early_minutes > 0 },
     ],
@@ -81,7 +82,7 @@ export async function render(el, c) {
     columns: [
       { key: 'date', label: 'Date', render: (r) => fmtDate(r.date) },
       { key: 'full_name', label: 'Name', render: (r) => html`<a href="#/employees/${r.employee_id}">${r.full_name}</a><br><span class="muted small">${r.code}</span>` },
-      { key: 'status', label: 'Status', render: (r) => html`${badge(r.status)}${r.corrected ? html` <span class="tag" title="Corrected by an admin">corrected</span>` : ''}${sessionLines(r)}` },
+      { key: 'status', label: 'Status', render: (r) => html`${badge(r.status)}${r.corrected ? html` <span class="tag" title="Corrected by an admin">corrected</span>` : ''}${r.external ? html` <span class="tag">External</span>` : ''}${sessionLines(r)}` },
       { key: 'check_in_at', label: 'Check-in', render: (r) => fmtTime(r.check_in_at) },
       { key: 'check_out_at', label: 'Check-out', render: (r) => (r.open ? html`<span class="text-green">In</span>` : fmtTime(r.check_out_at)) },
       { key: 'check_in_location_name', label: 'Where', render: (r) => where(r) },
