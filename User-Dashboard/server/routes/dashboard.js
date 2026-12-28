@@ -4,6 +4,9 @@ const tt = require('../services/timetable');
 const { summarise } = require('../services/reports');
 const { addDays, isoWeekday, monthBounds, toLocal, hhmmToMin } = require('../time');
 
+const { plan: socialPlan, postsIn } = require('../services/social');
+const { startOfWeek } = require('../time');
+
 module.exports = function dashboardRoutes(api, ctx) {
   const { db, can } = ctx;
   const AT = '(location_id = ? OR EXISTS (SELECT 1 FROM timetable t WHERE t.employee_id = employees.id AND t.location_id = ? AND t.valid_to IS NULL))';
@@ -124,7 +127,7 @@ module.exports = function dashboardRoutes(api, ctx) {
         attendance_pct: t.attendance_pct, month_attendance_pct: month.attendance_pct,
         pending_leave: db.prepare("SELECT COUNT(*) c FROM leave_requests WHERE status = 'pending'").get().c,
       },
-      now_min: nowMin, roster, register, events, posts,
+      now_min: nowMin, roster, register, events, posts, social_due: req.perms.has('social.manage') && isoWeekday(today) >= socialPlan(db).weekday && !postsIn(db, startOfWeek(today)),
       trend, departments, locations, refused_24h: refusedToday, recent,
     });
   });

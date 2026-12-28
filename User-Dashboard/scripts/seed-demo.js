@@ -54,6 +54,7 @@ const PEOPLE = [
   db.prepare('UPDATE users SET email = ? WHERE username = ?').run(ADMIN_EMAILS['nikhil.diwakar'], 'nikhil.diwakar');
   await admin('POST', '/users', { username: 'swati.lamba', display_name: 'Swati Lamba', email: ADMIN_EMAILS['swati.lamba'], role: 'super_admin', password: PASSWORD });
   await admin('POST', '/users', { username: 'hitesh.surati', display_name: 'Hitesh Surati', email: ADMIN_EMAILS['hitesh.surati'], role: 'super_admin', password: PASSWORD });
+  db.prepare("UPDATE social_plan SET user_id = (SELECT id FROM users WHERE username = 'hitesh.surati') WHERE id = 1").run(); // weekly social media reminder
   const dept = (await admin('POST', '/departments', { name: 'Ultimate Frisbee' })).id;
   const loc = (await admin('POST', '/locations', { name: 'KG Farm', address: '', latitude: 21.241944, longitude: 72.750667, radius_m: 15 })).id;
 

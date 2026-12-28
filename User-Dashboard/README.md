@@ -37,7 +37,7 @@ history. **Placeholders to replace:** each person's email and contact
 number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 68 tests: rules, students, pay, month lock, reminders, geofence, API, permissions, constraints, exports
+npm test                 # 71 tests: rules, students, pay, month lock, social media, reminders, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie
@@ -151,6 +151,15 @@ empty days the reports show as absent. Locking the running month also closes che
 
 Every coach who turned on notifications in the phone app is told, once per lock; a phone that cannot be reached is tried again for three days.
 Everyone sees the message on Today for seven days. Unlocking needs a reason and is in the audit log; locking again tells the coaches again.
+
+## Social media, week by week
+
+Every post, story or status is typed in under **Social media** with its date. The app does not read Instagram or any other platform.
+A week runs Monday to Sunday and counts as Updated with one entry; the aim is one or two. When the week is over nobody can add, change or
+delete what went out in it, views and likes included. Missed weeks stay visible as Missed.
+
+One person gets a notification once a week (Hitesh Surati, Thursday 10:00, until a Super Admin changes it). It is skipped when two updates
+are already recorded. That person must press **Turn on notifications** on the Social media page, on each device; phones need HTTPS.
 
 ## Start by itself on Ubuntu
 

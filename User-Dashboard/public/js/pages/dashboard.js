@@ -74,6 +74,7 @@ function waiting(d, c) {
     c.can('leave.approve') && d.kpis.pending_leave && [d.kpis.pending_leave, `leave ${d.kpis.pending_leave === 1 ? 'request' : 'requests'} to decide`, '#/leave/requests?status=pending'],
     c.can('audit.view') && d.refused_24h && [d.refused_24h, `refused ${d.refused_24h === 1 ? 'check-in' : 'check-ins'} in the last 24 hours`, '#/audit?q=refused'],
     overdue && [overdue, `${overdue === 1 ? 'post is' : 'posts are'} past the planned date`, '#/social?status=overdue'],
+    d.social_due && [0, 'social media updates this week', '#/social'],
   ].filter(Boolean);
   if (!items.length) return html`<p class="muted flat">Nothing is waiting for you.</p>`;
   return html`<ul class="todo">${items.map(([n, text, href]) => html`<li><a href="${href}"><b>${n}</b>${text}</a></li>`)}</ul>`;

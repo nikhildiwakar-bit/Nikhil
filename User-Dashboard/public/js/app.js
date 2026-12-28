@@ -118,7 +118,7 @@ function wireShell() {
   um.addEventListener('click', () => { const o = panel.hidden; panel.hidden = !o; um.setAttribute('aria-expanded', String(o)); });
   document.addEventListener('click', (e) => { if (!e.target.closest('.usermenu')) { panel.hidden = true; um.setAttribute('aria-expanded', 'false'); } });
   $('[data-logout]').addEventListener('click', async (e) => {
-    await busy(e.currentTarget, 'Signing out…', () => api.post('/auth/logout').catch(() => {}));
+    await busy(e.currentTarget, 'Signing out…', async () => { await (await import('/m/push.js')).turnOff().catch(() => {}); await api.post('/auth/logout').catch(() => {}); });
     app.me = null; navigate('/login');
   });
   const clock = $('[data-clock]');
@@ -184,6 +184,8 @@ async function route(e, quiet = false) { // quiet: new data in place, without th
 }
 
 window.addEventListener('hashchange', route);
+// A tapped notification says which page to show.
+navigator.serviceWorker?.addEventListener('message', (e) => { const h = String(e.data?.open || '').split('#')[1]; if (h) navigate(h); });
 // The open dashboard and timetable stay current: every minute, and as soon as the tab is looked at again.
 const refresh = () => { if (!document.hidden && app.me && ['/dashboard', '/timetable'].includes(parseHash().path) && !document.querySelector('.modal-backdrop') && !document.activeElement?.closest('#main select, #main input')) route(null, true); };
 setInterval(refresh, 60000); document.addEventListener('visibilitychange', refresh);

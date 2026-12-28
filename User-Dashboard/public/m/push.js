@@ -17,9 +17,17 @@ export async function reminderState() {
   return { state: 'on', text: 'On for this phone: 5 minutes before check-in and check-out, if you forget, and when a month is locked.' };
 }
 
+// Works on the phone app and on the admin website: both share one worker.
+async function worker() {
+  const reg = await navigator.serviceWorker.register('/m/sw.js', { scope: '/m/' });
+  const w = reg.active ? null : reg.installing || reg.waiting;
+  if (w) await new Promise((ok) => { w.addEventListener('statechange', () => { if (w.state === 'activated') ok(); }); if (w.state === 'activated') ok(); });
+  return reg;
+}
+
 export async function turnOn() {
   if (await Notification.requestPermission() !== 'granted') throw new Error('Allow notifications to get reminders.');
-  const reg = await navigator.serviceWorker.ready;
+  const reg = await worker();
   const { key } = await api.get('/push/key');
   let sub;
   try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: toBytes(key) }); } catch {

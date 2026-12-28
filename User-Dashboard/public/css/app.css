@@ -369,3 +369,5 @@ section > .tt-slots { margin: 0; padding: 8px 20px; } section > .tt-slots li { d
 @media (max-width: 560px) { section > .tt-slots li { grid-template-columns: 96px minmax(0, 1fr); } section > .tt-slots a { grid-column: 2; } }
 
 .lock-notes { padding-left: 30px; display: grid; gap: 6px; }
+.social-remind { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.week-posts { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }

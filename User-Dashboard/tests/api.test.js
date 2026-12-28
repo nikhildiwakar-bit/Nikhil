@@ -308,7 +308,7 @@ test('social tracker: rules, numbers only once posted, admin only, audited', asy
   await bad({ link: 'javascript:alert(1)' }, 'link');
   await bad({ employee_id: 9999 }, 'employee_id');
   await s.admin.post('/api/social').send({ title: 'Jersey reveal', platform: 'youtube', format: 'video', status: 'idea' }).expect(201);
-  await s.admin.put(`/api/social/${id}`).send({ ...base, status: 'posted', views: 0, likes: 12 }).expect(200);
+  await s.admin.put(`/api/social/${id}`).send({ ...base, status: 'posted', post_date: '2026-12-14', views: 0, likes: 12 }).expect(200);
   row = (await s.admin.get('/api/social').expect(200)).body.find((p) => p.id === id);
   assert.equal(row.views, 0); assert.equal(row.likes, 12); assert.equal(row.comments, null); assert.equal(row.overdue, false); assert.ok(row.numbers_at);
   await s.admin.delete(`/api/social/${id}`).expect(200);

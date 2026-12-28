@@ -383,6 +383,20 @@ const MIGRATIONS = [
      sent_at TEXT NOT NULL,
      PRIMARY KEY (month, locked_at, user_id)
    );`,
+  // 15: who is reminded once a week to post on social media, when, and which weeks they were reminded.
+  `CREATE TABLE IF NOT EXISTS social_plan (
+     id INTEGER PRIMARY KEY CHECK (id = 1),
+     user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+     weekday INTEGER NOT NULL DEFAULT 4 CHECK (weekday BETWEEN 1 AND 7),
+     time TEXT NOT NULL DEFAULT '10:00' CHECK (time GLOB '[0-2][0-9]:[0-5][0-9]'),
+     created_at TEXT NOT NULL
+   );
+   INSERT OR IGNORE INTO social_plan (id, user_id, created_at) VALUES (1, (SELECT id FROM users WHERE username = 'hitesh.surati'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+   CREATE TABLE IF NOT EXISTS social_reminders (
+     week TEXT PRIMARY KEY,
+     user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+     sent_at TEXT NOT NULL
+   );`,
 ];
 
 function openDb(file) {
