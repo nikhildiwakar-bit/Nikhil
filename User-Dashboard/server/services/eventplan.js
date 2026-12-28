@@ -16,7 +16,12 @@ const showDate = (d) => `${d.slice(8)}-${MONTHS[Number(d.slice(5, 7)) - 1]}-${d.
 
 const planOf = (db, id) => db.prepare(`SELECT p.*, m.display_name AS manager_name, a.display_name AS close1_name, b.display_name AS close2_name
   FROM event_plans p LEFT JOIN users m ON m.id = p.manager_id LEFT JOIN users a ON a.id = p.close1_by LEFT JOIN users b ON b.id = p.close2_by WHERE p.event_id = ?`).get(id);
-const infoOf = (db, id) => db.prepare('SELECT i.*, e.full_name AS lead_name FROM event_info i LEFT JOIN employees e ON e.id = i.lead_id WHERE i.event_id = ?').get(id);
+// The coaches in charge, as SQL (every name in one text) and as a list.
+const LEAD_NAMES = (event) => `(SELECT group_concat(full_name, ', ') FROM (SELECT x.full_name FROM event_leads l JOIN employees x ON x.id = l.employee_id WHERE l.event_id = ${event} ORDER BY x.full_name COLLATE NOCASE))`;
+const infoOf = (db, id) => {
+  const leads = db.prepare('SELECT e.id, e.full_name FROM event_leads l JOIN employees e ON e.id = l.employee_id WHERE l.event_id = ? ORDER BY e.full_name COLLATE NOCASE').all(id);
+  return { ...db.prepare('SELECT hosted, outcome FROM event_info WHERE event_id = ?').get(id), leads, lead_ids: leads.map((l) => l.id), lead_name: leads.map((l) => l.full_name).join(', ') || null };
+};
 // The budget is made a week before an event we host, and a month before one we travel to.
 const budgetDue = (ev, info) => addDays(ev.start_date, info.hosted ? -7 : -30);
 const isClosed = (p) => !!(p && p.close1_at && p.close2_at);
@@ -62,7 +67,7 @@ function summary(ctx, id, money = true) {
   const answered = coaches.filter((c) => c.going != null).length; const filled = coaches.filter((c) => c.filled).length;
   const info = infoOf(db, id); const ev = db.prepare('SELECT start_date FROM events WHERE id = ?').get(id); const due = budgetDue(ev, info); const made = plan.planned_paise != null || m.approved_paise != null;
   const steps = [
-    ['coaches', 'Main in charge chosen', !!info.lead_id, info.lead_name || 'Not chosen'],
+    ['coaches', 'Main in charge chosen', info.leads.length > 0, info.lead_name || 'Not chosen'],
     money && ['budget', 'Budget made in time', made, made ? inr(plan.planned_paise ?? m.approved_paise) : due < now ? `Was due ${showDate(due)}` : `Make by ${showDate(due)}`],
     money && ['budget', 'Pre-budget approved', m.approved_paise != null, m.approved_paise != null ? inr(m.approved_paise) : 'Not approved yet'],
     money && ['budget', 'Budget sheet link added', !!plan.sheet_url, plan.sheet_url ? 'Added' : 'Not added'],
@@ -112,4 +117,4 @@ async function runBudgetNotices(ctx) {
   return sent;
 }
 
-module.exports = { infoOf, budgetDue, showDate, runBudgetNotices, STARTER, planOf, isClosed, defaultManager, addStarter, returnsOf, moneyOf, coachesOf, summary, runEventReminders, today };
+module.exports = { LEAD_NAMES, infoOf, budgetDue, showDate, runBudgetNotices, STARTER, planOf, isClosed, defaultManager, addStarter, returnsOf, moneyOf, coachesOf, summary, runEventReminders, today };

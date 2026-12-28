@@ -25,18 +25,20 @@ module.exports = function eventRoutes(api, ctx) {
     for (const id of ids) if (!db.prepare('SELECT 1 FROM employees WHERE id = ?').get(id)) throw fieldErr({ member_ids: 'A selected coach was not found.' });
     return ids;
   };
-  // Who hosts it, and the main coach. A field left out keeps what is saved. The main coach is always one of the coaches going.
-  const aboutHost = (body, ids, before = { hosted: 0, lead_id: null }) => {
-    const v = validate(body, { hosted: { type: 'bool', default: !!before.hosted }, lead_id: { type: 'int', min: 1, label: 'Main in charge' } }); const lead = body.lead_id === undefined ? before.lead_id : v.lead_id;
-    if (lead && !db.prepare('SELECT 1 FROM employees WHERE id = ?').get(lead)) throw fieldErr({ lead_id: 'Choose a coach.' });
-    if (lead && !ids.includes(lead)) ids.push(lead);
-    return { hosted: v.hosted ? 1 : 0, lead_id: lead || null };
+  // Who hosts it, and the coaches in charge. A field left out keeps what is saved. A coach in charge is always one of the coaches going.
+  const aboutHost = (body, ids, before = { hosted: 0, lead_ids: [] }) => {
+    const v = validate(body, { hosted: { type: 'bool', default: !!before.hosted } }); if (body.lead_ids === undefined) return { hosted: v.hosted ? 1 : 0, lead_ids: before.lead_ids.filter((x) => ids.includes(x)) };
+    const leads = Array.isArray(body.lead_ids) ? [...new Set(body.lead_ids.map(Number))] : null;
+    if (!leads || leads.some((x) => !Number.isInteger(x) || !db.prepare('SELECT 1 FROM employees WHERE id = ?').get(x))) throw fieldErr({ lead_ids: 'Choose the coaches in charge from the list.' });
+    for (const x of leads) if (!ids.includes(x)) ids.push(x);
+    return { hosted: v.hosted ? 1 : 0, lead_ids: leads };
   };
-  // The new main coach and every newly added coach hear about it on the phone.
-  async function tellTeam(id, v, lead, added) {
+  const saveLeads = (id, leads) => { db.prepare('DELETE FROM event_leads WHERE event_id = ?').run(id); for (const e of leads) db.prepare('INSERT INTO event_leads (event_id, employee_id) VALUES (?, ?)').run(id, e); };
+  // Every coach newly put in charge and every newly added coach hears about it on the phone.
+  async function tellTeam(id, v, leads, added) {
     const when = `${plans.showDate(v.start_date)}${v.end_date !== v.start_date ? ` to ${plans.showDate(v.end_date)}` : ''}${v.venue ? `, ${v.venue}` : ''}`; if (v.end_date < todayLocal(ctx)) return { told: 0, people: 0 };
-    const people = [...new Set([lead, ...added].filter(Boolean))];
-    const done = await Promise.all(people.map((e) => ctx.tellCoach(e, { kind: `event-${id}`, url: `/m/#event?id=${id}`, title: e === lead ? `You are the main in charge of ${v.name}` : `You are on the team for ${v.name}`, body: `${when}. Tap to say if you are going and fill your checklist.` })));
+    const people = [...new Set([...leads, ...added])];
+    const done = await Promise.all(people.map((e) => ctx.tellCoach(e, { kind: `event-${id}`, url: `/m/#event?id=${id}`, title: leads.includes(e) ? `You are in charge of ${v.name}` : `You are on the team for ${v.name}`, body: `${when}. Tap to say if you are going and fill your checklist.` })));
     return { told: done.filter(Boolean).length, people: people.length };
   }
   const checkDates = (v) => { if (v.end_date < v.start_date) throw fieldErr({ end_date: 'The end date cannot be before the start date.' }); };
@@ -72,7 +74,7 @@ module.exports = function eventRoutes(api, ctx) {
       LEFT JOIN event_trips t ON t.event_id = m.event_id AND t.employee_id = m.employee_id
       WHERE m.event_id = ? ORDER BY e.full_name COLLATE NOCASE`).all(ev.id);
     const info = plans.infoOf(db, ev.id);
-    res.json({ ...ev, hosted: !!info.hosted, lead_id: info.lead_id, lead_name: info.lead_name, outcome: info.outcome, phase: phase(ev, todayLocal(ctx)), members });
+    res.json({ ...ev, hosted: !!info.hosted, lead_ids: info.lead_ids, lead_name: info.lead_name, outcome: info.outcome, phase: phase(ev, todayLocal(ctx)), members });
   });
 
   api.post('/events', can('events.manage'), async (req, res, next) => { try {
@@ -85,11 +87,11 @@ module.exports = function eventRoutes(api, ctx) {
       for (const e of ids) db.prepare('INSERT INTO event_members (event_id, employee_id) VALUES (?, ?)').run(id, e);
       db.prepare('INSERT INTO event_plans (event_id, manager_id, reminded_on) VALUES (?, ?, ?)').run(id, plans.defaultManager(db), todayLocal(ctx));
       plans.addStarter(db, id);
-      db.prepare('INSERT INTO event_info (event_id, hosted, lead_id) VALUES (?, ?, ?)').run(id, host.hosted, host.lead_id);
+      db.prepare('INSERT INTO event_info (event_id, hosted) VALUES (?, ?)').run(id, host.hosted); saveLeads(id, host.lead_ids);
       ctx.audit(req, 'create', 'event', id, null, { ...v, ...host, member_ids: ids });
       return id;
     });
-    res.status(201).json({ id, ...(await tellTeam(id, v, host.lead_id, ids)) });
+    res.status(201).json({ id, ...(await tellTeam(id, v, host.lead_ids, ids)) });
   } catch (e) { next(e); } });
 
   api.put('/events/:id', can('events.manage'), async (req, res, next) => { try {
@@ -108,14 +110,14 @@ module.exports = function eventRoutes(api, ctx) {
         db.prepare('DELETE FROM event_replies WHERE event_id = ? AND employee_id = ?').run(before.id, e);
         db.prepare('DELETE FROM event_ticks WHERE employee_id = ? AND item_id IN (SELECT id FROM event_checklist WHERE event_id = ?)').run(e, before.id);
       }
-      added = ids.filter((x) => !current.includes(x)); db.prepare('UPDATE event_info SET hosted = ?, lead_id = ? WHERE event_id = ?').run(host.hosted, host.lead_id, before.id);
+      added = ids.filter((x) => !current.includes(x)); db.prepare('UPDATE event_info SET hosted = ? WHERE event_id = ?').run(host.hosted, before.id); saveLeads(before.id, host.lead_ids);
       for (const e of added) db.prepare('INSERT INTO event_members (event_id, employee_id) VALUES (?, ?)').run(before.id, e);
       db.prepare('UPDATE events SET name=?, kind=?, venue=?, start_date=?, end_date=?, notes=? WHERE id=?')
         .run(v.name, v.kind, v.venue, v.start_date, v.end_date, v.notes, before.id);
       db.prepare('UPDATE event_plans SET close1_at = NULL, close1_by = NULL, close2_at = NULL, close2_by = NULL WHERE event_id = ?').run(before.id);
-      ctx.audit(req, 'update', 'event', before.id, before, { ...v, ...host, member_ids: ids });
+      ctx.audit(req, 'update', 'event', before.id, { ...before, lead_ids: was.lead_ids }, { ...v, ...host, member_ids: ids });
     });
-    res.json({ ok: true, ...(await tellTeam(before.id, v, host.lead_id !== was.lead_id ? host.lead_id : null, added)) });
+    res.json({ ok: true, ...(await tellTeam(before.id, v, host.lead_ids.filter((x) => !was.lead_ids.includes(x)), added)) });
   } catch (e) { next(e); } });
 
   // ---------- Self: press In when you leave, Out when you are back ----------

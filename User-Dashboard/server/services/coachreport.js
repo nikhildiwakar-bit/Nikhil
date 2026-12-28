@@ -1,6 +1,7 @@
 'use strict';
 // One coach's whole record for a month, a year or the last months: sessions, days, pay, children, tournaments, observations, responsibilities.
 // The dashboard table, the coach page and every export read the same numbers from here.
+const { LEAD_NAMES } = require('./eventplan');
 const { buildDays, todayLocal } = require('./roster');
 const { summarise } = require('./reports');
 const { monthPay } = require('./locks');
@@ -58,9 +59,9 @@ function build(ctx, period, employeeId = null) {
     const marks = db.prepare("SELECT k.student_id, k.mark_date, s.full_name FROM student_marks k JOIN students s ON s.id = k.student_id WHERE k.employee_id = ? AND k.status = 'P' AND k.mark_date BETWEEN ? AND ? ORDER BY s.full_name COLLATE NOCASE").all(e.id, period.from, period.to);
     const places = new Map();
     for (const l of lines) if (!l.open) for (const name of (l.place || 'No place recorded').split(' + ')) { if (!places.has(name)) places.set(name, { place: name, sessions: 0, minutes: 0, dates: new Set() }); const x = places.get(name); x.sessions += l.place?.includes(' + ') ? 1 : sessionsIn(l); x.minutes += l.place?.includes(' + ') ? 0 : l.minutes; x.dates.add(l.date); }
-    const events = db.prepare(`SELECT ev.id, ev.name, ev.kind, ev.venue, ev.start_date, ev.end_date, i.hosted, i.outcome, i.lead_id, x.full_name AS lead_name FROM events ev JOIN event_info i ON i.event_id = ev.id LEFT JOIN employees x ON x.id = i.lead_id
-      WHERE ev.start_date BETWEEN ? AND ? AND (i.lead_id = ? OR EXISTS (SELECT 1 FROM event_members m WHERE m.event_id = ev.id AND m.employee_id = ?)) ORDER BY ev.start_date DESC, ev.id DESC`).all(period.from, period.to, e.id, e.id)
-      .map(({ lead_id, ...ev }) => ({ ...ev, hosted: !!ev.hosted, in_charge: lead_id === e.id, state: ev.outcome || (today < ev.start_date ? 'upcoming' : 'unsaid') }));
+    const events = db.prepare(`SELECT ev.id, ev.name, ev.kind, ev.venue, ev.start_date, ev.end_date, i.hosted, i.outcome, EXISTS (SELECT 1 FROM event_leads l WHERE l.event_id = ev.id AND l.employee_id = ?) AS in_charge, ${LEAD_NAMES('ev.id')} AS lead_name FROM events ev JOIN event_info i ON i.event_id = ev.id
+      WHERE ev.start_date BETWEEN ? AND ? AND (in_charge OR EXISTS (SELECT 1 FROM event_members m WHERE m.event_id = ev.id AND m.employee_id = ?)) ORDER BY ev.start_date DESC, ev.id DESC`).all(e.id, period.from, period.to, e.id)
+      .map((ev) => ({ ...ev, hosted: !!ev.hosted, in_charge: !!ev.in_charge, state: ev.outcome || (today < ev.start_date ? 'upcoming' : 'unsaid') }));
     const kids = new Map(); for (const k of marks) { if (!kids.has(k.mark_date)) kids.set(k.mark_date, []); kids.get(k.mark_date).push(k.full_name); }
     const past = events.filter((ev) => ev.state === 'held' || ev.state === 'unsaid'); const sessions = sum('sessions'); const amount = sum('amount_paise');
     const observations = db.prepare('SELECT o.id, o.obs_date, o.place, u.display_name AS observer_name FROM observations o LEFT JOIN users u ON u.id = o.observer_id WHERE o.employee_id = ? AND o.obs_date BETWEEN ? AND ? ORDER BY o.obs_date DESC, o.id DESC').all(e.id, period.from, period.to);

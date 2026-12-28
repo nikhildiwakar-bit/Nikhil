@@ -37,7 +37,7 @@ history. **Placeholders to replace:** each person's email and contact
 number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 86 tests: rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
+npm test                 # 87 tests: rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie
@@ -190,7 +190,7 @@ PDF, Excel and Copy for Google Sheets hold the same numbers. Super Admins only.
 - Averages use finished months. Days before the first check-in in the app are not counted as absent.
 - Children are the students marked P. Per place, they are the ones marked on the days the coach was there.
 - **Processed or pending** is a tick a Super Admin sets for each coach and month after the month ends (or is locked). The app sends no money.
-- Each event has a **main in charge** coach, who hosts it, and whether it took place. The coach is notified when chosen.
+- Each event has one or more coaches **in charge**, who hosts it, and whether it took place. The coaches are notified when chosen.
 - The budget is due 7 days before an event we host and 30 days before one we travel to. The person who follows up the event is notified
   3 days before that date, and once more after it.
 - A new event starts with the checklist items of the last event. The time of each tick is saved as its closing date.

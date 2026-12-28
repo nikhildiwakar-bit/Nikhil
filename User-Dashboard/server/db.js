@@ -502,6 +502,9 @@ const MIGRATIONS = [
   `CREATE TABLE IF NOT EXISTS event_played (player_id INTEGER PRIMARY KEY REFERENCES event_players(id) ON DELETE CASCADE, marked_at TEXT NOT NULL);
    CREATE TABLE IF NOT EXISTS event_return_player (return_id INTEGER PRIMARY KEY REFERENCES event_returns(id) ON DELETE CASCADE, player_id INTEGER NOT NULL REFERENCES event_players(id) ON DELETE CASCADE);
    CREATE INDEX IF NOT EXISTS event_return_player_of ON event_return_player(player_id);`,
+  // 20: an event can have several main coaches in charge. event_info.lead_id is no longer used.
+  `CREATE TABLE IF NOT EXISTS event_leads (event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE, employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE, PRIMARY KEY (event_id, employee_id));
+   INSERT OR IGNORE INTO event_leads (event_id, employee_id) SELECT event_id, lead_id FROM event_info WHERE lead_id IS NOT NULL;`,
 ];
 
 function openDb(file) {

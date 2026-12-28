@@ -12,7 +12,7 @@ export const phaseBadge = (p) => html`<span class="badge badge--${PHASE[p][1]}">
 // date: the first day to suggest for a new event.
 export function eventForm(existing, coaches, onSaved, date) {
   const ev = existing || { kind: 'tournament', members: [], start_date: date, end_date: date };
-  const chosen = new Set((existing ? existing.members : []).map((m) => m.employee_id));
+  const chosen = new Set((existing ? existing.members : []).map((m) => m.employee_id)); const leads = new Set(ev.lead_ids || []);
   const m = modal({
     title: existing ? `Edit ${ev.name}` : 'Add event', submitLabel: existing ? 'Save changes' : 'Add event', wide: true,
     body: html`<div class="grid-2">
@@ -22,25 +22,24 @@ export function eventForm(existing, coaches, onSaved, date) {
       ${field({ name: 'start_date', label: 'Start date', type: 'date', required: true, value: ev.start_date })}
       ${field({ name: 'end_date', label: 'End date', type: 'date', required: true, value: ev.end_date })}
       ${field({ name: 'hosted', label: 'Who hosts it?', type: 'radio', required: true, value: existing ? String(ev.hosted) : '', options: HOST })}
-      ${field({ name: 'lead_id', label: 'Main in charge', type: 'select', value: ev.lead_id, placeholder: 'Not chosen yet', options: coaches.map((x) => ({ value: x.id, label: x.full_name })), hint: 'Gets a notification.' })}
       <div class="field field--full"><label>Coaches going <span class="req" aria-hidden="true">*</span></label>
-        <div class="pick-list" role="group" aria-label="Coaches going">${coaches.map((c) => html`<label><input type="checkbox" data-member value="${c.id}" ${chosen.has(c.id) ? raw('checked') : ''}> ${c.full_name}</label>`)}</div>
-        <small class="error" data-member-err></small></div>
+        <div class="pick-list ev-team" role="group" aria-label="Coaches going">${coaches.map((c) => html`<div><label><input type="checkbox" data-member value="${c.id}" ${chosen.has(c.id) ? raw('checked') : ''}> ${c.full_name}</label><label class="ev-team__lead"><input type="checkbox" data-lead value="${c.id}" aria-label="${c.full_name} is in charge" ${leads.has(c.id) ? raw('checked') : ''}> In charge</label></div>`)}</div>
+        <small class="hint">Tick “In charge” for one coach or more. Everyone chosen gets a notification.</small><small class="error" data-member-err></small></div>
       ${field({ name: 'notes', label: 'Notes', type: 'textarea', value: ev.notes, maxLength: 500, full: true })}
     </div>`,
     onSubmit: async (form) => {
       const v = formValues(form);
       v.member_ids = [...m.el.querySelectorAll('[data-member]:checked')].map((x) => Number(x.value));
       if (!v.hosted) throw Object.assign(new Error('Say who hosts it.'), { fields: { hosted: 'Choose one.' } });
-      v.lead_id = v.lead_id || null;
+      v.lead_ids = [...m.el.querySelectorAll('[data-lead]:checked')].map((x) => Number(x.value));
       if (!v.member_ids.length) { m.el.querySelector('[data-member-err]').textContent = 'Choose at least one coach.'; throw Object.assign(new Error('Choose at least one coach.'), { fields: {} }); }
       const saved = await (existing ? api.put(`/events/${ev.id}`, v) : api.post('/events', v));
       toast(`${existing ? 'Event saved.' : 'Event added.'}${saved.people ? ` ${saved.told} of ${saved.people} coach${saved.people === 1 ? '' : 'es'} got a notification.` : ''}`);
       await onSaved(saved.id);
     },
   });
-  // The main in charge is always one of the coaches going.
-  m.form.elements.lead_id.addEventListener('change', (e) => { const b = m.el.querySelector(`[data-member][value="${e.target.value}"]`); if (b) b.checked = true; });
+  // A coach in charge is always one of the coaches going.
+  m.el.querySelector('.ev-team').addEventListener('change', (e) => { const row = e.target.closest('div'); const [going, lead] = [row.querySelector('[data-member]'), row.querySelector('[data-lead]')]; if (e.target === lead && lead.checked) going.checked = true; if (e.target === going && !going.checked) lead.checked = false; });
 }
 
 export function dutyForm(ev, member, onSaved) {
@@ -76,7 +75,7 @@ export async function render(el, c) {
     columns: [
       { key: 'name', label: 'Event', render: (r) => html`<a class="strong" href="#/events/${r.id}">${r.name}</a><br><span class="muted small">${r.hosted ? 'We host' : 'We go'}${r.venue ? `, ${r.venue}` : ''}</span>` },
       { key: 'start_date', label: 'Date', render: (r) => html`<span class="nowrap">${fmtDate(r.start_date)}</span>${r.end_date === r.start_date ? '' : html`<br><span class="muted small nowrap">to ${fmtDate(r.end_date)}</span>`}` },
-      { key: 'lead_name', label: 'Main in charge', render: (r) => r.lead_name || html`<span class="muted">Not chosen</span>` },
+      { key: 'lead_name', label: 'In charge', render: (r) => r.lead_name || html`<span class="muted">Not chosen</span>` },
       { key: 'players_going', label: 'Going', render: (r) => html`${r.members} coach${r.members === 1 ? '' : 'es'}<br><span class="muted small">${r.players_going} player${r.players_going === 1 ? '' : 's'}</span>` },
       ...(rich ? [{ key: 'used_paise', label: 'Budget', render: (r) => html`${r.approved_paise ? html`<span class="${r.used_paise > r.approved_paise ? 'text-red' : ''}">${rupees(r.used_paise)} of ${rupees(r.approved_paise)}</span>` : html`<span class="muted">Not approved</span>`}${r.to_come_paise ? html`<br><span class="small ${r.overdue ? 'text-red' : 'muted'}">${rupees(r.to_come_paise)} to take back</span>` : ''}` }] : []),
       { key: 'phase', label: 'Status', render: (r) => (r.closed ? html`<span class="badge badge--grey">Closed</span>` : r.outcome === 'cancelled' ? html`<span class="badge badge--red">Did not take place</span>` : phaseBadge(r.phase)) },

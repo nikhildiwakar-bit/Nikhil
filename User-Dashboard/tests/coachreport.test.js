@@ -51,13 +51,13 @@ test('coach report: exports open, and only a Super Admin reaches any of it', asy
 });
 
 test('tournaments: main in charge is told, counted, and the result is confirmed', async () => {
-  const s = await setUp(); const body = { name: 'Christmas Hat', kind: 'tournament', venue: 'Surat', start_date: '2026-12-25', end_date: '2026-12-25', hosted: true, lead_id: s.one.id, member_ids: [s.two.id] };
+  const s = await setUp(); const body = { name: 'Christmas Hat', kind: 'tournament', venue: 'Surat', start_date: '2026-12-25', end_date: '2026-12-25', hosted: true, lead_ids: [s.one.id], member_ids: [s.two.id] };
   const r = (await s.admin.post('/api/events').send(body).expect(201)).body; assert.deepEqual([r.told, r.people], [2, 2]); const u = `/api/events/${r.id}`;
-  assert.deepEqual(s.to().sort(), [['a', 'You are the main in charge of Christmas Hat', `/m/#event?id=${r.id}`], ['b', 'You are on the team for Christmas Hat', `/m/#event?id=${r.id}`]]);
+  assert.deepEqual(s.to().sort(), [['a', 'You are in charge of Christmas Hat', `/m/#event?id=${r.id}`], ['b', 'You are on the team for Christmas Hat', `/m/#event?id=${r.id}`]]);
   assert.equal((await s.admin.get(u)).body.members.length, 2); assert.equal((await s.one.session.get(`${u}/mine`)).body.in_charge, true); assert.match((await s.admin.get('/api/calendar?scope=all&month=2026-12')).body.items[0].detail, /in charge: Person C1/);
   await s.admin.put(u).send({ ...body, member_ids: [s.one.id, s.two.id] }).expect(200); assert.deepEqual(s.to(), []); // nothing new to say
-  await s.admin.put(u).send({ ...body, lead_id: s.two.id, member_ids: [s.one.id, s.two.id] }).expect(200); assert.deepEqual(s.to().map((x) => x.slice(0, 2)), [['b', 'You are the main in charge of Christmas Hat']]);
-  await s.admin.put(u).send({ name: 'Christmas Hat', kind: 'tournament', start_date: '2026-12-25', end_date: '2026-12-25', member_ids: [s.one.id, s.two.id] }).expect(200); const kept = (await s.admin.get(u)).body; assert.deepEqual([kept.hosted, kept.lead_id], [true, s.two.id]);
+  await s.admin.put(u).send({ ...body, lead_ids: [s.two.id], member_ids: [s.one.id, s.two.id] }).expect(200); assert.deepEqual(s.to().map((x) => x.slice(0, 2)), [['b', 'You are in charge of Christmas Hat']]);
+  await s.admin.put(u).send({ name: 'Christmas Hat', kind: 'tournament', start_date: '2026-12-25', end_date: '2026-12-25', member_ids: [s.one.id, s.two.id] }).expect(200); const kept = (await s.admin.get(u)).body; assert.deepEqual([kept.hosted, kept.lead_ids], [true, [s.two.id]]);
   await s.admin.put(`${u}/outcome`).send({ outcome: 'held' }).expect(409); s.at('2026-12-26T06:00:00Z'); const rep = async (id) => { const c = (await s.admin.get(`/api/coach-reports/${id}?period=2026-12`)).body.coach; return [c.hosted, c.in_charge, c.held, c.events[0].state]; };
   assert.deepEqual(await rep(s.two.id), [1, 1, 0, 'unsaid']); await s.admin.put(`${u}/outcome`).send({ outcome: 'held' }).expect(200); assert.deepEqual(await rep(s.two.id), [1, 1, 1, 'held']); assert.deepEqual(await rep(s.one.id), [1, 0, 1, 'held']);
   await s.admin.put(`${u}/outcome`).send({ outcome: 'cancelled' }).expect(200); assert.deepEqual(await rep(s.two.id), [0, 0, 0, 'cancelled']);
@@ -86,4 +86,16 @@ test('budget date: a week before a hosted event, a month before one away; told 3
   const away = await make('Away', false); const home = await make('Home', true); const due = async (id) => (await s.admin.get(`/api/events/${id}/plan`)).body.budget_due; assert.deepEqual([await due(away), await due(home)], ['2026-11-25', '2026-12-18']); s.pushed.splice(0);
   assert.deepEqual(await run('2026-11-21T06:00:00Z'), []); assert.deepEqual(await run('2026-11-22T06:00:00Z'), ['It is due by 25-Nov-2026.']); assert.deepEqual(await run('2026-11-23T06:00:00Z'), []); assert.deepEqual(await run('2026-11-26T06:00:00Z'), ['It was due on 25-Nov-2026. The event starts on 25-Dec-2026.']); assert.deepEqual(await run('2026-11-27T06:00:00Z'), []);
   await s.admin.put(`/api/events/${home}/budget`).send({ planned: '5000' }).expect(200); assert.deepEqual(await run('2026-12-16T06:00:00Z'), []);
+});
+
+test('an event can have several coaches in charge', async () => {
+  const s = await setUp(); const { one, two } = s; const body = { name: 'Beach Cup', kind: 'tournament', start_date: '2026-12-25', end_date: '2026-12-25', hosted: true, member_ids: [one.id] };
+  const u = `/api/events/${(await s.admin.post('/api/events').send({ ...body, lead_ids: [one.id] }).expect(201)).body.id}`; s.to();
+  await s.admin.put(u).send({ ...body, lead_ids: [one.id, two.id, two.id] }).expect(200); assert.deepEqual(s.to().map((x) => x.slice(0, 2)), [['b', 'You are in charge of Beach Cup']]); // only the new one
+  const e = (await s.admin.get(u)).body; assert.deepEqual([e.lead_ids, e.members.length, e.lead_name], [[one.id, two.id], 2, 'Person C1, Person C2']);
+  const mine = (await s.one.session.get(`${u}/mine`)).body; assert.deepEqual([mine.in_charge, mine.others_in_charge], [true, 'Person C2']);
+  for (const bad of [[9999], ['x'], 'x', null]) await s.admin.put(u).send({ ...body, lead_ids: bad }).expect(400);
+  s.at('2026-12-26T06:00:00Z'); for (const c of [one, two]) assert.equal((await s.admin.get(`/api/coach-reports/${c.id}?period=2026-12`)).body.coach.in_charge, 1);
+  await s.admin.put(u).send(body).expect(200); assert.deepEqual((await s.admin.get(u)).body.lead_ids, [one.id]); // no longer going, no longer in charge
+  await s.admin.put(u).send({ ...body, lead_ids: [] }).expect(200); assert.equal((await s.admin.get(u)).body.lead_name, null);
 });
