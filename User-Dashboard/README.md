@@ -125,3 +125,9 @@ public/            admin website, single-page app (no framework, no build step)
 tests/             node:test + supertest
 scripts/seed-demo.js
 ```
+
+## Start by itself on Ubuntu
+
+`bash scripts/autostart.sh` once. The app then starts at every sign-in, restarts if it stops, gets the newest version from
+GitHub at each start and always uses `data/demo.db` (set `DB_FILE` for another file). No terminal has to stay open.
+Turn it off with `bash scripts/autostart.sh off`. See what it is doing with `journalctl --user -u coach-attendance -n 50`.

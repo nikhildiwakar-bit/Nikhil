@@ -134,7 +134,7 @@ export async function refreshPendingCount() {
 }
 
 let renderToken = 0;
-async function route() {
+async function route(e, quiet = false) { // quiet: new data in place, without the loading screen
   document.querySelectorAll('.modal-backdrop').forEach((m) => (m.closeNow ? m.closeNow() : m.remove())); // a dialog never outlives its page
   const { path, query } = parseHash();
   const root = $('#app');
@@ -165,7 +165,7 @@ async function route() {
   $('[data-title]').textContent = m.route.title;
   document.title = `${m.route.title} · Ultimate Sports`;
   const token = ++renderToken;
-  main.innerHTML = String(loading());
+  if (!quiet) main.innerHTML = String(loading());
   try {
     const mod = await import(`./pages/${m.route.page}.js`);
     if (token !== renderToken) return;
@@ -174,7 +174,7 @@ async function route() {
     if (token !== renderToken) return;
     main.replaceChildren(el);
   } catch (err) {
-    if (token !== renderToken) return;
+    if (token !== renderToken || quiet) return; // keep what is on screen; the next try is a minute away
     console.error(err);
     main.innerHTML = String(errorState(err.message || 'Unexpected error.'));
     $('[data-retry]', main)?.addEventListener('click', () => route());
@@ -182,6 +182,9 @@ async function route() {
 }
 
 window.addEventListener('hashchange', route);
+// The open dashboard and timetable stay current: every minute, and as soon as the tab is looked at again.
+const refresh = () => { if (!document.hidden && app.me && ['/dashboard', '/timetable'].includes(parseHash().path) && !document.querySelector('.modal-backdrop') && !document.activeElement?.closest('#main select, #main input')) route(null, true); };
+setInterval(refresh, 60000); document.addEventListener('visibilitychange', refresh);
 // Clicking a link to the page you are already on reloads its data (hashchange would not fire).
 document.addEventListener('click', (e) => {
   const a = e.target.closest('a[href^="#/"]');
