@@ -98,6 +98,7 @@ module.exports = function authRoutes(api, ctx) {
     }
     const pwErr = auth.passwordProblem(v.new_password);
     if (pwErr) throw new HttpError(400, 'Please fix the highlighted fields.', { new_password: pwErr });
+    if (v.new_password === auth.DEFAULT_PASSWORD) throw new HttpError(400, 'Please fix the highlighted fields.', { new_password: 'Everyone knows this password. Choose another one.' });
     if (v.new_password === v.current_password) {
       throw new HttpError(400, 'Please fix the highlighted fields.', { new_password: 'New password must differ from the current one.' });
     }

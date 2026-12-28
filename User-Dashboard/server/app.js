@@ -7,7 +7,7 @@ const { permissionsFor, seedPermissions } = require('./rbac');
 const { HttpError } = require('./validate');
 const { createPush } = require('./push');
 
-function createApp({ db, now = () => Date.now(), secureCookies = false, trustProxy = false, forcePasswordChange = true, push = createPush(db), fetchFn = fetch } = {}) {
+function createApp({ db, now = () => Date.now(), secureCookies = false, trustProxy = false, forcePasswordChange = true, backupDir = null, push = createPush(db), fetchFn = fetch } = {}) {
   seedPermissions(db);
   const app = express();
   app.disable('x-powered-by');
@@ -20,6 +20,7 @@ function createApp({ db, now = () => Date.now(), secureCookies = false, trustPro
     res.setHeader('Referrer-Policy', 'same-origin');
     res.setHeader('Content-Security-Policy',
       "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+    if (secureCookies) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
     next();
   });
 
@@ -45,7 +46,7 @@ function createApp({ db, now = () => Date.now(), secureCookies = false, trustPro
 
   const ctx = {
     db, now, push, fetch: fetchFn,
-    secureCookies,
+    secureCookies, backupDir,
     org: () => db.prepare('SELECT * FROM organization WHERE id = 1').get(),
     tz: () => (db.prepare('SELECT timezone FROM organization WHERE id = 1').get() || {}).timezone || 'UTC',
     // Middleware: must be signed in. Accounts that must change password may only reach auth routes.

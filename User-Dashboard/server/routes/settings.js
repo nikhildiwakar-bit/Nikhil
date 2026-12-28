@@ -1,4 +1,10 @@
 'use strict';
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const backup = require('../backup');
+const { todayLocal } = require('../services/roster');
 const { tx, nowIso } = require('../db');
 const auth = require('../auth');
 const { validate, HttpError, USERNAME } = require('../validate');
@@ -216,5 +222,15 @@ module.exports = function settingsRoutes(api, ctx) {
     const total = db.prepare(`SELECT COUNT(*) c FROM audit_log ${w}`).get(...args).c;
     const rows = db.prepare(`SELECT * FROM audit_log ${w} ORDER BY id DESC LIMIT ? OFFSET ?`).all(...args, limit, offset);
     res.json({ total, rows });
+  });
+
+  // ---------- Backup: a copy of everything, for a Super Admin ----------
+  api.get('/backup/status', can('settings.manage'), (req, res) => res.json({ automatic: !!ctx.backupDir, last: ctx.backupDir ? (backup.list(ctx.backupDir)[0] || '').slice(11, 21) || null : null }));
+  api.get('/backup', can('settings.manage'), (req, res, next) => {
+    const file = path.join(os.tmpdir(), `backup-${crypto.randomUUID()}.db`); const gone = () => fs.rmSync(file, { force: true });
+    try {
+      ctx.audit(req, 'export', 'backup', null, null, null); backup.copyTo(db, file); fs.chmodSync(file, 0o600);
+      res.download(file, `attendance-${todayLocal(ctx)}.db`, (e) => { gone(); if (e && !res.headersSent) next(e); });
+    } catch (e) { gone(); next(e); }
   });
 };

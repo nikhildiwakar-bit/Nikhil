@@ -3,6 +3,7 @@
 const crypto = require('node:crypto');
 const { nowIso } = require('./db');
 
+const DEFAULT_PASSWORD = 'Welcome12345'; // the seed's first password; never allowed on a live server
 const SESSION_COOKIE = 'ams_session';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
@@ -93,6 +94,7 @@ class LoginThrottle {
 }
 
 module.exports = {
+  DEFAULT_PASSWORD,
   hashPassword, verifyPassword, DUMMY_HASH, passwordProblem, createSession, destroySession,
   sessionUser, setSessionCookie, clearSessionCookie, LoginThrottle,
 };

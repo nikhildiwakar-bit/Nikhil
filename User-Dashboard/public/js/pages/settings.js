@@ -1,5 +1,5 @@
-import { api } from '../api.js';
-import { html, raw, $, $$, field, formValues, clearErrors, showErrors, busy, toast, dataTable, modal, badge, fmtDateTime } from '../ui.js';
+import { api, downloadFile } from '../api.js';
+import { html, raw, $, $$, field, formValues, clearErrors, showErrors, busy, toast, dataTable, modal, badge, fmtDate, fmtDateTime } from '../ui.js';
 
 const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [7, 'Sun']];
 
@@ -143,12 +143,22 @@ async function permissionsTab(box) {
   });
 }
 
+async function backupTab(box) {
+  const s = await api.get('/backup/status');
+  box.innerHTML = String(html`<section class="card form-card"><h2 class="card__title">Backup</h2>
+    <p>${s.automatic ? html`The server makes a copy every day and keeps the last 7. Last copy: <strong>${s.last ? fmtDate(s.last) : 'not made yet'}</strong>.` : 'On your own computer there is no automatic copy. It starts when the app is live.'}</p>
+    <p class="muted">Download a copy once a week and keep it somewhere else. It holds everything, also pay and children’s details, so keep it private.</p>
+    <div class="form-actions"><button type="button" class="btn btn--primary" data-get>Download backup</button></div></section>`);
+  $('[data-get]', box).addEventListener('click', (e) => busy(e.target, 'Preparing…', () => downloadFile('/backup', 'attendance.db')).then(() => toast('Backup downloaded.'), (err) => toast(err.message, 'error')));
+}
+
 export async function render(el, c) {
   const tabs = [
     c.can('settings.manage') && ['org', 'Organization & rules', orgTab],
     c.can('leave_types.manage') && ['leave', 'Leave types', leaveTypesTab],
     c.can('users.manage') && ['users', 'Users', usersTab],
     c.can('users.manage') && ['roles', 'Roles & permissions', permissionsTab],
+    c.can('settings.manage') && ['backup', 'Backup', backupTab],
   ].filter(Boolean);
   const active = tabs.find((t) => t[0] === c.query.tab) || tabs[0];
   el.innerHTML = String(html`<nav class="tabs" aria-label="Settings sections">${tabs.map(([k, l]) => html`<a class="tab ${k === active[0] ? 'is-active' : ''}" href="#/settings?tab=${k}" ${k === active[0] ? raw('aria-current="page"') : ''}>${l}</a>`)}</nav><div data-tab></div>`);

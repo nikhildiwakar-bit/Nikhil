@@ -37,7 +37,7 @@ history. **Placeholders to replace:** each person's email and contact
 number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 87 tests: rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
+npm test                 # 90 tests: go-live, backup, rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie
@@ -105,7 +105,7 @@ Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks th
   not Inactive. After someone is made Inactive, their earlier unrecorded days no longer show as absent.
 * **Single server process**: SQLite and the in-memory login throttle suit one instance. Several instances
   need PostgreSQL (the SQL is plain and portable) and a shared throttle store.
-* **Not deployed anywhere** and not load-tested. Back up the `DB_FILE` regularly; there is no built-in backup.
+* **Not load-tested.** Ready for Railway (see “Go live”). Daily copies sit on the same disk as the data, so also download one regularly (Settings, Backup).
 
 ## Project layout
 
@@ -195,6 +195,17 @@ PDF, Excel and Copy for Google Sheets hold the same numbers. Super Admins only.
   3 days before that date, and once more after it.
 - A new event starts with the checklist items of the last event. The time of each tick is saved as its closing date.
 - **Responsibilities** can be given to any coach. The coach is notified, sees only their own, and ticks them on the phone.
+
+## Go live on Railway
+
+1. New project from this GitHub repo. Service settings: branch `new-look-social-kg-farm`, root directory `User-Dashboard`.
+2. Add a volume with mount path `/data`. Without one the app refuses to start.
+3. `node scripts/go-live.js key` on your own computer; save it on the service as the variable `SETUP_KEY`.
+4. Generate a domain, then `node scripts/go-live.js send <link>`. It sends a copy of the data once and prints a new first password for each person.
+
+Until step 4 the live link shows only “being set up”: no sign-in and no set-up page. Remove `SETUP_KEY` afterwards.
+On Railway the app turns on secure cookies, forced password change and a daily backup by itself. Keep one replica and leave app sleeping off, or reminders stop.
+To restore a backup: empty volume, set `SETUP_KEY`, then `DB_FILE=<backup file> node scripts/go-live.js send <link>`.
 
 ## Start by itself on Ubuntu
 
