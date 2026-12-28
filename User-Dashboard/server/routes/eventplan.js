@@ -43,14 +43,17 @@ module.exports = function eventPlanRoutes(api, ctx) {
     if (!r) throw new HttpError(404, `${name} not found.`);
     return r;
   };
-  const room = (table, ev) => { if (db.prepare(`SELECT COUNT(*) c FROM ${table} WHERE event_id = ?`).get(ev.id).c >= MAX_ROWS) throw new HttpError(409, `An event can have at most ${MAX_ROWS} of these.`); };
+  const room = (table, ev, more = 1) => { if (db.prepare(`SELECT COUNT(*) c FROM ${table} WHERE event_id = ?`).get(ev.id).c + more > MAX_ROWS) throw new HttpError(409, `An event can have at most ${MAX_ROWS} of these.`); };
+
+  // What one player still has to return, over all entries.
+  const owes = (id, player) => { const l = db.prepare('SELECT r.amount_paise - COALESCE((SELECT SUM(y.amount_paise) FROM event_return_payments y WHERE y.return_id = r.id), 0) AS n FROM event_returns r JOIN event_return_player x ON x.return_id = r.id WHERE r.event_id = ? AND x.player_id = ?').all(id, player); return { return_count: l.length, return_left_paise: l.reduce((n, r) => n + r.n, 0) }; };
 
   api.get('/events/:id(\\d+)/plan', manage, (req, res) => {
     const ev = event(req); const rich = req.perms.has('events.money'); const s = plans.summary(ctx, ev.id, rich); const p = s.plan;
     const names = new Map(db.prepare('SELECT id, full_name FROM employees').all().map((e) => [e.id, e.full_name]));
     res.json({
       today: today(), closed: s.closed, info: { hosted: !!s.info.hosted, lead_id: s.info.lead_id, lead_name: s.info.lead_name, outcome: s.info.outcome, started: today() >= ev.start_date }, duties: db.prepare('SELECT d.id, d.title, d.note, d.due_date, d.done_at, e.full_name FROM duties d JOIN employees e ON e.id = d.employee_id WHERE d.event_id = ? ORDER BY d.done_at IS NOT NULL, d.id').all(ev.id), steps: s.steps, pending: s.pending, manager_name: p.manager_name, players_final_at: p.players_final_at, players_going: s.players_going, coaches_going: s.going,
-      coaches: s.coaches, players: db.prepare(`SELECT p.id, p.full_name, p.student_id, p.status, p.signed_on, e.full_name AS coach_name FROM event_players p LEFT JOIN students s ON s.id = p.student_id LEFT JOIN employees e ON e.id = s.employee_id WHERE p.event_id = ? ORDER BY p.full_name COLLATE NOCASE`).all(ev.id),
+      coaches: s.coaches, players: db.prepare(`SELECT p.id, p.full_name, p.student_id, p.status, p.signed_on, EXISTS (SELECT 1 FROM event_played y WHERE y.player_id = p.id) AS played, e.full_name AS coach_name FROM event_players p LEFT JOIN students s ON s.id = p.student_id LEFT JOIN employees e ON e.id = s.employee_id WHERE p.event_id = ? ORDER BY p.full_name COLLATE NOCASE`).all(ev.id).map((x) => ({ ...x, played: !!x.played, ...(rich ? owes(ev.id, x.id) : {}) })),
       checklist: db.prepare('SELECT c.id, c.side, c.title, c.done_at, u.display_name AS done_by FROM event_checklist c LEFT JOIN users u ON u.id = c.done_by WHERE c.event_id = ? ORDER BY c.id').all(ev.id)
         .map((c) => ({ ...c, coaches: c.side === 'coach' ? db.prepare('SELECT employee_id FROM event_ticks WHERE item_id = ?').all(c.id).map((t) => names.get(t.employee_id)) : [] })),
       ...(rich ? {
@@ -115,22 +118,28 @@ module.exports = function eventPlanRoutes(api, ctx) {
   });
 
   // ---------- Money to take back ----------
+  // people is a list of coach:<id> and player:<id>; each one gets an entry of the same amount.
   // person is coach:<id> or player:<id> of this event, or "other" with a typed name.
-  function person(ev, body) {
-    const [kind, id] = String(body?.person || '').split(':');
+  function person(ev, body, one = body?.person) {
+    const [kind, id] = String(one || '').split(':');
     if (kind === 'other') return { person_kind: 'other', person_name: validate(body, { other_name: NAME }).other_name };
     const r = kind === 'coach' ? db.prepare('SELECT e.full_name FROM event_members m JOIN employees e ON e.id = m.employee_id WHERE m.event_id = ? AND e.id = ?').get(ev.id, Number(id) || 0)
       : kind === 'player' ? db.prepare('SELECT full_name FROM event_players WHERE event_id = ? AND id = ?').get(ev.id, Number(id) || 0) : null;
     if (!r) throw fieldErr({ person: 'Choose who has to return the money.' });
-    return { person_kind: kind, person_name: r.full_name };
+    return { person_kind: kind, person_name: r.full_name, player_id: kind === 'player' ? Number(id) : null };
   }
   const RETURN = { amount: AMOUNT('Amount'), due_date: { type: 'date', required: true, label: 'Deadline' }, note: { type: 'string', max: 200, default: '', label: 'What it was for' } };
   const received = (id) => db.prepare('SELECT COALESCE(SUM(amount_paise), 0) s FROM event_return_payments WHERE return_id = ?').get(id).s;
   api.post('/events/:id(\\d+)/returns', money, (req, res) => {
-    const ev = openEvent(req); const who = person(ev, req.body); const v = validate(rupees(req.body, 'amount'), RETURN); room('event_returns', ev);
-    const n = { ...who, amount_paise: paise(v.amount, 'amount'), due_date: v.due_date, note: v.note };
-    change(req, ev, 'add_return', 'event_money', null, n, () => db.prepare('INSERT INTO event_returns (event_id, person_kind, person_name, amount_paise, due_date, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(ev.id, ...Object.values(n), nowIso()));
-    res.status(201).json({ ok: true });
+    const ev = openEvent(req); const list = Array.isArray(req.body?.people) ? [...new Set(req.body.people.map(String))] : [req.body?.person];
+    if (!list.length || list.length > 100) throw fieldErr({ person: list.length ? 'Choose at most 100 people at once.' : 'Choose who has to return the money.' });
+    const who = list.map((x) => person(ev, req.body, x)); const v = validate(rupees(req.body, 'amount'), RETURN); room('event_returns', ev, who.length);
+    const same = { amount_paise: paise(v.amount, 'amount'), due_date: v.due_date, note: v.note }; const n = { people: who.map((x) => x.person_name), ...same };
+    change(req, ev, 'add_return', 'event_money', null, n, () => { for (const x of who) {
+      const r = db.prepare('INSERT INTO event_returns (event_id, person_kind, person_name, amount_paise, due_date, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(ev.id, x.person_kind, x.person_name, ...Object.values(same), nowIso());
+      if (x.player_id) db.prepare('INSERT INTO event_return_player (return_id, player_id) VALUES (?, ?)').run(r.lastInsertRowid, x.player_id);
+    } });
+    res.status(201).json({ ok: true, added: who.length });
   });
   api.put('/events/:id(\\d+)/returns/:row(\\d+)', money, (req, res) => {
     const ev = openEvent(req); const r = row('event_returns', req, ev, 'Entry'); const v = validate(rupees(req.body, 'amount'), RETURN); const p = paise(v.amount, 'amount');
@@ -181,12 +190,26 @@ module.exports = function eventPlanRoutes(api, ctx) {
   });
   api.put('/events/:id(\\d+)/players/:row(\\d+)', manage, (req, res) => {
     const ev = openEvent(req); const p = row('event_players', req, ev, 'Player');
-    const v = validate({ status: p.status, signed: !!p.signed_on, ...req.body }, { status: { type: 'enum', required: true, values: ['maybe', 'going', 'not_going'], label: 'Status' }, signed: { type: 'bool', required: true } });
+    const was = !!db.prepare('SELECT 1 FROM event_played WHERE player_id = ?').get(p.id);
+    const v = validate({ status: p.status, signed: !!p.signed_on, played: was, ...req.body }, { played: { type: 'bool', required: true }, status: { type: 'enum', required: true, values: ['maybe', 'going', 'not_going'], label: 'Status' }, signed: { type: 'bool', required: true } });
+    if (req.body?.played && today() < ev.start_date) throw new HttpError(409, 'The event has not started yet.');
+    if (req.body?.played) v.status = 'going'; // whoever took part was going
     if (v.status !== p.status) listOpen(ev);
+    if (v.status !== 'going') v.played = false;
     if (v.status !== 'going' && v.signed) { if (req.body?.signed && v.status === p.status) throw new HttpError(409, 'Mark the player as going before taking the signature.'); v.signed = false; }
     const signed = v.signed ? p.signed_on || today() : null;
-    change(req, ev, 'update_player', 'event', { player: p.full_name, status: p.status, signed_on: p.signed_on }, { player: p.full_name, status: v.status, signed_on: signed }, () => db.prepare('UPDATE event_players SET status = ?, signed_on = ? WHERE id = ?').run(v.status, signed, p.id));
+    change(req, ev, 'update_player', 'event', { player: p.full_name, status: p.status, signed_on: p.signed_on, took_part: was }, { player: p.full_name, status: v.status, signed_on: signed, took_part: v.played }, () => {
+      db.prepare('UPDATE event_players SET status = ?, signed_on = ? WHERE id = ?').run(v.status, signed, p.id);
+      if (v.played) db.prepare('INSERT OR IGNORE INTO event_played (player_id, marked_at) VALUES (?, ?)').run(p.id, at()); else db.prepare('DELETE FROM event_played WHERE player_id = ?').run(p.id);
+    });
     res.json({ ok: true });
+  });
+  // Everyone who was going took part; single players are then unticked.
+  api.post('/events/:id(\\d+)/players-played', manage, (req, res) => {
+    const ev = openEvent(req); if (today() < ev.start_date) throw new HttpError(409, 'The event has not started yet.');
+    const n = db.prepare("SELECT COUNT(*) c FROM event_players WHERE event_id = ? AND status = 'going'").get(ev.id).c; if (!n) throw new HttpError(409, 'No player is marked as going.');
+    change(req, ev, 'all_took_part', 'event', null, { players: n }, () => db.prepare("INSERT OR IGNORE INTO event_played (player_id, marked_at) SELECT id, ? FROM event_players WHERE event_id = ? AND status = 'going'").run(at(), ev.id));
+    res.json({ ok: true, players: n });
   });
   api.delete('/events/:id(\\d+)/players/:row(\\d+)', manage, (req, res) => {
     const ev = openEvent(req); listOpen(ev); const p = row('event_players', req, ev, 'Player');

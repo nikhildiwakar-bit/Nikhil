@@ -37,7 +37,7 @@ history. **Placeholders to replace:** each person's email and contact
 number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 85 tests: rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
+npm test                 # 86 tests: rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie
@@ -173,9 +173,9 @@ The page counts observations per month, by observer and by coach, with dates.
 Each event opens on an overview with one **Do this next** and a line for each part. Budget, Coaches, Players, Checklist and Finish have a tab each.
 
 - **Budget used** = money spent, less money that has actually come back. It is compared with the approved budget.
-- **Money to take back**: person, amount, deadline, and ticks for half or full received (or another amount). Every payment can be undone.
+- **Money to take back**: one or many players or coaches (or another name), amount for each, deadline, and ticks for half or full received (or another amount). Every payment can be undone.
 - **Coaches** say on the phone if they are going, add travel details and tick their own checklist. They see no money, and only their own students by name.
-- **Players** come from the student lists or are typed. The list is marked final, and each signature on paper is ticked when it is taken.
+- **Players** come from the student lists or are typed. From the first day on, **Took part** is ticked for each player, or for everyone going at once. The list can be copied to Google Sheets. The list is marked final, and a signature on paper can be ticked if one is taken; it is optional.
 - **Closing** needs the person who follows up and a second Super Admin, on or after the last day, with all money back. Then the event is read-only.
 - While an event is open, the person who follows up is notified every 7 days (or 10, or 15). The text holds the total and the next deadline, no names.
 

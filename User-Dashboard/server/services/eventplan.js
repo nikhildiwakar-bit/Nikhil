@@ -55,10 +55,10 @@ function coachesOf(db, id) {
 function summary(ctx, id, money = true) {
   const { db } = ctx; const plan = planOf(db, id); const now = today(ctx);
   const coaches = coachesOf(db, id); const going = coaches.filter((c) => c.going);
-  const players = db.prepare('SELECT status, signed_on FROM event_players WHERE event_id = ?').all(id); const pg = players.filter((p) => p.status === 'going');
+  const players = db.prepare('SELECT status FROM event_players WHERE event_id = ?').all(id); const pg = players.filter((p) => p.status === 'going');
   const list = db.prepare("SELECT done_at FROM event_checklist WHERE event_id = ? AND side = 'admin'").all(id);
   const returns = returnsOf(db, id, now); const m = moneyOf(db, plan, returns);
-  const of = (a, b) => `${a} of ${b}`; const signed = pg.filter((p) => p.signed_on).length; const done = list.filter((i) => i.done_at).length;
+  const of = (a, b) => `${a} of ${b}`; const done = list.filter((i) => i.done_at).length;
   const answered = coaches.filter((c) => c.going != null).length; const filled = coaches.filter((c) => c.filled).length;
   const info = infoOf(db, id); const ev = db.prepare('SELECT start_date FROM events WHERE id = ?').get(id); const due = budgetDue(ev, info); const made = plan.planned_paise != null || m.approved_paise != null;
   const steps = [
@@ -69,7 +69,6 @@ function summary(ctx, id, money = true) {
     ['coaches', 'Every coach has said if they are going', coaches.length > 0 && answered === coaches.length, of(answered, coaches.length)],
     ['coaches', 'Coaches have filled their checklist', coaches.length > 0 && filled === coaches.length, of(filled, coaches.length)],
     ['players', 'Player list is final', !!plan.players_final_at, plan.players_final_at ? `${pg.length} going` : `${players.length} on the list`],
-    ['players', 'Signatures taken from players going', pg.length > 0 && signed === pg.length, of(signed, pg.length)],
     ['checklist', 'Organiser’s checklist done', list.length > 0 && done === list.length, of(done, list.length)],
     money && ['returns', 'All money is back', m.to_come_paise === 0, returns.length ? (m.to_come_paise ? `${inr(m.to_come_paise)} to come` : `${inr(m.received_paise)} received`) : 'Nothing to take back'],
     ['close', 'Confirmed if it took place', !!info.outcome, info.outcome === 'held' ? 'Took place' : info.outcome ? 'Did not take place' : 'Not confirmed'],

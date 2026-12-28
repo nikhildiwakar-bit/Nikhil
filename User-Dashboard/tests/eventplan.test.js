@@ -69,7 +69,7 @@ test('coaches answer and fill their checklist; players are final and signed', as
   await hitesh.put(`${u}/players/${players[0].id}`).send({ signed: true }).expect(409);
   for (const p of players) await hitesh.put(`${u}/players/${p.id}`).send({ status: p.full_name === 'Guest Player' ? 'not_going' : 'going' }).expect(200);
   await hitesh.put(`${u}/players-final`).send({ final: true }).expect(200); await hitesh.post(`${u}/players`).send({ names: 'Late One' }).expect(409); await hitesh.put(`${u}/players/${players[0].id}`).send({ status: 'not_going' }).expect(409);
-  await hitesh.put(`${u}/players/${players[0].id}`).send({ signed: true }).expect(200); const now = await plan(); assert.equal(now.players_going, 2); assert.equal(now.steps.find((x) => /Signatures/.test(x.label)).detail, '1 of 2');
+  await hitesh.put(`${u}/players/${players[0].id}`).send({ signed: true }).expect(200); const now = await plan(); assert.equal(now.players_going, 2); assert.ok(now.players.some((x) => x.signed_on)); assert.ok(!now.steps.some((x) => /signature/i.test(x.label))); // optional
   const m = (await me.get(`${u}/mine`)).body; assert.deepEqual([m.players_going, m.my_players], [2, ['Aarav One']]); assert.ok(!JSON.stringify(m).includes('Kabir'));
   const adm = now.checklist.find((x) => x.side === 'admin'); await hitesh.put(`${u}/checklist/${adm.id}`).send({ done: true }).expect(200); await hitesh.put(`${u}/checklist/${all[0]}`).send({ done: true }).expect(409);
   await hitesh.post(`${u}/checklist`).send({ side: 'admin', title: adm.title }).expect(400); await hitesh.post(`${u}/checklist`).send({ side: 'coach', title: 'Whistle' }).expect(201); await hitesh.delete(`${u}/checklist/${adm.id}`).expect(200);
@@ -100,4 +100,19 @@ test('event reminder: once every 7 days to the person in charge while the event 
   await hitesh.put(`${u}/manager`).send({ manager_id: s.uid('Helper'), remind_days: 7 }).expect(400); await hitesh.put(`${u}/manager`).send({ manager_id: s.uid('Hitesh'), remind_days: 8 }).expect(400);
   const next = (await hitesh.post('/api/events').send({ name: 'Next', kind: 'camp', start_date: '2027-02-01', end_date: '2027-02-01', member_ids: [s.one.id] }).expect(201)).body.id;
   assert.equal((await hitesh.get(`/api/events/${next}/plan`)).body.manager_name, 'Hitesh'); await hitesh.delete(`/api/events/${next}`).expect(200); await hitesh.get(`/api/events/${next}`).expect(404);
+});
+
+test('money is taken back from several players at once; the list shows who took part', async () => {
+  const s = await setUp(); const { hitesh, hr, u, plan } = s; await hitesh.post(`${u}/players`).send({ names: 'Aarav\nDiya\nKabir' }).expect(201);
+  const [a, d, k] = (await plan()).players; const body = { amount: '500', due_date: '2026-12-30' }; const add = (x, code) => hitesh.post(`${u}/returns`).send({ ...body, ...x }).expect(code);
+  await add({ people: [] }, 400); await add({ people: [`player:${a.id}`, 'player:999'] }, 400); assert.equal((await plan()).returns.length, 0); // all or nothing
+  assert.equal((await add({ people: [`player:${a.id}`, `player:${d.id}`, `player:${a.id}`, `coach:${s.one.id}`] }, 201)).body.added, 3);
+  let p = await plan(); assert.deepEqual(p.returns.map((r) => [r.person_name, r.person_kind, r.left_paise]), [['Aarav', 'player', 50000], ['Diya', 'player', 50000], ['Person C1', 'coach', 50000]]);
+  await hitesh.post(`${u}/returns/${p.returns[0].id}/payments`).send({ how: 'full', paid_on: '2026-12-14' }).expect(201); p = await plan();
+  assert.deepEqual(p.players.map((x) => [x.return_count, x.return_left_paise]), [[1, 0], [1, 50000], [0, 0]]); assert.ok(!JSON.stringify((await plan(hr)).players).includes('return_'));
+  const put = (x, b, code) => hitesh.put(`${u}/players/${x.id}`).send(b).expect(code); await put(a, { played: true }, 409); await hitesh.post(`${u}/players-played`).expect(409);
+  s.at('2026-12-20T06:00:00Z'); await hitesh.post(`${u}/players-played`).expect(409); await put(a, { status: 'going' }, 200); await put(d, { played: true }, 200); await put(k, { status: 'not_going' }, 200);
+  assert.equal((await hitesh.post(`${u}/players-played`).expect(200)).body.players, 2); const took = async () => (await plan()).players.map((x) => [x.status, x.played]); assert.deepEqual(await took(), [['going', true], ['going', true], ['not_going', false]]);
+  await put(a, { played: false }, 200); await hitesh.put(`${u}/players-final`).send({ final: true }).expect(200); await put(k, { played: true }, 409); await put(a, { signed: true }, 200); assert.deepEqual(await took(), [['going', false], ['going', true], ['not_going', false]]);
+  await s.one.session.post(`${u}/players-played`).expect(403);
 });

@@ -498,6 +498,10 @@ const MIGRATIONS = [
      employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE, month TEXT NOT NULL, amount_paise INTEGER NOT NULL,
      processed_by INTEGER REFERENCES users(id) ON DELETE SET NULL, processed_at TEXT NOT NULL, PRIMARY KEY (employee_id, month)
    );`,
+  // 19: which players took part, and which player a return belongs to.
+  `CREATE TABLE IF NOT EXISTS event_played (player_id INTEGER PRIMARY KEY REFERENCES event_players(id) ON DELETE CASCADE, marked_at TEXT NOT NULL);
+   CREATE TABLE IF NOT EXISTS event_return_player (return_id INTEGER PRIMARY KEY REFERENCES event_returns(id) ON DELETE CASCADE, player_id INTEGER NOT NULL REFERENCES event_players(id) ON DELETE CASCADE);
+   CREATE INDEX IF NOT EXISTS event_return_player_of ON event_return_player(player_id);`,
 ];
 
 function openDb(file) {
