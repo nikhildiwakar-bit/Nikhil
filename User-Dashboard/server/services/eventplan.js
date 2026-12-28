@@ -62,7 +62,7 @@ function summary(ctx, id, money = true) {
   const answered = coaches.filter((c) => c.going != null).length; const filled = coaches.filter((c) => c.filled).length;
   const info = infoOf(db, id); const ev = db.prepare('SELECT start_date FROM events WHERE id = ?').get(id); const due = budgetDue(ev, info); const made = plan.planned_paise != null || m.approved_paise != null;
   const steps = [
-    ['host', 'Main in charge chosen', !!info.lead_id, info.lead_name || 'Not chosen'],
+    ['coaches', 'Main in charge chosen', !!info.lead_id, info.lead_name || 'Not chosen'],
     money && ['budget', 'Budget made in time', made, made ? inr(plan.planned_paise ?? m.approved_paise) : due < now ? `Was due ${showDate(due)}` : `Make by ${showDate(due)}`],
     money && ['budget', 'Pre-budget approved', m.approved_paise != null, m.approved_paise != null ? inr(m.approved_paise) : 'Not approved yet'],
     money && ['budget', 'Budget sheet link added', !!plan.sheet_url, plan.sheet_url ? 'Added' : 'Not added'],
@@ -72,7 +72,7 @@ function summary(ctx, id, money = true) {
     ['players', 'Signatures taken from players going', pg.length > 0 && signed === pg.length, of(signed, pg.length)],
     ['checklist', 'Organiser’s checklist done', list.length > 0 && done === list.length, of(done, list.length)],
     money && ['returns', 'All money is back', m.to_come_paise === 0, returns.length ? (m.to_come_paise ? `${inr(m.to_come_paise)} to come` : `${inr(m.received_paise)} received`) : 'Nothing to take back'],
-    ['host', 'Confirmed if it took place', !!info.outcome, info.outcome === 'held' ? 'Took place' : info.outcome ? 'Did not take place' : 'Not confirmed'],
+    ['close', 'Confirmed if it took place', !!info.outcome, info.outcome === 'held' ? 'Took place' : info.outcome ? 'Did not take place' : 'Not confirmed'],
   ].filter(Boolean).map(([section, label, ok, detail]) => ({ section, label, done: ok, detail }));
   return { plan, info, budget_due: due, closed: isClosed(plan), coaches, going: going.length, players_going: pg.length, returns, money: m, steps, pending: steps.filter((s) => !s.done).length };
 }

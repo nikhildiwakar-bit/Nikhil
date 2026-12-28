@@ -170,7 +170,7 @@ The page counts observations per month, by observer and by coach, with dates.
 
 ## Events
 
-Each event has one page: what is pending, budget and expenses, money to take back, coaches, players, checklists, and closing.
+Each event opens on an overview with one **Do this next** and a line for each part. Budget, Coaches, Players, Checklist and Finish have a tab each.
 
 - **Budget used** = money spent, less money that has actually come back. It is compared with the approved budget.
 - **Money to take back**: person, amount, deadline, and ticks for half or full received (or another amount). Every payment can be undone.
