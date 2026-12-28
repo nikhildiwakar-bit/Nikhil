@@ -369,6 +369,20 @@ const MIGRATIONS = [
    );
    INSERT OR IGNORE INTO role_permissions (role, permission)
      SELECT v.role, 'pay.own' FROM (SELECT 'employee' AS role UNION ALL SELECT 'hr_admin') v WHERE EXISTS (SELECT 1 FROM role_permissions);`,
+  // 14: locked months, with the pay as it was when locked, and which coaches were told.
+  `CREATE TABLE IF NOT EXISTS month_locks (
+     month TEXT PRIMARY KEY CHECK (month GLOB '20[0-9][0-9]-[01][0-9]'),
+     locked_at TEXT NOT NULL,
+     locked_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+     pay_json TEXT NOT NULL
+   );
+   CREATE TABLE IF NOT EXISTS month_lock_notices (
+     month TEXT NOT NULL,
+     locked_at TEXT NOT NULL,
+     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     sent_at TEXT NOT NULL,
+     PRIMARY KEY (month, locked_at, user_id)
+   );`,
 ];
 
 function openDb(file) {

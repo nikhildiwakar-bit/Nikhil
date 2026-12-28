@@ -37,7 +37,7 @@ history. **Placeholders to replace:** each person's email and contact
 number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 63 tests: rules, students, pay, reminders, geofence, API, permissions, constraints, exports
+npm test                 # 68 tests: rules, students, pay, month lock, reminders, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie
@@ -142,6 +142,15 @@ Pay is time coached × the coach's hourly rate. A Super Admin sets the rate unde
 
 Only Super Admins see everyone's pay (Admins do not, not even in the audit log). A coach sees only their own, under **My pay** on the phone.
 Both can copy it for Google Sheets or download Excel. The app only calculates; it does not send money.
+
+## Month lock
+
+A Super Admin locks a month under **Month lock**. From then on no check-in, correction, leave, event duty, student mark or rate change
+can touch that month, and its pay stays as it was at that moment. Changing a coach's timetable or joining date later can still change which
+empty days the reports show as absent. Locking the running month also closes check-in until the month ends.
+
+Every coach who turned on notifications in the phone app is told, once per lock; a phone that cannot be reached is tried again for three days.
+Everyone sees the message on Today for seven days. Unlocking needs a reason and is in the audit log; locking again tells the coaches again.
 
 ## Start by itself on Ubuntu
 

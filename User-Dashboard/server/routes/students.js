@@ -6,6 +6,7 @@ const { tx, nowIso } = require('../db');
 const { validate, HttpError } = require('../validate');
 const { todayLocal } = require('../services/roster');
 const { addDays, isValidDate } = require('../time');
+const { assertOpen } = require('../services/locks');
 
 const NAME_CHARS = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} .,&'’()/-]*$/u;
 const NAME = { type: 'string', required: true, min: 2, max: 80, pattern: /^[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’()/-]*$/u, patternMessage: 'Use letters, numbers, spaces and . \' ( ) - only.', label: 'Name' };
@@ -173,6 +174,7 @@ module.exports = function studentRoutes(api, ctx) {
     const coach = myCoach(req);
     const date = day(req.body?.date);
     const marks = req.body?.marks;
+    assertOpen(db, date);
     if (!Array.isArray(marks) || !marks.length || marks.length > MAX_PER_COACH) throw new HttpError(400, 'Nothing to save.');
     const mine = new Set(db.prepare('SELECT id FROM students WHERE employee_id = ? AND removed_at IS NULL').all(coach).map((s) => s.id));
     for (const m of marks) {

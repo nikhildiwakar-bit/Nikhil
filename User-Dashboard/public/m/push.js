@@ -12,9 +12,9 @@ export async function reminderState() {
   if (!supported()) return { state: 'unsupported', text: isIos() ? 'On iPhone, first add this app to the Home Screen and open it from there.' : window.isSecureContext ? 'This browser cannot show reminders. Use Chrome.' : 'Reminders need the secure (https) address of this app.' };
   if (Notification.permission === 'denied') return { state: 'blocked', text: 'Notifications are blocked. Allow them for this app in your phone settings.' };
   const sub = Notification.permission === 'granted' ? await current() : null;
-  if (!sub) return { state: 'off', text: 'Get told 5 minutes before check-in and check-out, and if you forget.' };
+  if (!sub) return { state: 'off', text: 'Get told 5 minutes before check-in and check-out, if you forget, and when a month is locked.' };
   await save(sub); // also hands the phone over to whoever is signed in now
-  return { state: 'on', text: 'On for this phone: 5 minutes before check-in and check-out, and if you forget.' };
+  return { state: 'on', text: 'On for this phone: 5 minutes before check-in and check-out, if you forget, and when a month is locked.' };
 }
 
 export async function turnOn() {

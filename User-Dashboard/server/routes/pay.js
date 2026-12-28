@@ -5,7 +5,7 @@ const ExcelJS = require('exceljs');
 const { tx, nowIso } = require('../db');
 const { validate, HttpError } = require('../validate');
 const { toLocal, minToHhmm, addDays } = require('../time');
-const { payFor } = require('../services/pay');
+const { monthPay, isLocked, monthName, assertOpen } = require('../services/locks');
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const fmtDate = (d) => `${d.slice(8)}-${MON[Number(d.slice(5, 7)) - 1]}-${d.slice(0, 4)}`;
@@ -56,17 +56,17 @@ module.exports = function payRoutes(api, ctx) {
   }
 
   // ---------- A coach's own pay ----------
-  api.get('/pay/mine', own, (req, res) => { const month = monthOf(req); res.json({ month, ...payFor(ctx, { month, employeeId: me(req) })[0] }); });
+  api.get('/pay/mine', own, (req, res) => { const month = monthOf(req); const p = monthPay(ctx, { month, employeeId: me(req) }); res.json({ month, locked_at: p.locked_at, ...p.coaches[0] }); });
   api.get('/pay/mine/export', own, async (req, res, next) => {
-    try { const month = monthOf(req); await sendExcel(req, res, month, payFor(ctx, { month, employeeId: me(req) }), 'my-pay'); } catch (e) { next(e); }
+    try { const month = monthOf(req); await sendExcel(req, res, month, monthPay(ctx, { month, employeeId: me(req) }).coaches, 'my-pay'); } catch (e) { next(e); }
   });
 
   // ---------- Super Admin ----------
-  api.get('/pay', manage, (req, res) => { const month = monthOf(req); res.json({ month, today: today(), coaches: payFor(ctx, { month }) }); });
+  api.get('/pay', manage, (req, res) => { const month = monthOf(req); res.json({ month, today: today(), ...monthPay(ctx, { month }) }); });
   api.get('/pay/export', manage, async (req, res, next) => {
     try {
       const month = monthOf(req); const id = req.query.employee_id ? coach(req.query.employee_id).id : null;
-      await sendExcel(req, res, month, payFor(ctx, { month, employeeId: id }), 'pay');
+      await sendExcel(req, res, month, monthPay(ctx, { month, employeeId: id }).coaches, 'pay');
     } catch (e) { next(e); }
   });
 
@@ -80,6 +80,7 @@ module.exports = function payRoutes(api, ctx) {
     const paise = Math.round(Number(v.rate) * 100);
     if (paise < 100 || paise > 10000000) throw new HttpError(400, 'Please fix the highlighted fields.', { rate: 'Rate must be between ₹1 and ₹1,00,000 per hour.' });
     if (v.valid_from < '2020-01-01' || v.valid_from > addDays(today(), 366)) throw new HttpError(400, 'Please fix the highlighted fields.', { valid_from: 'Choose a date from 2020 up to one year ahead.' });
+    if (isLocked(db, v.valid_from)) throw new HttpError(400, 'Please fix the highlighted fields.', { valid_from: `${monthName(v.valid_from.slice(0, 7))} is locked. Choose a date after it, or unlock the month first.` });
     tx(db, () => {
       const before = db.prepare('SELECT rate_paise, valid_from FROM pay_rates WHERE employee_id = ? AND valid_from = ?').get(e.id, v.valid_from) || null;
       db.prepare(`INSERT INTO pay_rates (employee_id, valid_from, rate_paise, set_by, set_at) VALUES (?, ?, ?, ?, ?)
@@ -93,6 +94,7 @@ module.exports = function payRoutes(api, ctx) {
     tx(db, () => {
       const before = db.prepare('SELECT rate_paise, valid_from FROM pay_rates WHERE employee_id = ? AND valid_from = ?').get(e.id, req.params.from);
       if (!before) throw new HttpError(404, 'This rate was not found.');
+      assertOpen(db, before.valid_from);
       db.prepare('DELETE FROM pay_rates WHERE employee_id = ? AND valid_from = ?').run(e.id, req.params.from);
       ctx.audit(req, 'delete_rate', 'pay', e.id, { coach: e.full_name, ...before }, null);
     });

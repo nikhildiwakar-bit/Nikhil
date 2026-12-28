@@ -4,6 +4,7 @@ const { validate, HttpError } = require('../validate');
 const { todayLocal } = require('../services/roster');
 const { openTrip } = require('../services/trips');
 const { addDays } = require('../time');
+const { assertOpen } = require('../services/locks');
 
 module.exports = function eventRoutes(api, ctx) {
   const { db, can } = ctx;
@@ -96,6 +97,7 @@ module.exports = function eventRoutes(api, ctx) {
     if (!ev || !db.prepare('SELECT 1 FROM event_members WHERE event_id = ? AND employee_id = ?').get(ev.id, empId)) throw new HttpError(404, 'This event is not assigned to you.');
     const today = todayLocal(ctx);
     if (today < addDays(ev.start_date, -1)) throw new HttpError(409, `This event starts on ${ev.start_date}. You can start travel the day before.`);
+    assertOpen(db, today);
     if (today > ev.end_date) throw new HttpError(409, 'This event has ended. Ask the admin to record your duty.');
     if (openTrip(db, empId)) throw new HttpError(409, 'You are already on event duty. Press "I am back" first.');
     if (db.prepare('SELECT 1 FROM attendance WHERE employee_id = ? AND check_in_at IS NOT NULL AND check_out_at IS NULL').get(empId)) {
@@ -131,6 +133,7 @@ module.exports = function eventRoutes(api, ctx) {
   api.post('/trips', can('events.manage'), (req, res) => {
     const v = validate(req.body, { ...tripSpec, event_id: { type: 'int', required: true, min: 1 }, employee_id: { type: 'int', required: true, min: 1 } });
     if (v.end_date && v.end_date < v.start_date) throw fieldErr({ end_date: 'The return date cannot be before the leaving date.' });
+    assertOpen(db, v.start_date, v.end_date || todayLocal(ctx));
     if (!db.prepare('SELECT 1 FROM event_members WHERE event_id = ? AND employee_id = ?').get(v.event_id, v.employee_id)) throw new HttpError(404, 'This coach is not part of the event.');
     const id = tx(db, () => {
       const at = new Date(ctx.now()).toISOString();
@@ -147,6 +150,10 @@ module.exports = function eventRoutes(api, ctx) {
     if (!before) throw new HttpError(404, 'Event duty record not found.');
     const v = validate(req.body, tripSpec);
     if (v.end_date && v.end_date < v.start_date) throw fieldErr({ end_date: 'The return date cannot be before the leaving date.' });
+    // Days that stay event duty may lie in a locked month; days that would change may not.
+    const today = todayLocal(ctx); const [oldEnd, newEnd] = [before.end_date || today, v.end_date || today];
+    if (v.start_date !== before.start_date) { const d = [v.start_date, before.start_date].sort(); assertOpen(db, d[0], addDays(d[1], -1)); }
+    if (newEnd !== oldEnd) { const d = [newEnd, oldEnd].sort(); assertOpen(db, addDays(d[0], 1), d[1]); }
     tx(db, () => {
       const at = new Date(ctx.now()).toISOString();
       db.prepare('UPDATE event_trips SET start_date = ?, end_date = ?, end_at = ? WHERE id = ?').run(v.start_date, v.end_date || null, v.end_date ? (before.end_at || at) : null, before.id);

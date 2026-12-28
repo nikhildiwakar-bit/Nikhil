@@ -4,6 +4,8 @@ const { validate, HttpError } = require('../validate');
 const { addDays } = require('../time');
 const { todayLocal, workDates } = require('../services/roster');
 
+const { assertOpen } = require('../services/locks');
+
 const BACKDATE_DAYS = 30;
 
 module.exports = function leaveRoutes(api, ctx) {
@@ -69,6 +71,8 @@ module.exports = function leaveRoutes(api, ctx) {
     const days = workingDaysIn(empId, v.from_date, v.to_date).length;
     if (!days) throw fieldErr({ to_date: 'These dates contain no working days.' });
 
+    assertOpen(db, v.from_date, v.to_date);
+
     const id = tx(db, () => {
       const overlap = db.prepare(`SELECT from_date, to_date FROM leave_requests WHERE employee_id = ? AND status IN ('pending','approved')
                                   AND from_date <= ? AND to_date >= ?`).get(empId, v.to_date, v.from_date);
@@ -110,6 +114,7 @@ module.exports = function leaveRoutes(api, ctx) {
       if (v.decision === 'reject' && !v.note) throw fieldErr({ note: 'Please give a reason for rejecting.' });
       let markedDays = [];
       if (v.decision === 'approve') {
+        assertOpen(db, r.from_date, r.to_date);
         const type = db.prepare('SELECT * FROM leave_types WHERE id = ?').get(r.leave_type_id);
         if (type.paid) {
           const used = db.prepare(`SELECT COALESCE(SUM(days),0) s FROM leave_requests WHERE employee_id = ? AND leave_type_id = ? AND status = 'approved' AND substr(from_date,1,4) = ?`)
@@ -160,6 +165,7 @@ module.exports = function leaveRoutes(api, ctx) {
       }
       let removed = 0;
       if (r.status === 'approved') {
+        assertOpen(db, r.from_date, r.to_date);
         removed = Number(db.prepare(`DELETE FROM attendance WHERE leave_request_id = ? AND status = 'on_leave' AND check_in_at IS NULL`).run(r.id).changes);
       }
       db.prepare("UPDATE leave_requests SET status = 'cancelled', decided_by = ?, decided_at = ? WHERE id = ?").run(req.user.id, nowIso(), r.id);

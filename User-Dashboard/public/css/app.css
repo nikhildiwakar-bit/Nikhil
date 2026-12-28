@@ -367,3 +367,5 @@ img.avatar, img.profile__avatar { object-fit: cover; }
 .ground { display: block; } .ground + .ground { margin-top: 4px; }
 section > .tt-slots { margin: 0; padding: 8px 20px; } section > .tt-slots li { display: grid; grid-template-columns: 110px 120px minmax(0, 1fr); gap: 4px 16px; padding: 9px 0; border-bottom: 1px solid var(--border); } section > .tt-slots li:last-child { border-bottom: 0; } section > .tt-slots b { width: auto; }
 @media (max-width: 560px) { section > .tt-slots li { grid-template-columns: 96px minmax(0, 1fr); } section > .tt-slots a { grid-column: 2; } }
+
+.lock-notes { padding-left: 30px; display: grid; gap: 6px; }

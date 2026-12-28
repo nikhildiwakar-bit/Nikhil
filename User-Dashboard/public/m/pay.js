@@ -11,7 +11,8 @@ export async function pagePay(el, q) {
   const part = (label, m) => (m ? html`<div><dt>${label}</dt><dd>${fmtMinutes(m)}</dd></div>` : '');
   el.innerHTML = String(html`<header class="m-head"><h1>My pay</h1><nav class="m-month" aria-label="Month"><a class="btn btn--sm" href="#pay?month=${step(-1)}" aria-label="Previous month">‹</a><strong>${fmtMonth(month)}</strong>
       ${month < now ? html`<a class="btn btn--sm" href="#pay?month=${step(1)}" aria-label="Next month">›</a>` : html`<span class="btn btn--sm is-disabled" aria-hidden="true">›</span>`}</nav></header>
-    <section class="m-card m-summary"><div><span class="m-big">${rupees(p.amount_paise)}</span><span class="muted small">pay${month === now ? ' so far' : ''}</span></div><div><span class="m-big">${fmtMinutes(p.minutes)}</span><span class="muted small">coached</span></div></section>
+    ${p.locked_at ? html`<p class="small"><span class="badge badge--green">Locked</span> This month is final.</p>` : ''}
+    <section class="m-card m-summary"><div><span class="m-big">${rupees(p.amount_paise)}</span><span class="muted small">pay${month === now && !p.locked_at ? ' so far' : ''}</span></div><div><span class="m-big">${fmtMinutes(p.minutes)}</span><span class="muted small">coached</span></div></section>
     <section class="m-card"><dl class="m-dl"><div><dt>Rate per hour</dt><dd>${p.rate_paise == null ? 'Not set yet' : rupees(p.rate_paise)}</dd></div>${part('Regular', p.regular_minutes)}${part('External', p.external_minutes)}${part('Extra sessions', p.extra_minutes)}</dl></section>
     ${p.unpriced_minutes ? html`<p class="small text-amber">${fmtMinutes(p.unpriced_minutes)} has no rate yet, so it is not in your pay. Ask your admin.</p>` : ''}
     ${p.lines.length ? html`<div class="m-actions"><button class="btn btn--primary btn--block" type="button" data-copy>Copy for Google Sheets</button><button class="btn btn--block" type="button" data-xlsx>Download Excel</button></div>` : ''}

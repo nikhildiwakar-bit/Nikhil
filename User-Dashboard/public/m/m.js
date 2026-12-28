@@ -142,6 +142,8 @@ async function route() {
   }
 }
 window.addEventListener('hashchange', route);
+// A tapped notification says which page to show.
+navigator.serviceWorker?.addEventListener('message', (e) => { const h = String(e.data?.open || '').split('#')[1]; if (h) location.hash = h; });
 document.addEventListener('click', (e) => { const a = e.target.closest('a[href^="#"]'); if (a && a.getAttribute('href') === location.hash) { e.preventDefault(); route(); } });
 
 // ---------- Today ----------
@@ -170,11 +172,12 @@ async function pageToday(el) {
   const done = r && r.check_out_at;
   // With a timetable the server says whether a session can be started now; there can be several a day.
   const ses = t.sessions || null; const next = ses?.find((s) => s.state === 'now' || s.state === 'next');
-  const action = onLeave || trip ? null : t.open ? 'check-out' : ses ? (t.can_check_in ? 'check-in' : null) : done || r ? null : 'check-in';
-  const ext = t.external.can && t.allow_self_checkin; const awayNow = t.external.now; // external duty: any place
+  const action = t.month_locked && !t.open ? null : onLeave || trip ? null : t.open ? 'check-out' : ses ? (t.can_check_in ? 'check-in' : null) : done || r ? null : 'check-in';
+  const ext = !t.month_locked && t.external.can && t.allow_self_checkin; const awayNow = t.external.now; // external duty: any place
   const locNames = t.locations.map((l) => l.name).join(', ');
 
   const statusText = trip ? html`<strong>On event duty</strong><span>${trip.event_name}${trip.venue ? `, ${trip.venue}` : ''} · since ${fmtDate(trip.start_date)}</span>`
+    : t.month_locked && !t.open ? html`<strong>${fmtMonth(t.today.slice(0, 7))} is locked</strong><span>Check-in opens again next month.</span>`
     : onLeave ? html`<strong>On leave today</strong><span>Enjoy your day off.</span>`
     : t.open ? html`<strong>Checked in at ${fmtTime(r.check_in_at)}</strong><span>${awayNow ? `External: ${awayNow} · ` : ''}<span data-elapsed></span> so far${r.late_minutes ? ` · ${fmtMinutes(r.late_minutes)} late` : ''}</span>`
     : ses && next && !(r && r.corrected) ? html`<strong>${next.state === 'now' ? 'Session has started' : `Next session at ${next.start_time}`}</strong><span>${next.location_name}${next.state === 'now' ? `, since ${next.start_time}` : ''}${t.opens_at ? `. Check-in opens at ${t.opens_at}.` : ''}</span>`
@@ -186,6 +189,7 @@ async function pageToday(el) {
   const n = group && { total: group.length, p: group.filter((x) => x.mark === 'P').length, a: group.filter((x) => x.mark === 'A').length };
   el.innerHTML = String(html`
     <header class="t-top"><div><p>${greet}</p><h1>${u.employee.full_name}</h1></div><a href="#me" aria-label="My profile">${avatar(u.employee, 't-face')}</a></header>
+    ${t.new_lock ? html`<a class="t-lock" href="#pay?month=${t.new_lock}"><strong>${fmtMonth(t.new_lock)} is locked</strong><span>Your attendance and pay for this month are final. Tap to see them.</span></a>` : ''}
     <section class="t-board">
       <div class="t-board__row"><p class="t-date"><strong>${new Intl.DateTimeFormat('en-GB', { timeZone: state.tz, weekday: 'long' }).format(new Date())}</strong>${fmtDate(t.today)}</p><p class="t-clock" data-clock aria-live="off"></p></div>
       ${t.shift ? html`<div class="t-shift"><span class="t-shift__bar"><span data-shift></span></span><p><span>${t.shift.start_time}</span><span>${ses ? t.shift.name : `${t.shift.name} shift`}</span><span>${t.shift.end_time}</span></p></div>` : ''}

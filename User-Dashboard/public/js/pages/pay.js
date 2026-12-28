@@ -4,10 +4,10 @@ import { rupees, KIND, lineTime, lineTags, copyPay } from '../pay.js';
 
 const back = (ym, n) => new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 - n, 1)).toISOString().slice(0, 7);
 
-function rateDialog(coach, month, onSaved) {
+function rateDialog(coach, startDate, onSaved) {
   const m = modal({ title: `Hourly rate · ${coach.full_name}`, submitLabel: 'Save rate', busyLabel: 'Saving…',
     body: html`<div class="stack">${field({ name: 'rate', label: 'Rate per hour (₹)', type: 'text', required: true, maxLength: 9, value: coach.rate_paise == null ? '' : String(coach.rate_paise / 100), placeholder: '300' })}
-      ${field({ name: 'valid_from', label: 'From date', type: 'date', required: true, min: '2020-01-01', value: `${month}-01`, hint: 'Pay from this date on uses the new rate. Earlier days keep the old one.' })}
+      ${field({ name: 'valid_from', label: 'From date', type: 'date', required: true, min: '2020-01-01', value: startDate, hint: 'Pay from this date on uses the new rate. Earlier days keep the old one.' })}
       ${coach.rates.length ? html`<div><h3 class="tt-sub">Rates so far</h3><ul class="paste-list">${coach.rates.map((r) => html`<li><span>From ${fmtDate(r.valid_from)}: <strong>${rupees(r.rate_paise)}</strong> per hour</span><button type="button" class="btn btn--sm btn--ghost" data-del="${r.valid_from}">Remove</button></li>`)}</ul></div>` : ''}</div>`,
     onSubmit: async (form) => { await api.put(`/pay/${coach.employee_id}/rate`, formValues(form)); toast('Rate saved.'); await onSaved(); } });
   m.el.addEventListener('click', (e) => {
@@ -28,6 +28,7 @@ export async function render(el, c) {
       <div class="page-actions"><label class="filter"><span class="sr-only">Month</span><select data-month aria-label="Month">${[...new Set([...Array.from({ length: 12 }, (_, i) => back(now, i)), month])].map((m) => html`<option value="${m}" ${m === month ? 'selected' : ''}>${fmtMonth(m)}</option>`)}</select></label>
         ${coach ? html`<button class="btn btn--primary" type="button" data-rate="${coach.employee_id}">${coach.rate_paise == null ? 'Set rate' : 'Change rate'}</button>` : ''}
         <button class="btn" type="button" data-copy>Copy for Google Sheets</button><button class="btn" type="button" data-xlsx>Download Excel</button></div></div>
+    ${data.locked_at ? html`<p class="muted" role="status"><span class="badge badge--green">Locked</span> ${fmtMonth(month)} is final. To change it, unlock it under <a href="#/months">Month lock</a>.</p>` : ''}
     <div class="stats">${coach ? stat({ label: 'Rate per hour', value: coach.rate_paise == null ? 'Not set' : rupees(coach.rate_paise) }) : ''}${stat({ label: `Pay, ${fmtMonth(month)}`, value: rupees(sum('amount_paise')), tone: 'green' })}
       ${stat({ label: 'Regular', value: fmtMinutes(sum('regular_minutes')) })}${stat({ label: 'External', value: fmtMinutes(sum('external_minutes')) })}${stat({ label: 'Extra sessions', value: fmtMinutes(sum('extra_minutes')) })}
       ${coach ? '' : stat({ label: 'No rate set', value: none, tone: none ? 'red' : '', href: link({ rate: 'none' }) })}${stat({ label: 'Not checked out', value: sum('open_count'), tone: sum('open_count') ? 'amber' : '', href: coach ? link({ state: 'open' }) : link({ open: '1' }) })}</div>
@@ -53,7 +54,7 @@ export async function render(el, c) {
   el.addEventListener('click', async (e) => {
     const b = (k) => e.target.closest(`[data-${k}]`);
     try {
-      if (b('rate')) rateDialog(data.coaches.find((x) => String(x.employee_id) === b('rate').dataset.rate), month, async () => c.reload());
+      if (b('rate')) rateDialog(data.coaches.find((x) => String(x.employee_id) === b('rate').dataset.rate), `${data.locked_at ? back(month, -1) : month}-01`, async () => c.reload());
       if (b('copy')) await copyPay(list);
       if (b('xlsx')) await busy(b('xlsx'), 'Preparing…', () => downloadFile(`/pay/export${qs({ month, employee_id: coach?.employee_id })}`, 'pay.xlsx'));
     } catch (err) { toast(err.message, 'error'); }

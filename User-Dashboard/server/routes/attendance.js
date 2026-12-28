@@ -7,6 +7,7 @@ const { buildDays, todayLocal, shiftFor, graceFor } = require('../services/roste
 const geo = require('../geo');
 const trips = require('../services/trips');
 const tt = require('../services/timetable');
+const { assertOpen, isLocked } = require('../services/locks');
 
 const MAX_OPEN_HOURS = 20; // an open session older than this can only be closed by a correction
 
@@ -185,7 +186,8 @@ module.exports = function attendanceRoutes(api, ctx) {
     res.json({ linked: true, today, shift, record: rec ? { ...rec, check_in_location_name: recLoc ? recLoc.name : null } : null, open: !!open,
       allow_self_checkin: !!org.allow_self_checkin, require_location: !!org.require_location, max_accuracy_m: org.max_accuracy_m,
       locations: locs, trip: trips.openTrip(db, e.id) || null, events_to_start: trips.startableEvents(db, e.id, today),
-      events_upcoming: trips.upcomingEvents(db, e.id, today), employee: { code: e.code, full_name: e.full_name }, server_time: new Date(ctx.now()).toISOString(), external, ...session });
+      events_upcoming: trips.upcomingEvents(db, e.id, today), employee: { code: e.code, full_name: e.full_name }, server_time: new Date(ctx.now()).toISOString(), month_locked: isLocked(db, today),
+      new_lock: db.prepare('SELECT month FROM month_locks WHERE locked_at >= ? ORDER BY locked_at DESC LIMIT 1').get(new Date(ctx.now() - 7 * 86400000).toISOString())?.month || null, external, ...session });
   });
 
   api.post('/attendance/check-in', can('attendance.self'), (req, res) => {
@@ -203,6 +205,7 @@ module.exports = function attendanceRoutes(api, ctx) {
     const away = trips.openTrip(db, e.id);
     if (away) throw new HttpError(409, `You are on event duty (${away.event_name}). Press "I am back" when you return.`);
     const slots = slotsFor(e, todayLocal(ctx));
+    assertOpen(db, external || slots ? todayLocal(ctx) : workDate);
     if (external) return res.status(201).json(externalCheckIn(req, e, org, todayLocal(ctx), nowMs));
     if (slots) return res.status(201).json(sessionCheckIn(req, e, org, slots, todayLocal(ctx), nowMs));
     const where = locate(req, e, org, 'check_in');
@@ -235,6 +238,7 @@ module.exports = function attendanceRoutes(api, ctx) {
     const tz = org.timezone;
     const current = openSession(e.id);
     if (!current) throw new HttpError(409, 'You are not checked in. Check-out must follow a check-in.');
+    assertOpen(db, current.work_date);
     const visit = openVisit(current);
     if (visit) return res.json(sessionCheckOut(req, e, org, current, visit, nowMs));
     const where = locate(req, e, org, 'check_out');
@@ -308,6 +312,7 @@ module.exports = function attendanceRoutes(api, ctx) {
     if (req.user.employee_id === e.id) throw new HttpError(403, 'You cannot correct your own attendance. Ask another administrator.');
     const today = todayLocal(ctx);
     if (v.work_date > today) throw fieldErr({ work_date: 'You cannot correct a future date.' });
+    assertOpen(db, v.work_date);
     if (v.work_date < e.joining_date) throw fieldErr({ work_date: 'This date is before the coach joined.' });
     const org = ctx.org();
     const tz = org.timezone;

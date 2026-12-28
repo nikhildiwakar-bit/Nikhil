@@ -1,6 +1,6 @@
 // Service worker: caches the app shell so it opens instantly and installs on the home screen.
 // Attendance data (/api) is never cached: check-in always needs the live server.
-const CACHE = 'attendance-m-v14';
+const CACHE = 'attendance-m-v15';
 const SHELL = ['/m/', '/m/m.js', '/css/app.css', '/css/m.css', '/css/theme.css', '/js/api.js', '/js/ui.js', '/js/icons.js', '/m/push.js', '/m/students.js', '/m/pay.js', '/js/pay.js', '/m/calendar.js', '/js/calendar.js', '/js/students.js', '/js/parse-students.js', '/js/theme.js', '/js/theme-init.js', '/m/icon-192.png'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
@@ -22,12 +22,13 @@ self.addEventListener('fetch', (e) => {
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data.json(); } catch { /* show the generic text */ }
-  e.waitUntil(self.registration.showNotification(d.title || 'Attendance reminder', { body: d.body || 'Open the app to check in or out.', tag: d.tag || 'reminder', renotify: true, icon: '/m/icon-192.png', data: '/m/#today' }));
+  e.waitUntil(self.registration.showNotification(d.title || 'Attendance reminder', { body: d.body || 'Open the app to check in or out.', tag: d.tag || 'reminder', renotify: true, icon: '/m/icon-192.png', data: /^\/m\/#/.test(d.url || '') ? d.url : '/m/#today' }));
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
   e.waitUntil(self.clients.matchAll({ type: 'window' }).then((list) => {
     const open = list.find((c) => new URL(c.url).pathname.startsWith('/m/'));
-    return open ? open.focus() : self.clients.openWindow(e.notification.data);
+    if (open) return open.focus().then((c) => { c.postMessage({ open: e.notification.data }); });
+    return self.clients.openWindow(e.notification.data);
   }));
 });

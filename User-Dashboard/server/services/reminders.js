@@ -22,6 +22,7 @@ function dueReminders(ctx) {
     if (now >= from && now < to) out.push({ employee_id: e.id, work_date: date, kind, slot, title, body, ttl: Math.ceil((to - now) / 1000) });
   };
   const today = todayLocal(ctx);
+  if (db.prepare('SELECT 1 FROM month_locks WHERE month = ?').get(today.slice(0, 7))) return []; // nobody can check in
   const people = db.prepare(`SELECT e.* FROM employees e WHERE e.status <> 'inactive'
     AND EXISTS (SELECT 1 FROM users u JOIN push_subscriptions p ON p.user_id = u.id WHERE u.employee_id = e.id AND u.active = 1)
     AND NOT EXISTS (SELECT 1 FROM event_trips t WHERE t.employee_id = e.id AND t.end_at IS NULL)`).all();
@@ -76,7 +77,7 @@ async function sendToUser(ctx, userId, message) {
   let reached = 0;
   for (const p of db.prepare('SELECT * FROM push_subscriptions WHERE user_id = ?').all(userId)) {
     try {
-      await ctx.push.send({ endpoint: p.endpoint, keys: { p256dh: p.p256dh, auth: p.auth } }, JSON.stringify({ title: message.title, body: message.body, tag: message.kind }), message.ttl);
+      await ctx.push.send({ endpoint: p.endpoint, keys: { p256dh: p.p256dh, auth: p.auth } }, JSON.stringify({ title: message.title, body: message.body, tag: message.kind, url: message.url }), message.ttl);
       reached += 1;
     } catch (err) {
       if (err.statusCode === 404 || err.statusCode === 410) db.prepare('DELETE FROM push_subscriptions WHERE id = ?').run(p.id);
@@ -101,12 +102,12 @@ async function runReminders(ctx) {
   return sent;
 }
 
-function startReminders(ctx, everyMs = 20000) {
+function startReminders(ctx, everyMs = 20000, also = []) {
   let running = false;
   const pass = async () => {
     if (running) return;
     running = true;
-    try { await runReminders(ctx); } catch (err) { console.error('Reminder check failed:', err); } finally { running = false; }
+    try { await runReminders(ctx); for (const f of also) await f(ctx); } catch (err) { console.error('Reminder check failed:', err); } finally { running = false; }
   };
   pass();
   return setInterval(pass, everyMs);
