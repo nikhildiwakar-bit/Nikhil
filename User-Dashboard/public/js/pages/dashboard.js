@@ -74,6 +74,8 @@ function waiting(d, c) {
     c.can('leave.approve') && d.kpis.pending_leave && [d.kpis.pending_leave, `leave ${d.kpis.pending_leave === 1 ? 'request' : 'requests'} to decide`, '#/leave/requests?status=pending'],
     c.can('audit.view') && d.refused_24h && [d.refused_24h, `refused ${d.refused_24h === 1 ? 'check-in' : 'check-ins'} in the last 24 hours`, '#/audit?q=refused'],
     overdue && [overdue, `${overdue === 1 ? 'post is' : 'posts are'} past the planned date`, '#/social?status=overdue'],
+    d.event_todo?.overdue.length && [d.event_todo.overdue.length, `event${d.event_todo.overdue.length === 1 ? ' has' : 's have'} money past its deadline`, d.event_todo.overdue.length === 1 ? `#/events/${d.event_todo.overdue[0]}?show=returns` : '#/events?money=overdue'],
+    d.event_todo?.approve.length && [d.event_todo.approve.length, `event${d.event_todo.approve.length === 1 ? ' waits' : 's wait'} for you to approve closing`, d.event_todo.approve.length === 1 ? `#/events/${d.event_todo.approve[0]}?show=close` : '#/events?state=late'],
     d.new_comments?.length && [d.new_comments.length, `${d.new_comments.length === 1 ? 'observation has' : 'observations have'} a new comment from the coach`, `#/observations?id=${d.new_comments[0]}`],
     d.social_due && [0, 'social media updates this week', '#/social'],
   ].filter(Boolean);
@@ -111,7 +113,7 @@ export async function render(el, c) {
       <div class="dash__side">
         ${section('Waiting for you', waiting(d, c))}
         ${d.events ? section('Events', d.events.length ? html`<ul class="agenda">${d.events.map((e) => html`<li><time datetime="${e.start_date}"><b>${e.start_date.slice(8)}</b>${dayName(e.start_date, { month: 'short' })}</time>
-          <div><strong>${e.name}</strong><small>${range(e.start_date, e.end_date)}${e.venue ? ` · ${e.venue}` : ''} · ${e.members} ${e.members === 1 ? 'coach' : 'coaches'}</small></div></li>`)}</ul>`
+          <div><a class="strong" href="#/events/${e.id}">${e.name}</a><small>${range(e.start_date, e.end_date)}${e.venue ? ` · ${e.venue}` : ''} · ${e.members} ${e.members === 1 ? 'coach' : 'coaches'}</small></div></li>`)}</ul>`
           : html`<p class="muted flat">No events coming up.</p>`, html`<a class="link" href="#/events">All events</a>`) : ''}
         ${d.posts ? section('Posts this week', d.posts.length ? html`<ul class="agenda">${d.posts.map((p) => html`<li><time datetime="${p.post_date}" class="${p.overdue ? 'is-late' : ''}"><b>${p.post_date.slice(8)}</b>${dayName(p.post_date, { month: 'short' })}</time>
           <div><strong>${p.title}</strong><small>${PLATFORM[p.platform]}${p.overdue ? ' · overdue' : ''}</small></div></li>`)}</ul>`

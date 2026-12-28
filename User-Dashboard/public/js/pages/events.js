@@ -1,9 +1,11 @@
-import { api } from '../api.js';
-import { html, raw, $, dataTable, modal, field, formValues, toast, fmtDate, badge, stat } from '../ui.js';
+import { api, qs } from '../api.js';
+import { html, raw, $, dataTable, modal, field, formValues, toast, fmtDate, stat } from '../ui.js';
+import { rupees } from '../pay.js';
 
-const KINDS = { tournament: 'Tournament', camp: 'Camp', other: 'Other' };
+export const KINDS = { tournament: 'Tournament', camp: 'Camp', other: 'Other' };
 const PHASE = { upcoming: ['Upcoming', 'blue'], ongoing: ['Ongoing', 'green'], completed: ['Completed', 'grey'] };
-const phaseBadge = (p) => html`<span class="badge badge--${PHASE[p][1]}">${PHASE[p][0]}</span>`;
+const late = (r) => r.phase === 'completed' && !r.closed;
+export const phaseBadge = (p) => html`<span class="badge badge--${PHASE[p][1]}">${PHASE[p][0]}</span>`;
 
 // date: the first day to suggest for a new event.
 export function eventForm(existing, coaches, onSaved, date) {
@@ -26,14 +28,14 @@ export function eventForm(existing, coaches, onSaved, date) {
       const v = formValues(form);
       v.member_ids = [...m.el.querySelectorAll('[data-member]:checked')].map((x) => Number(x.value));
       if (!v.member_ids.length) { m.el.querySelector('[data-member-err]').textContent = 'Choose at least one coach.'; throw Object.assign(new Error('Choose at least one coach.'), { fields: {} }); }
-      await (existing ? api.put(`/events/${ev.id}`, v) : api.post('/events', v));
+      const saved = await (existing ? api.put(`/events/${ev.id}`, v) : api.post('/events', v));
       toast(existing ? 'Event saved.' : 'Event added.');
-      await onSaved();
+      await onSaved(saved.id);
     },
   });
 }
 
-function dutyForm(ev, member, onSaved) {
+export function dutyForm(ev, member, onSaved) {
   const m = modal({
     title: `Event duty · ${member.full_name}`, submitLabel: 'Save duty dates',
     body: html`<p class="muted">${ev.name}. Use this when a coach forgot to tap on their phone, or the dates are wrong.</p>
@@ -52,56 +54,28 @@ function dutyForm(ev, member, onSaved) {
   void m;
 }
 
-async function detail(id, coaches, onChanged) {
-  const ev = await api.get(`/events/${id}`);
-  const status = (mm) => (!mm.trip_id ? html`<span class="badge badge--grey">Not left yet</span>` : mm.trip_end
-    ? html`<span class="badge badge--green">Returned ${fmtDate(mm.trip_end)}</span>` : html`<span class="badge badge--event">Away since ${fmtDate(mm.trip_start)}</span>`);
-  const m = modal({
-    title: ev.name, wide: true,
-    body: html`<div class="ev-meta">${phaseBadge(ev.phase)} <span>${KINDS[ev.kind]}</span> <span>${fmtDate(ev.start_date)} to ${fmtDate(ev.end_date)}</span>${ev.venue ? html`<span>${ev.venue}</span>` : ''}</div>
-      ${ev.notes ? html`<p>${ev.notes}</p>` : ''}
-      <div class="ev-people">${ev.members.map((mm) => html`<div class="ev-person"><span><strong>${mm.full_name}</strong> <span class="muted small">${mm.code}</span></span>
-        <span>${status(mm)} <button type="button" class="btn btn--sm" data-duty="${mm.employee_id}">Set dates</button></span></div>`)}</div>`,
-  });
-  m.el.addEventListener('click', (e) => {
-    const d = e.target.closest('[data-duty]'); if (!d) return;
-    const mem = ev.members.find((x) => String(x.employee_id) === d.dataset.duty);
-    dutyForm(ev, mem, async () => { m.el.remove(); await onChanged(); await detail(id, coaches, onChanged); });
-  });
-  const edit = document.createElement('button'); edit.type = 'button'; edit.className = 'btn'; edit.textContent = 'Edit event';
-  m.el.querySelector('.modal__foot').prepend(edit);
-  edit.addEventListener('click', () => { m.el.remove(); eventForm(ev, coaches, onChanged); });
-}
-
-export async function render(el) {
+export async function render(el, c) {
   const [rows, coaches] = await Promise.all([api.get('/events'), api.get('/employees').then((l) => l.filter((x) => x.status !== 'inactive'))]);
-  el.innerHTML = String(html`<div class="page-head"><p class="muted">Coaches tap “I am leaving” on the day they travel and “I am back” when they return. The days between count as event duty.</p>
+  const rich = c.can('events.money'); const show = (x) => `#/events${qs(x)}`;
+  el.innerHTML = String(html`<div class="page-head"><p class="muted">Open an event for its budget, money to take back, coaches, players and checklist. It stays open until two people approve closing it.</p>
     <div class="page-actions"><button class="btn btn--primary" data-add>Add event</button></div></div>
-    <div class="stats" data-stats></div><section class="card" data-table></section>`);
-  const draw = (list) => {
-    $('[data-stats]', el).innerHTML = String(html`${stat({ label: 'Ongoing now', value: list.filter((r) => r.phase === 'ongoing').length, tone: 'green' })}
-      ${stat({ label: 'Upcoming', value: list.filter((r) => r.phase === 'upcoming').length, tone: 'blue' })}
-      ${stat({ label: 'Coaches away right now', value: list.reduce((n, r) => n + r.away_now, 0), tone: 'amber' })}`);
-  };
-  draw(rows); let current = rows;
-  const table = dataTable($('[data-table]', el), {
-    rows, noun: 'event', searchKeys: ['name', 'venue'], searchPlaceholder: 'Search by event or city…', initialSort: { key: 'start_date', dir: 'desc' },
-    filters: [{ key: 'phase', label: 'Status', options: Object.entries(PHASE).map(([value, [label]]) => ({ value, label })) }, { key: 'kind', label: 'Type', options: Object.entries(KINDS).map(([value, label]) => ({ value, label })) }],
+    <div class="stats">${stat({ label: 'Ongoing now', value: rows.filter((r) => r.phase === 'ongoing').length, tone: 'green', href: show({ phase: 'ongoing' }) })}
+      ${stat({ label: 'Upcoming', value: rows.filter((r) => r.phase === 'upcoming').length, tone: 'blue', href: show({ phase: 'upcoming' }) })}
+      ${stat({ label: 'Over but still open', value: rows.filter(late).length, tone: rows.some(late) ? 'amber' : '', href: show({ state: 'late' }) })}
+      ${rich ? stat({ label: 'Money past deadline', value: rows.filter((r) => r.overdue && !r.closed).length, tone: rows.some((r) => r.overdue && !r.closed) ? 'red' : '', hint: 'events', href: show({ money: 'overdue' }) }) : ''}</div><section class="card" data-table></section>`);
+  dataTable($('[data-table]', el), {
+    rows, noun: 'event', searchKeys: ['name', 'venue'], searchPlaceholder: 'Search by event or city', initialSort: { key: 'start_date', dir: 'desc' },
+    filters: [{ key: 'phase', label: 'Dates', value: c.query.phase || '', options: Object.entries(PHASE).map(([value, [label]]) => ({ value, label })) }, { key: 'state', label: 'Status', value: c.query.state || '', options: [{ value: 'open', label: 'Open' }, { value: 'late', label: 'Over but still open' }, { value: 'closed', label: 'Closed' }], match: (r, v) => (v === 'late' ? late(r) : v === 'closed' ? r.closed : !r.closed) },
+      { key: 'kind', label: 'Type', options: Object.entries(KINDS).map(([value, label]) => ({ value, label })) }, ...(rich ? [{ key: 'money', label: 'Money', value: c.query.money || '', options: [{ value: 'due', label: 'To take back' }, { value: 'overdue', label: 'Past deadline' }], match: (r, v) => (v === 'due' ? r.to_come_paise > 0 : r.overdue && !r.closed) }] : [])],
     emptyTitle: 'No events yet', emptyText: 'Add a tournament or camp and choose the coaches who are going.',
     columns: [
-      { key: 'name', label: 'Event', render: (r) => html`<strong>${r.name}</strong><br><span class="muted small">${KINDS[r.kind]}${r.venue ? ` · ${r.venue}` : ''}</span>` },
-      { key: 'start_date', label: 'Dates', render: (r) => html`${fmtDate(r.start_date)} to ${fmtDate(r.end_date)}` },
-      { key: 'phase', label: 'Status', render: (r) => phaseBadge(r.phase) },
-      { key: 'members', label: 'Coaches', className: 'num' },
-      { key: 'away_now', label: 'Away now', className: 'num' },
-      { key: 'returned', label: 'Returned', className: 'num' },
-      { key: '_a', label: 'Actions', sortable: false, render: (r) => html`<button class="btn btn--sm" data-open="${r.id}">Open</button>` },
+      { key: 'name', label: 'Event', render: (r) => html`<a class="strong" href="#/events/${r.id}">${r.name}</a><br><span class="muted small">${KINDS[r.kind]}${r.venue ? ` · ${r.venue}` : ''}</span>` },
+      { key: 'start_date', label: 'Dates', render: (r) => html`<span class="nowrap">${fmtDate(r.start_date)}</span> to <span class="nowrap">${fmtDate(r.end_date)}</span><br>${phaseBadge(r.phase)}` },
+      { key: 'members', label: 'Coaches', className: 'num' }, { key: 'players_going', label: 'Players going', className: 'num' },
+      ...(rich ? [{ key: 'approved_paise', label: 'Budget', className: 'num', render: (r) => (r.approved_paise ? rupees(r.approved_paise) : html`<span class="muted">Not approved</span>`) }, { key: 'used_paise', label: 'Used', className: 'num', render: (r) => html`<span class="${r.approved_paise && r.used_paise > r.approved_paise ? 'text-red' : ''}">${rupees(r.used_paise)}</span>` },
+        { key: 'to_come_paise', label: 'To take back', className: 'num', render: (r) => html`<span class="${r.overdue ? 'text-red' : ''}">${rupees(r.to_come_paise)}</span>` }] : []),
+      { key: 'pending', label: 'Status', render: (r) => (r.closed ? html`<span class="badge badge--grey">Closed</span>` : r.pending ? html`<span class="badge badge--amber">${r.pending} pending</span>` : html`<span class="badge badge--green">All done</span>`) },
     ],
   });
-  const reload = async () => { current = await api.get('/events'); table.setRows(current); draw(current); };
-  el.addEventListener('click', (e) => {
-    if (e.target.closest('[data-add]')) eventForm(null, coaches, reload);
-    const o = e.target.closest('[data-open]'); if (o) detail(o.dataset.open, coaches, reload);
-  });
-  void badge;
+  el.addEventListener('click', (e) => { if (e.target.closest('[data-add]')) eventForm(null, coaches, async (id) => c.navigate(`/events/${id}`)); });
 }

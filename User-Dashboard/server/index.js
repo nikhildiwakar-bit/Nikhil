@@ -6,6 +6,7 @@ const { createApp } = require('./app');
 const { startReminders } = require('./services/reminders');
 const { runLockNotices } = require('./services/locks');
 const { runSocialReminder } = require('./services/social');
+const { runEventReminders } = require('./services/eventplan');
 
 const dbFile = process.env.DB_FILE || path.join(__dirname, '..', 'data', 'attendance.db');
 fs.mkdirSync(path.dirname(dbFile), { recursive: true });
@@ -15,5 +16,5 @@ const app = createApp({ db, secureCookies: production, trustProxy: process.env.T
 const port = Number(process.env.PORT) || 3000;
 app.listen(port, () => {
   console.log(`Attendance Management System on http://localhost:${port}  (database: ${dbFile})`);
-  startReminders(app.ctx, 20000, [runLockNotices, runSocialReminder]);
+  startReminders(app.ctx, 20000, [runLockNotices, runSocialReminder, runEventReminders]);
 });

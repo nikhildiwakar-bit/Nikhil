@@ -5,6 +5,7 @@ const { todayLocal } = require('../services/roster');
 const { openTrip } = require('../services/trips');
 const { addDays } = require('../time');
 const { assertOpen } = require('../services/locks');
+const plans = require('../services/eventplan');
 
 module.exports = function eventRoutes(api, ctx) {
   const { db, can } = ctx;
@@ -35,8 +36,13 @@ module.exports = function eventRoutes(api, ctx) {
       ? db.prepare('SELECT * FROM events ORDER BY start_date DESC, id DESC').all()
       : db.prepare(`SELECT ev.* FROM events ev JOIN event_members m ON m.event_id = ev.id AND m.employee_id = ?
                     ORDER BY ev.start_date DESC, ev.id DESC`).all(req.user.employee_id ?? -1);
+    const about = (ev) => { // money only for Super Admins; a coach gets neither
+      if (!manage) return {};
+      const s = plans.summary(ctx, ev.id, req.perms.has('events.money'));
+      return { closed: s.closed, pending: s.pending, players_going: s.players_going, ...(req.perms.has('events.money') ? { approved_paise: s.money.approved_paise, used_paise: s.money.used_paise, to_come_paise: s.money.to_come_paise, overdue: s.returns.some((r) => r.state === 'overdue'), mine: s.plan.manager_id === req.user.id, manager_name: s.plan.manager_name } : {}) };
+    };
     res.json(rows.map((ev) => ({
-      ...ev, phase: phase(ev, today),
+      ...ev, phase: phase(ev, today), ...about(ev),
       members: db.prepare('SELECT COUNT(*) c FROM event_members WHERE event_id = ?').get(ev.id).c,
       away_now: db.prepare('SELECT COUNT(*) c FROM event_trips WHERE event_id = ? AND end_at IS NULL').get(ev.id).c,
       returned: db.prepare('SELECT COUNT(*) c FROM event_trips WHERE event_id = ? AND end_at IS NOT NULL').get(ev.id).c,
@@ -62,6 +68,8 @@ module.exports = function eventRoutes(api, ctx) {
         .run(v.name, v.kind, v.venue, v.start_date, v.end_date, v.notes, nowIso());
       const id = Number(r.lastInsertRowid);
       for (const e of ids) db.prepare('INSERT INTO event_members (event_id, employee_id) VALUES (?, ?)').run(id, e);
+      db.prepare('INSERT INTO event_plans (event_id, manager_id, reminded_on) VALUES (?, ?, ?)').run(id, plans.defaultManager(db), todayLocal(ctx));
+      plans.addStarter(db, id);
       ctx.audit(req, 'create', 'event', id, null, { ...v, member_ids: ids });
       return id;
     });
@@ -71,6 +79,7 @@ module.exports = function eventRoutes(api, ctx) {
   api.put('/events/:id', can('events.manage'), (req, res) => {
     const before = db.prepare('SELECT * FROM events WHERE id = ?').get(req.params.id);
     if (!before) throw new HttpError(404, 'Event not found.');
+    if (plans.isClosed(plans.planOf(db, before.id))) throw new HttpError(409, 'This event is closed. Reopen it to make changes.');
     const v = validate(req.body, spec); checkDates(v);
     const ids = memberIds(req.body);
     tx(db, () => {
@@ -80,10 +89,13 @@ module.exports = function eventRoutes(api, ctx) {
           throw new HttpError(409, 'A coach who already has event duty recorded cannot be removed from this event.');
         }
         db.prepare('DELETE FROM event_members WHERE event_id = ? AND employee_id = ?').run(before.id, e);
+        db.prepare('DELETE FROM event_replies WHERE event_id = ? AND employee_id = ?').run(before.id, e);
+        db.prepare('DELETE FROM event_ticks WHERE employee_id = ? AND item_id IN (SELECT id FROM event_checklist WHERE event_id = ?)').run(e, before.id);
       }
       for (const e of ids.filter((x) => !current.includes(x))) db.prepare('INSERT INTO event_members (event_id, employee_id) VALUES (?, ?)').run(before.id, e);
       db.prepare('UPDATE events SET name=?, kind=?, venue=?, start_date=?, end_date=?, notes=? WHERE id=?')
         .run(v.name, v.kind, v.venue, v.start_date, v.end_date, v.notes, before.id);
+      db.prepare('UPDATE event_plans SET close1_at = NULL, close1_by = NULL, close2_at = NULL, close2_by = NULL WHERE event_id = ?').run(before.id);
       ctx.audit(req, 'update', 'event', before.id, before, { ...v, member_ids: ids });
     });
     res.json({ ok: true });
@@ -106,6 +118,7 @@ module.exports = function eventRoutes(api, ctx) {
     const id = tx(db, () => {
       const r = db.prepare("INSERT INTO event_trips (event_id, employee_id, start_date, start_at, source, created_at) VALUES (?, ?, ?, ?, 'self', ?)")
         .run(ev.id, empId, today, new Date(ctx.now()).toISOString(), nowIso());
+      db.prepare("INSERT INTO event_replies (event_id, employee_id, going, at) VALUES (?, ?, 1, ?) ON CONFLICT (event_id, employee_id) DO UPDATE SET going = 1").run(ev.id, empId, new Date(ctx.now()).toISOString());
       ctx.audit(req, 'event_start', 'event_trip', Number(r.lastInsertRowid), null, { employee_id: empId, event_id: ev.id, start_date: today });
       return Number(r.lastInsertRowid);
     });

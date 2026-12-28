@@ -18,6 +18,7 @@ const ROUTES = [
   { path: '/months', page: 'months', title: 'Month lock', nav: 'lock', perms: ['pay.manage'], group: 'Coaches' },
   { path: '/calendar', page: 'calendar', title: 'Calendar', nav: 'leave', perms: ['events.manage', 'leave.approve', 'students.manage', 'social.manage'], group: 'Programme' },
   { path: '/events', page: 'events', title: 'Events', nav: 'event', perms: ['events.manage'], group: 'Programme' },
+  { path: '/events/:id', page: 'event', title: 'Event', perms: ['events.manage'] },
   { path: '/social', page: 'social', title: 'Social media', nav: 'social', perms: ['social.manage'], group: 'Programme' },
   { path: '/locations', page: 'locations', title: 'Locations', nav: 'location', perms: ['locations.manage'], group: 'Set-up' },
   { path: '/shifts', page: 'shifts', title: 'Shifts', nav: 'history', perms: ['shifts.manage'], group: 'Set-up' },

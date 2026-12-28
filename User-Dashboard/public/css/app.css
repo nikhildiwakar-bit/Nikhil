@@ -377,3 +377,22 @@ section > .tt-slots { margin: 0; padding: 8px 20px; } section > .tt-slots li { d
 .obs__thread { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; } .obs__thread li { padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); } .obs__thread li.is-mine { border-left: 3px solid var(--primary); } .obs__thread p { margin: 0 0 3px; }
 .obs form { margin-top: 16px; display: grid; gap: 10px; justify-items: start; } .obs form .field { width: 100%; }
 .field[hidden] { display: none; }
+
+/* One event */
+.ev-title { font-size: 26px; margin: 4px 0; overflow-wrap: anywhere; } .ev-notes { max-width: 70ch; white-space: pre-wrap; overflow-wrap: anywhere; }
+section[id^="ev-"] { scroll-margin-top: 76px; } section[id^="ev-"] h3 { font-size: 16px; }
+.ev-steps, .ev-check, .ev-returns, .ev-pays, ul.ev-people { list-style: none; margin: 0; padding: 0; }
+.ev-steps li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--border); } .ev-steps li:first-child { border-top: 0; } .ev-steps .muted { text-align: right; }
+.ev-dot { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--amber); display: grid; place-items: center; font-size: 12px; font-weight: 700; line-height: 1; } .is-done .ev-dot { border-color: var(--green); color: var(--green); }
+.ev-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px 20px; margin: 0; } .ev-facts dt { color: var(--muted); font-size: 13px; } .ev-facts dd { margin: 0; overflow-wrap: anywhere; }
+.ev-sum { margin: 16px 0 0; max-width: 420px; } .ev-sum div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; } .ev-sum dd { margin: 0; font-variant-numeric: tabular-nums; } .ev-sum .is-total { border-top: 1px solid var(--border); font-weight: 600; }
+.ev-bar { margin-top: 10px; } .ev-bar p { margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 2px 10px; } .ev-bar .pctbars__track { display: block; } .ev-bar.is-over .pctbars__fill { background: var(--red); }
+.ev-sub { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 22px 0 10px; padding-top: 16px; border-top: 1px solid var(--border); }
+.ev-returns > li { padding: 14px 0; border-top: 1px solid var(--border); } .ev-ret { display: flex; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; overflow-wrap: anywhere; } .ev-ret__sum { display: grid; } .ev-pays { margin-top: 8px; font-size: 14px; } .ev-ret__act, .ev-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; } .ev-ret__act { margin-top: 10px; } .ev-btns { gap: 8px; }
+.ev-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 24px; } .ev-lists p { margin: 2px 0 8px; }
+.ev-check li { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; } .ev-check .check { align-items: flex-start; } .ev-check input { margin-top: 4px; } .ev-check input, .ev-mine__list input { flex: none; } .ev-check .linkish { color: var(--muted); font-weight: 400; }
+.ev-add { display: flex; gap: 8px; margin-top: 8px; } .ev-add input { flex: 1; min-width: 0; }
+.ev-mine p { margin: 0 0 10px; overflow-wrap: anywhere; } .ev-mine .field { margin-bottom: 14px; } .ev-mine__list { border: 0; margin: 0 0 14px; padding: 0; display: grid; gap: 12px; } .ev-mine__list legend { font-weight: 600; margin-bottom: 8px; padding: 0; } .ev-mine__list:disabled { opacity: .5; }
+.ev-person { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 8px 16px; padding: 12px 0; } .ev-person > div { min-width: 0; flex: 1 1 220px; overflow-wrap: anywhere; } .ev-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0; }
+section[id^="ev-"] > .card__head { flex-wrap: wrap; }
+section[id^="ev-"] .badge { margin-left: 4px; } .ev-ret__sum { text-align: right; } #ev-close .notice { margin: 10px 0; } #ev-close .ev-btns { margin: 10px 0; } #ev-returns .ev-returns { margin-top: 10px; }

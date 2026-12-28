@@ -1,6 +1,7 @@
 // Employee phone app: Today (geofenced check-in/out), History, Leave, Me.
 import { pagePay } from './pay.js';
 import { pageObservations } from './observations.js';
+import { pageEvent } from './event.js';
 import { rupees } from '/js/pay.js';
 import { api, qs, setUnauthorizedHandler } from '/js/api.js';
 import { html, $, $$, state, field, formValues, clearErrors, showErrors, busy, toast, modal, confirmDialog,
@@ -120,14 +121,14 @@ function renderShell() {
   route();
 }
 
-const PAGES = { today: pageToday, students: (el, q) => pageStudents(el, q, route), 'students-report': pageStudentReport, history: pageHistory, calendar: (el, q) => pageCalendar(el, q, app.me.user.employee.id), leave: pageLeave, pay: pagePay, observations: pageObservations, me: pageMe };
+const PAGES = { today: pageToday, students: (el, q) => pageStudents(el, q, route), 'students-report': pageStudentReport, history: pageHistory, calendar: (el, q) => pageCalendar(el, q, app.me.user.employee.id), leave: pageLeave, pay: pagePay, observations: pageObservations, event: pageEvent, me: pageMe };
 let token = 0;
 async function route() {
   if (!$('#m-main')) return;
   stopWatch(); clearTimers();
   const [name, q = ''] = (location.hash.slice(1) || 'today').split('?');
   const key = PAGES[name] ? name : 'today';
-  $$('[data-tab]').forEach((a) => { const on = a.dataset.tab === (key === 'history' ? 'calendar' : ['pay', 'observations'].includes(key) ? 'me' : key.split('-')[0]); a.classList.toggle('is-active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  $$('[data-tab]').forEach((a) => { const on = a.dataset.tab === (key === 'history' ? 'calendar' : ['pay', 'observations'].includes(key) ? 'me' : key === 'event' ? 'today' : key.split('-')[0]); a.classList.toggle('is-active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   const main = $('#m-main');
   const t = ++token;
   main.innerHTML = String(loading());
@@ -192,6 +193,7 @@ async function pageToday(el) {
   el.innerHTML = String(html`
     <header class="t-top"><div><p>${greet}</p><h1>${u.employee.full_name}</h1></div><a href="#me" aria-label="My profile">${avatar(u.employee, 't-face')}</a></header>
     ${t.new_observations.map((o) => html`<a class="t-lock" href="#observations?id=${o.id}"><strong>${o.seen ? 'New comment on your observation' : 'New observation of your session'}</strong><span>${fmtDate(o.obs_date)}, ${o.place} · by ${o.observer_name || 'an admin'}. Tap to read.</span></a>`)}
+    ${t.events_to_fill.map((ev) => html`<a class="t-lock" href="#event?id=${ev.id}"><strong>${ev.name}: fill your checklist</strong><span>${ev.venue ? `${ev.venue}, ` : ''}${fmtDate(ev.start_date)} to ${fmtDate(ev.end_date)}. Say if you are going.</span></a>`)}
     ${t.new_lock ? html`<a class="t-lock" href="#pay?month=${t.new_lock}"><strong>${fmtMonth(t.new_lock)} is locked</strong><span>Your attendance and pay for this month are final. Tap to see them.</span></a>` : ''}
     <section class="t-board">
       <div class="t-board__row"><p class="t-date"><strong>${new Intl.DateTimeFormat('en-GB', { timeZone: state.tz, weekday: 'long' }).format(new Date())}</strong>${fmtDate(t.today)}</p><p class="t-clock" data-clock aria-live="off"></p></div>
@@ -205,7 +207,7 @@ async function pageToday(el) {
       ${action || ext ? html`<div class="t-geo" data-geo ${action ? '' : 'hidden'}><i aria-hidden="true"></i><div><strong data-geo-title>Finding your location…</strong><span data-geo-sub>${t.require_location ? `You must be at ${locNames || 'your ground'}.` : 'Location is recorded but not required.'}</span></div>
         <button data-refresh type="button">Refresh</button></div>` : ''}
     </section>
-    ${!trip && !t.open && t.events_to_start.length ? html`<section class="t-block"><h2>Going to an event?</h2>${t.events_to_start.map((ev) => html`<div class="m-ev"><div><strong>${ev.name}</strong><br><span class="muted small">${ev.venue ? `${ev.venue} · ` : ''}${fmtDate(ev.start_date)} to ${fmtDate(ev.end_date)}</span></div>
+    ${!trip && !t.open && t.events_to_start.length ? html`<section class="t-block"><h2>Going to an event?</h2>${t.events_to_start.map((ev) => html`<div class="m-ev"><div><a href="#event?id=${ev.id}"><strong>${ev.name}</strong></a><br><span class="muted small">${ev.venue ? `${ev.venue} · ` : ''}${fmtDate(ev.start_date)} to ${fmtDate(ev.end_date)}</span></div>
       <button class="btn btn--primary btn--sm" data-trip-start="${ev.id}" type="button">I am leaving</button></div>`)}
       <p class="muted small">Press this on the day you leave. No daily check-in is needed until you return.</p></section>` : ''}
     ${ses && ses.length > 1 ? html`<section class="t-block"><h2>Today’s sessions</h2><ul class="t-sess">${ses.map((s) => html`<li class="is-${s.state}"><b>${s.start_time || fmtTime(s.check_in_at)}</b><div><strong>${s.location_name || 'Extra session'}</strong><span class="muted small">${s.start_time ? `${s.start_time} to ${s.end_time}` : s.external ? 'Away' : 'Extra session'}${s.check_in_at ? ` · in ${fmtTime(s.check_in_at)}${s.check_out_at ? `, out ${fmtTime(s.check_out_at)}` : ''}` : ''}</span></div><em>${{ next: 'Next', now: 'Now', in: 'Checked in', done: 'Done', missed: 'Missed' }[s.state]}</em></li>`)}</ul></section>` : ''}
@@ -218,7 +220,7 @@ async function pageToday(el) {
     ${week ? html`<section class="t-block"><h2>This week <a href="#calendar">Calendar</a></h2><ol class="t-week">${Array.from({ length: 7 }, (_, i) => { const d = addDay(monday, i); const w = week.find((x) => x.date === d);
       const mine = d === day0 && !w?.check_in_at && w?.status !== 'on_leave' && w?.status !== 'on_event' ? null : w;
       return html`<li class="${d === day0 ? 'is-today' : ''}"><span>${new Intl.DateTimeFormat('en-GB', { weekday: 'short', timeZone: 'UTC' }).format(new Date(`${d}T00:00:00Z`))}</span><b class="${mine ? `is-${mine.status}` : ''}">${Number(d.slice(8))}</b><small>${mine ? { present: 'Present', half_day: 'Half', absent: 'Absent', on_leave: 'Leave', on_event: 'Event' }[mine.status] : d === day0 ? 'Today' : ''}</small></li>`; })}</ol></section>` : ''}
-    ${!trip && t.events_upcoming.length ? html`<section class="t-block"><h2>Coming up</h2><ul class="m-list">${t.events_upcoming.map((ev) => html`<li><div><strong>${ev.name}</strong><br><span class="muted small">${ev.venue ? `${ev.venue} · ` : ''}${fmtDate(ev.start_date)} to ${fmtDate(ev.end_date)}</span></div></li>`)}</ul></section>` : ''}
+    ${!trip && t.events_upcoming.length ? html`<section class="t-block"><h2>Coming up</h2><ul class="m-list">${t.events_upcoming.map((ev) => html`<li><div><a href="#event?id=${ev.id}"><strong>${ev.name}</strong></a><br><span class="muted small">${ev.venue ? `${ev.venue} · ` : ''}${fmtDate(ev.start_date)} to ${fmtDate(ev.end_date)}</span></div></li>`)}</ul></section>` : ''}
     ${t.week?.length ? html`<section class="t-block"><h2>My timetable</h2><ul class="t-plan">${[1, 2, 3, 4, 5, 6, 7].map((d) => [d, t.week.filter((s) => s.weekday === d)]).filter(([, l]) => l.length).map(([d, l]) => html`<li><b>${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][d - 1]}</b><div>${l.map((s) => html`<p><strong>${s.start_time} to ${s.end_time}</strong><a href="https://www.google.com/maps?q=${s.latitude},${s.longitude}" target="_blank" rel="noopener">${s.location_name}</a></p>`)}</div></li>`)}</ul></section>`
       : t.locations.length ? html`<section class="t-block"><h2>Your ground${t.locations.length > 1 ? 's' : ''}</h2>
       <ul class="m-list">${t.locations.map((l) => html`<li><div><strong>${l.name}</strong><br><span class="muted small">${l.address ? `${l.address} · ` : ''}Check in within ${l.radius_m} m</span></div>

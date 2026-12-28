@@ -15,6 +15,7 @@ const PERMISSIONS = {
   'shifts.manage': 'Create shifts and assign them',
   'locations.manage': 'Manage check-in locations',
   'events.manage': 'Manage events and tournament duty',
+  'events.money': 'Event budgets, money to take back, and closing events',
   'social.manage': 'Plan and track social media posts',
   'students.own': 'Keep own student list and mark P / A',
   'students.manage': 'View and edit every coach\'s students',
@@ -30,7 +31,7 @@ const PERMISSIONS = {
 };
 
 // Permissions only a Super Admin may ever hold (cannot be granted to other roles).
-const SUPER_ONLY = new Set(['settings.manage', 'users.manage', 'pay.manage', 'observations.manage']);
+const SUPER_ONLY = new Set(['settings.manage', 'users.manage', 'pay.manage', 'observations.manage', 'events.money']);
 
 // The only permissions the Coach role may ever hold: a coach account can never reach admin screens or data.
 const COACH_ONLY = new Set(['attendance.self', 'leave.apply', 'students.own', 'pay.own', 'observations.own']);

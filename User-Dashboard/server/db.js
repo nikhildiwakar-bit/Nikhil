@@ -422,6 +422,59 @@ const MIGRATIONS = [
    CREATE INDEX IF NOT EXISTS observation_comments_of ON observation_comments(observation_id);
    INSERT OR IGNORE INTO role_permissions (role, permission)
      SELECT v.role, 'observations.own' FROM (SELECT 'employee' AS role UNION ALL SELECT 'hr_admin') v WHERE EXISTS (SELECT 1 FROM role_permissions);`,
+  // 17: the whole plan of an event: budget, expenses, money to take back, players, checklists, and closing by two people.
+  `CREATE TABLE IF NOT EXISTS event_plans (
+     event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+     manager_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+     remind_days INTEGER NOT NULL DEFAULT 7 CHECK (remind_days IN (7,10,15)),
+     reminded_on TEXT NOT NULL,
+     planned_paise INTEGER CHECK (planned_paise > 0),
+     approved_paise INTEGER CHECK (approved_paise > 0),
+     approved_by TEXT, approved_on TEXT,
+     sheet_url TEXT NOT NULL DEFAULT '' CHECK (length(sheet_url) <= 500),
+     players_final_at TEXT,
+     close1_at TEXT, close1_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+     close2_at TEXT, close2_by INTEGER REFERENCES users(id) ON DELETE SET NULL
+   );
+   CREATE TABLE IF NOT EXISTS event_expenses (
+     id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+     title TEXT NOT NULL CHECK (length(title) BETWEEN 2 AND 80), category TEXT NOT NULL CHECK (category IN ('travel','stay','food','entry','kit','other')),
+     amount_paise INTEGER NOT NULL CHECK (amount_paise > 0), spent_on TEXT NOT NULL, created_at TEXT NOT NULL
+   );
+   CREATE INDEX IF NOT EXISTS event_expenses_of ON event_expenses(event_id);
+   CREATE TABLE IF NOT EXISTS event_returns (
+     id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+     person_kind TEXT NOT NULL CHECK (person_kind IN ('coach','player','other')), person_name TEXT NOT NULL,
+     amount_paise INTEGER NOT NULL CHECK (amount_paise > 0), due_date TEXT NOT NULL,
+     note TEXT NOT NULL DEFAULT '' CHECK (length(note) <= 200), created_at TEXT NOT NULL
+   );
+   CREATE INDEX IF NOT EXISTS event_returns_of ON event_returns(event_id);
+   CREATE TABLE IF NOT EXISTS event_return_payments (
+     id INTEGER PRIMARY KEY, return_id INTEGER NOT NULL REFERENCES event_returns(id) ON DELETE CASCADE,
+     amount_paise INTEGER NOT NULL CHECK (amount_paise > 0), paid_on TEXT NOT NULL,
+     noted_by INTEGER REFERENCES users(id) ON DELETE SET NULL, noted_at TEXT NOT NULL
+   );
+   CREATE INDEX IF NOT EXISTS event_return_payments_of ON event_return_payments(return_id);
+   CREATE TABLE IF NOT EXISTS event_players (
+     id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+     student_id INTEGER REFERENCES students(id) ON DELETE SET NULL, full_name TEXT NOT NULL,
+     status TEXT NOT NULL DEFAULT 'maybe' CHECK (status IN ('maybe','going','not_going')), signed_on TEXT,
+     UNIQUE (event_id, student_id)
+   );
+   CREATE TABLE IF NOT EXISTS event_checklist (
+     id INTEGER PRIMARY KEY AUTOINCREMENT, event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+     side TEXT NOT NULL CHECK (side IN ('admin','coach')), title TEXT NOT NULL CHECK (length(title) BETWEEN 2 AND 120),
+     done_at TEXT, done_by INTEGER REFERENCES users(id) ON DELETE SET NULL, UNIQUE (event_id, side, title)
+   );
+   CREATE TABLE IF NOT EXISTS event_ticks (
+     item_id INTEGER NOT NULL REFERENCES event_checklist(id) ON DELETE CASCADE,
+     employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE, at TEXT NOT NULL, PRIMARY KEY (item_id, employee_id)
+   );
+   CREATE TABLE IF NOT EXISTS event_replies (
+     event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE, employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+     going INTEGER NOT NULL CHECK (going IN (0,1)), note TEXT NOT NULL DEFAULT '' CHECK (length(note) <= 300), at TEXT NOT NULL, PRIMARY KEY (event_id, employee_id)
+   );
+   INSERT OR IGNORE INTO event_plans (event_id, manager_id, reminded_on) SELECT id, (SELECT user_id FROM social_plan WHERE id = 1), date('now') FROM events;`,
 ];
 
 function openDb(file) {
