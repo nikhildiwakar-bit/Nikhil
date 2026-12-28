@@ -95,7 +95,7 @@ function showNotLinked() {
   root.className = 'm-public';
   root.innerHTML = String(authCard('No coach record', 'Your account is not linked to a coach, so there is nothing to check in.',
     html`<div class="m-form"><p class="muted center">This app is for coaches. If you are a coach, ask your admin to link your account.</p>
-    <button class="btn btn--block" data-logout>Sign out</button></div>`));
+    ${app.me.permissions.includes('observations.manage') ? html`<a class="btn btn--primary btn--block" href="/#/observations">Open the admin website</a>` : ''}<button class="btn btn--block" data-logout>Sign out</button></div>`));
   $('[data-logout]', root).addEventListener('click', logout);
 }
 
@@ -160,10 +160,11 @@ async function pageToday(el) {
   const day0 = todayOrg();
   const monday = addDay(day0, -((new Date(`${day0}T00:00:00Z`).getUTCDay() + 6) % 7));
   // The week and the students are extras: if one fails to load, check-in still works.
-  const [t, week, group, pay] = await Promise.all([api.get('/attendance/me/today'),
+  const [t, week, group, pay, obs] = await Promise.all([api.get('/attendance/me/today'),
     api.get(`/attendance${qs({ from: monday, to: day0, employee_id: app.me.user.employee.id })}`).then((x) => x.rows).catch(() => null),
     app.me.permissions.includes('students.own') ? api.get('/students/mine').then((x) => x.students).catch(() => null) : null,
-    app.me.permissions.includes('pay.own') ? api.get('/pay/mine').catch(() => null) : null]);
+    app.me.permissions.includes('pay.own') ? api.get('/pay/mine').catch(() => null) : null,
+    app.me.permissions.includes('observations.own') ? api.get('/observations/mine').catch(() => null) : null]);
   const r = t.record;
   const u = app.me.user;
   const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: state.tz, hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
@@ -212,6 +213,7 @@ async function pageToday(el) {
       ${n.total ? html`<a class="t-students" href="#students"><span class="t-split" aria-hidden="true"><i class="is-p" data-w="${(n.p / n.total) * 100}"></i><i class="is-a" data-w="${(n.a / n.total) * 100}"></i></span>
         <span class="t-nums"><span><b class="text-green">${n.p}</b>present</span><span><b class="text-red">${n.a}</b>absent</span><span><b>${n.total - n.p - n.a}</b>not marked</span><span><b>${n.total}</b>total</span></span></a>`
         : html`<p class="muted">Paste your list once, then mark P or A here every day.</p>`}</section>` : ''}
+    ${obs ? html`<section class="t-block"><h2>My observations <a href="#observations">Open</a></h2><p class="muted">${obs.length ? `${obs.length} so far. Last: ${fmtDate(obs[0].obs_date)}, ${obs[0].place}, by ${obs[0].observer_name || 'an admin'}.` : 'None yet. When an admin writes about your session, you read it here and can comment.'}</p></section>` : ''}
     ${pay ? html`<section class="t-block"><h2>My pay this month <a href="#pay">Details</a></h2><a class="t-pay" href="#pay"><strong>${rupees(pay.amount_paise)}</strong><span class="muted">${fmtMinutes(pay.minutes)} coached${pay.rate_paise == null ? '. Rate not set yet' : ` at ${rupees(pay.rate_paise)} an hour`}</span></a></section>` : ''}
     ${week ? html`<section class="t-block"><h2>This week <a href="#calendar">Calendar</a></h2><ol class="t-week">${Array.from({ length: 7 }, (_, i) => { const d = addDay(monday, i); const w = week.find((x) => x.date === d);
       const mine = d === day0 && !w?.check_in_at && w?.status !== 'on_leave' && w?.status !== 'on_event' ? null : w;
