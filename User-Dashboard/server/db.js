@@ -397,6 +397,31 @@ const MIGRATIONS = [
      user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
      sent_at TEXT NOT NULL
    );`,
+  // 16: session observations written by a Super Admin about one coach, with comments from both sides.
+  `CREATE TABLE IF NOT EXISTS observations (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+     observer_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+     obs_date TEXT NOT NULL,
+     place TEXT NOT NULL CHECK (length(place) BETWEEN 2 AND 80),
+     topic TEXT NOT NULL DEFAULT '' CHECK (length(topic) <= 120),
+     went_well TEXT NOT NULL CHECK (length(went_well) <= 2000),
+     to_improve TEXT NOT NULL DEFAULT '' CHECK (length(to_improve) <= 2000),
+     seen_at TEXT,
+     observer_seen_at TEXT,
+     created_at TEXT NOT NULL
+   );
+   CREATE INDEX IF NOT EXISTS observations_coach ON observations(employee_id, obs_date);
+   CREATE TABLE IF NOT EXISTS observation_comments (
+     id INTEGER PRIMARY KEY,
+     observation_id INTEGER NOT NULL REFERENCES observations(id) ON DELETE CASCADE,
+     user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+     body TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 1000),
+     at TEXT NOT NULL
+   );
+   CREATE INDEX IF NOT EXISTS observation_comments_of ON observation_comments(observation_id);
+   INSERT OR IGNORE INTO role_permissions (role, permission)
+     SELECT v.role, 'observations.own' FROM (SELECT 'employee' AS role UNION ALL SELECT 'hr_admin') v WHERE EXISTS (SELECT 1 FROM role_permissions);`,
 ];
 
 function openDb(file) {

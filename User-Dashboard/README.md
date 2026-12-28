@@ -37,7 +37,7 @@ history. **Placeholders to replace:** each person's email and contact
 number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 71 tests: rules, students, pay, month lock, social media, reminders, geofence, API, permissions, constraints, exports
+npm test                 # 74 tests: rules, students, pay, month lock, social media, observations, reminders, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie
@@ -160,6 +160,13 @@ delete what went out in it, views and likes included. Missed weeks stay visible 
 
 One person gets a notification once a week (Hitesh Surati, Thursday 10:00, until a Super Admin changes it). It is skipped when two updates
 are already recorded. That person must press **Turn on notifications** on the Social media page, on each device; phones need HTTPS.
+
+## Session observations
+
+A Super Admin writes what they saw in a coach's session under **Observations**. The coach is notified, reads it under **My observations**
+on the phone and can comment; the observer is notified of the comment and can answer. A coach sees only their own observations; Admins who
+are not Super Admins see none but their own, not even in the audit log. The writer can edit or delete until the coach has commented.
+The page counts observations per month, by observer and by coach, with dates.
 
 ## Start by itself on Ubuntu
 

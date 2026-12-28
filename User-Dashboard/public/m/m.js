@@ -1,5 +1,6 @@
 // Employee phone app: Today (geofenced check-in/out), History, Leave, Me.
 import { pagePay } from './pay.js';
+import { pageObservations } from './observations.js';
 import { rupees } from '/js/pay.js';
 import { api, qs, setUnauthorizedHandler } from '/js/api.js';
 import { html, $, $$, state, field, formValues, clearErrors, showErrors, busy, toast, modal, confirmDialog,
@@ -119,14 +120,14 @@ function renderShell() {
   route();
 }
 
-const PAGES = { today: pageToday, students: (el, q) => pageStudents(el, q, route), 'students-report': pageStudentReport, history: pageHistory, calendar: (el, q) => pageCalendar(el, q, app.me.user.employee.id), leave: pageLeave, pay: pagePay, me: pageMe };
+const PAGES = { today: pageToday, students: (el, q) => pageStudents(el, q, route), 'students-report': pageStudentReport, history: pageHistory, calendar: (el, q) => pageCalendar(el, q, app.me.user.employee.id), leave: pageLeave, pay: pagePay, observations: pageObservations, me: pageMe };
 let token = 0;
 async function route() {
   if (!$('#m-main')) return;
   stopWatch(); clearTimers();
   const [name, q = ''] = (location.hash.slice(1) || 'today').split('?');
   const key = PAGES[name] ? name : 'today';
-  $$('[data-tab]').forEach((a) => { const on = a.dataset.tab === (key === 'history' ? 'calendar' : key === 'pay' ? 'me' : key.split('-')[0]); a.classList.toggle('is-active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  $$('[data-tab]').forEach((a) => { const on = a.dataset.tab === (key === 'history' ? 'calendar' : ['pay', 'observations'].includes(key) ? 'me' : key.split('-')[0]); a.classList.toggle('is-active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   const main = $('#m-main');
   const t = ++token;
   main.innerHTML = String(loading());
@@ -189,6 +190,7 @@ async function pageToday(el) {
   const n = group && { total: group.length, p: group.filter((x) => x.mark === 'P').length, a: group.filter((x) => x.mark === 'A').length };
   el.innerHTML = String(html`
     <header class="t-top"><div><p>${greet}</p><h1>${u.employee.full_name}</h1></div><a href="#me" aria-label="My profile">${avatar(u.employee, 't-face')}</a></header>
+    ${t.new_observations.map((o) => html`<a class="t-lock" href="#observations?id=${o.id}"><strong>${o.seen ? 'New comment on your observation' : 'New observation of your session'}</strong><span>${fmtDate(o.obs_date)}, ${o.place} · by ${o.observer_name || 'an admin'}. Tap to read.</span></a>`)}
     ${t.new_lock ? html`<a class="t-lock" href="#pay?month=${t.new_lock}"><strong>${fmtMonth(t.new_lock)} is locked</strong><span>Your attendance and pay for this month are final. Tap to see them.</span></a>` : ''}
     <section class="t-board">
       <div class="t-board__row"><p class="t-date"><strong>${new Intl.DateTimeFormat('en-GB', { timeZone: state.tz, weekday: 'long' }).format(new Date())}</strong>${fmtDate(t.today)}</p><p class="t-clock" data-clock aria-live="off"></p></div>
@@ -447,6 +449,7 @@ async function pageMe(el) {
       <div><dt>Email</dt><dd>${e.email}</dd></div><div><dt>Phone</dt><dd>${e.phone}</dd></div><div><dt>Joined</dt><dd>${fmtDate(e.joining_date)}</dd></div>
     </dl></section>
     ${app.me.permissions.includes('pay.own') ? html`<ul class="m-card m-list"><li><a href="#pay"><strong>My pay</strong><br><span class="muted small">Your hours, rate and pay for each month</span></a><a class="btn btn--sm" href="#pay">Open</a></li></ul>` : ''}
+    ${app.me.permissions.includes('observations.own') ? html`<ul class="m-card m-list"><li><a href="#observations"><strong>My observations</strong><br><span class="muted small">What admins wrote about your sessions, and your comments</span></a><a class="btn btn--sm" href="#observations">Open</a></li></ul>` : ''}
     <section class="m-card"><h2 class="m-card__title">Install on your phone</h2><p class="small muted">Android (Chrome): menu ⋮ → <strong>Add to Home screen</strong>. iPhone (Safari): Share → <strong>Add to Home Screen</strong>. It then opens like an app.</p></section>
     <section class="m-card m-remind" data-reminders></section>
     <section class="m-card m-theme-row"><div><strong>Appearance</strong><br><span class="muted small">Dark or light, remembered on this phone.</span></div>${themeToggleButton()}</section>

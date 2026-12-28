@@ -126,7 +126,7 @@ test('the coach role can never hold an admin permission', async () => {
   await s.admin.put('/api/permissions').send({ matrix: { ...matrix, employee: [...matrix.employee, 'employees.view'] } }).expect(400);
   s.db.prepare("INSERT INTO role_permissions (role, permission) VALUES ('employee', 'employees.view')").run(); // e.g. given before this rule
   await s.a.session.get('/api/employees').expect(403);
-  assert.deepEqual((await s.a.session.get('/api/auth/me')).body.permissions.sort(), ['attendance.self', 'leave.apply', 'pay.own', 'students.own']);
+  assert.deepEqual((await s.a.session.get('/api/auth/me')).body.permissions.sort(), ['attendance.self', 'leave.apply', 'observations.own', 'pay.own', 'students.own']);
 });
 
 test('coach photo: own only, real JPEG only, removable', async () => {
@@ -152,7 +152,7 @@ test('an existing database gets the new permissions for coaches and admins', () 
   db.exec("DELETE FROM role_permissions; INSERT INTO role_permissions (role, permission) VALUES ('employee', 'attendance.self'); DROP TABLE student_marks; DROP TABLE students; DROP TABLE employee_photos; ALTER TABLE attendance_visits DROP COLUMN external; PRAGMA user_version = 6");
   db.close(); db = openDb(file);
   assert.deepEqual(db.prepare('SELECT role, permission FROM role_permissions ORDER BY role, permission').all().map((r) => `${r.role}:${r.permission}`),
-    ['employee:attendance.self', 'employee:pay.own', 'employee:students.own', 'hr_admin:pay.own', 'hr_admin:students.manage', 'hr_admin:students.own']);
+    ['employee:attendance.self', 'employee:observations.own', 'employee:pay.own', 'employee:students.own', 'hr_admin:observations.own', 'hr_admin:pay.own', 'hr_admin:students.manage', 'hr_admin:students.own']);
   db.close();
 });
 

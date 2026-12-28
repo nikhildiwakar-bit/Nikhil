@@ -371,3 +371,9 @@ section > .tt-slots { margin: 0; padding: 8px 20px; } section > .tt-slots li { d
 .lock-notes { padding-left: 30px; display: grid; gap: 6px; }
 .social-remind { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .week-posts { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+
+/* An observation and its comments */
+.obs__h { font-size: 15px; margin: 18px 0 4px; } .obs__text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.obs__thread { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; } .obs__thread li { padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); } .obs__thread li.is-mine { border-left: 3px solid var(--primary); } .obs__thread p { margin: 0 0 3px; }
+.obs form { margin-top: 16px; display: grid; gap: 10px; justify-items: start; } .obs form .field { width: 100%; }
+.field[hidden] { display: none; }

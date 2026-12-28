@@ -20,6 +20,8 @@ const PERMISSIONS = {
   'students.manage': 'View and edit every coach\'s students',
   'pay.own': 'See own pay',
   'pay.manage': 'Set hourly rates and see every coach\'s pay',
+  'observations.own': 'Read and comment on observations of own sessions',
+  'observations.manage': 'Write observations and see every coach\'s',
   'reports.view': 'View reports',
   'reports.export': 'Export reports to Excel and PDF',
   'audit.view': 'View the audit log',
@@ -28,10 +30,10 @@ const PERMISSIONS = {
 };
 
 // Permissions only a Super Admin may ever hold (cannot be granted to other roles).
-const SUPER_ONLY = new Set(['settings.manage', 'users.manage', 'pay.manage']);
+const SUPER_ONLY = new Set(['settings.manage', 'users.manage', 'pay.manage', 'observations.manage']);
 
 // The only permissions the Coach role may ever hold: a coach account can never reach admin screens or data.
-const COACH_ONLY = new Set(['attendance.self', 'leave.apply', 'students.own', 'pay.own']);
+const COACH_ONLY = new Set(['attendance.self', 'leave.apply', 'students.own', 'pay.own', 'observations.own']);
 
 const DEFAULTS = {
   hr_admin: Object.keys(PERMISSIONS).filter((p) => !SUPER_ONLY.has(p)),
