@@ -37,7 +37,7 @@ history. **Placeholders to replace:** each person's email and contact
 number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 94 tests: go-live, backup, rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
+npm test                 # 95 tests: go-live, backup, rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie
@@ -74,8 +74,8 @@ Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks th
   whole table can be pasted from a sheet; the server opens the Google Maps links in it to read the positions. Check-in
   opens 60 minutes before a session, only within 15 m of that ground. A session counts as present from 80% of its time and half
   from 40%; a day with a missed session is a half day. A coach without a timetable follows their shift.
-* **Level and strengths**: the coach (or an admin) sets how far a student can play (Beginner to International), their strengths from a fixed list, and what to work on next.
-  Admins filter by both on the Students page; the Excel export has them.
+* **Level and strengths**: the coach (or an admin) sets a student's level (Beginner, Intermediate, Advanced), how far they can play (School to International), their strengths from a fixed list, and what to work on next.
+  Admins filter by all of these on the Students page; the Excel export has them.
 * **Calendar** shows events, students' birthdays and social posts for admins, and a coach's own
   attendance, events and students' birthdays on the phone. It reads what is already in the app.
 * **Students.** Each coach keeps their own list in the phone app (add, edit, delete), marks P / A per day and sees a

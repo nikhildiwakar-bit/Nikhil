@@ -1,7 +1,8 @@
 import { api, qs } from '../api.js';
 import { html, $, dataTable, modal, confirmDialog, field, formValues, toast, stat, fmtDate, fmtMonth } from '../ui.js';
-import { showObservation } from '../observations.js';
+import { showObservation, PLAYER_LEVELS } from '../observations.js';
 
+const LEVEL_OPTIONS = Object.entries(PLAYER_LEVELS).map(([value, label]) => ({ value, label }));
 const OTHER = '__other';
 const weekday = (d) => new Date(`${d}T00:00:00Z`).getUTCDay() || 7;
 
@@ -15,11 +16,13 @@ function form(data, o, onSaved) {
       ${field({ name: 'place', label: 'Ground', type: 'select', required: true, value: o ? (known ? o.place : OTHER) : '', placeholder: 'Choose a ground', options: [...data.places.map((p) => ({ value: p, label: p })), { value: OTHER, label: 'Another place' }] })}
       ${field({ name: 'other', label: 'Name of the place', required: true, maxLength: 80, value: known ? '' : o.place, placeholder: 'Mumbai tournament' })}
       ${field({ name: 'topic', label: 'What was being coached', maxLength: 120, value: o?.topic, placeholder: 'e.g. Forehand throws', full: true })}
+      ${field({ name: 'player_level', label: 'Level of the players', type: 'radio', value: o?.player_level || '', options: [{ value: '', label: 'Not noted' }, ...LEVEL_OPTIONS], full: true })}
       ${field({ name: 'went_well', label: 'What went well', type: 'textarea', required: true, maxLength: 2000, value: o?.went_well, full: true })}
       ${field({ name: 'to_improve', label: 'What to improve', type: 'textarea', maxLength: 2000, value: o?.to_improve, full: true })}</div>`,
     onSubmit: async (f) => {
       const { other, ...v } = formValues(f); if (o) v.employee_id = o.employee_id;
       if (v.place === OTHER) v.place = other;
+      v.player_level = v.player_level || null;
       const name = data.coaches.find((c) => c.id === Number(v.employee_id))?.full_name;
       if (o) { await api.put(`/observations/${o.id}`, v); toast('Observation saved.'); } else {
         const r = await api.post('/observations', v); toast(r.told ? `Saved. ${name} was notified.` : `Saved. ${name} has no notifications turned on and will see it in the app.`);
@@ -51,10 +54,11 @@ export async function render(el, c) {
   });
   const table = dataTable($('[data-table]', el), { rows: inMonth(), noun: 'observation', searchKeys: ['coach_name', 'place', 'topic'], searchPlaceholder: 'Search coach, ground or topic', initialSort: { key: 'obs_date', dir: 'desc' },
     filters: [{ key: 'observer_id', label: 'Observer', value: c.query.observer || '', options: observers }, { key: 'employee_id', label: 'Coach', value: c.query.coach || '', options: data.coaches.map((x) => ({ value: x.id, label: x.full_name })) },
-      { key: 'comments', label: 'Comments', value: c.query.comments || '', options: [{ value: 'yes', label: 'With comments' }, { value: 'no', label: 'No comments' }], match: (r, v) => (r.comments ? 'yes' : 'no') === v }],
+      { key: 'comments', label: 'Comments', value: c.query.comments || '', options: [{ value: 'yes', label: 'With comments' }, { value: 'no', label: 'No comments' }], match: (r, v) => (r.comments ? 'yes' : 'no') === v },
+      { key: 'player_level', label: 'Level', options: [...LEVEL_OPTIONS, { value: 'none', label: 'Not noted' }], match: (r, v) => (r.player_level || 'none') === v }],
     emptyTitle: 'No observations in this month', emptyText: 'Add one after you have watched a session.',
     columns: [{ key: 'obs_date', label: 'Date', render: (o) => html`<button type="button" class="linkish nowrap" data-open="${o.id}">${fmtDate(o.obs_date)}</button>` }, { key: 'coach_name', label: 'Coach' },
-      { key: 'place', label: 'Ground', render: (o) => html`${o.place}${o.topic ? html`<br><span class="muted small">${o.topic}</span>` : ''}` }, { key: 'observer_name', label: 'Observer', render: (o) => o.observer_name || 'Removed user' },
+      { key: 'place', label: 'Ground', render: (o) => html`${o.place}${o.topic ? html`<br><span class="muted small">${o.topic}</span>` : ''}` }, { key: 'player_level', label: 'Level', render: (o) => PLAYER_LEVELS[o.player_level] || html`<span class="muted">Not noted</span>` }, { key: 'observer_name', label: 'Observer', render: (o) => o.observer_name || 'Removed user' },
       { key: 'seen_at', label: 'Read by coach', render: (o) => (o.seen_at ? html`<span class="badge badge--green">Read</span>` : html`<span class="badge badge--grey">Not yet</span>`) }, { key: 'comments', label: 'Comments', className: 'num' }] });
   const coachTable = dataTable($('[data-coaches]', el), { rows: perCoach(), noun: 'coach', nounPlural: 'coaches', initialSort: { key: 'count', dir: 'desc' }, filters: [{ key: 'state', label: 'Observed', value: c.query.observed || '', options: [{ value: 'yes', label: 'Observed' }, { value: 'no', label: 'Not observed' }] }],
     columns: [{ key: 'full_name', label: 'Coach', render: (x) => html`<a class="strong" href="${link({ coach: x.id })}">${x.full_name}</a>` }, { key: 'count', label: 'Observations', className: 'num' },

@@ -522,7 +522,18 @@ const MIGRATIONS = [
      level TEXT CHECK (level IN ('beginner','school','city','state','national','international')), strengths TEXT NOT NULL DEFAULT '[]',
      improve TEXT NOT NULL DEFAULT '' CHECK (length(improve) <= 300), updated_at TEXT NOT NULL, updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL
    );`,
+  // 24: beginner / intermediate / advanced, for a student and for the players in an observed session.
+  // "Beginner" used to be one of the "can play up to" choices, so it moves over.
+  (db) => {
+    addColumn(db, 'student_skills', 'skill', "TEXT CHECK (skill IN ('beginner','intermediate','advanced'))");
+    addColumn(db, 'observations', 'player_level', "TEXT CHECK (player_level IN ('beginner','intermediate','advanced','mixed'))");
+    db.exec("UPDATE student_skills SET skill = 'beginner', level = NULL WHERE level = 'beginner'");
+  },
 ];
+
+function addColumn(db, table, name, type) {
+  if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+}
 
 function openDb(file) {
   const db = new DatabaseSync(file);
@@ -530,7 +541,8 @@ function openDb(file) {
   let version = db.prepare('PRAGMA user_version').get().user_version;
   while (version < MIGRATIONS.length) {
     tx(db, () => {
-      db.exec(MIGRATIONS[version]);
+      const step = MIGRATIONS[version];
+      if (typeof step === 'function') step(db); else db.exec(step);
       db.exec(`PRAGMA user_version = ${version + 1}`);
     });
     version += 1;

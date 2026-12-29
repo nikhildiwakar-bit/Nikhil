@@ -1,6 +1,6 @@
 import { api, qs, downloadFile } from '../api.js';
 import { html, $, avatar, dataTable, stat, busy, toast, fmtMonth, fmtPct } from '../ui.js';
-import { addStudent, pasteStudents, viewStudent, editStudent, editSkills, missing, deleteStudent, copyForSheets, counts, genderLabel, GENDERS, LEVEL_OPTIONS, STRENGTH_OPTIONS, levelLabel } from '../students.js';
+import { addStudent, pasteStudents, viewStudent, editStudent, editSkills, missing, deleteStudent, copyForSheets, counts, genderLabel, GENDERS, STAGE_OPTIONS, LEVEL_OPTIONS, STRENGTH_OPTIONS, stageLabel, levelLabel } from '../students.js';
 
 const mark = (m) => (m === 'P' ? html`<span class="badge badge--green">Present</span>` : m === 'A' ? html`<span class="badge badge--red">Absent</span>` : html`<span class="muted">Not marked</span>`);
 const lastDay = (ym) => new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).toISOString().slice(0, 10);
@@ -38,7 +38,8 @@ export async function render(el, c) {
     rows: rows(), noun: 'student', searchKeys: ['full_name', 'coach_name', 'school', 'father_phone', 'mother_phone'], searchPlaceholder: 'Search name, school or mobile', initialSort: { key: 'full_name', dir: 'asc' },
     filters: [
       { key: 'gender', label: 'Gender', options: GENDERS, value: c.query.gender || '' },
-      { key: 'level', label: 'Level', options: [...LEVEL_OPTIONS, { value: 'none', label: 'Not set' }], match: (r, v) => (r.level || 'none') === v },
+      { key: 'skill', label: 'Level', options: [...STAGE_OPTIONS, { value: 'none', label: 'Not set' }], match: (r, v) => (r.skill || 'none') === v },
+      { key: 'level', label: 'Can play up to', options: [...LEVEL_OPTIONS, { value: 'none', label: 'Not set' }], match: (r, v) => (r.level || 'none') === v },
       { key: 'strength', label: 'Strength', options: STRENGTH_OPTIONS, match: (r, v) => r.strengths.includes(v) },
       { key: 'school', label: 'School', options: [...new Set(rows().map((s) => s.school).filter(Boolean))].sort().map((v) => ({ value: v, label: v })) },
       { key: 'details', label: 'Details', options: [{ value: 'missing', label: 'Something missing' }, { value: 'full', label: 'Complete' }], match: (r, v) => (missing(r).length ? 'missing' : 'full') === v },
@@ -49,7 +50,7 @@ export async function render(el, c) {
       { key: 'full_name', label: 'Name', render: (r) => html`<button type="button" class="linkish" data-view="${r.id}">${r.full_name}</button><br><span class="muted small">${r.school || 'School not added'}</span>` },
       { key: 'gender', label: 'Gender', render: (r) => genderLabel(r.gender) },
       ...(coach ? [] : [{ key: 'coach_name', label: 'Coach', render: (r) => html`<a href="#/students?coach=${r.employee_id}">${r.coach_name}</a>` }]),
-      { key: 'level', label: 'Level', render: (r) => (r.level ? levelLabel(r) : html`<button type="button" class="linkish" data-level="${r.id}">Set</button>`) },
+      { key: 'skill', label: 'Level', render: (r) => (r.skill || r.level ? html`${stageLabel(r)}${r.level ? html`${r.skill ? html`<br>` : ''}<span class="muted small">up to ${levelLabel(r)}</span>` : ''}` : html`<button type="button" class="linkish" data-level="${r.id}">Set</button>`) },
       { key: 'today', label: 'Today', render: (r) => mark(r.today) },
       { key: 'present', label: 'Present', className: 'num' }, { key: 'absent', label: 'Absent', className: 'num' },
       { key: 'pct', label: '%', className: 'num', render: (r) => fmtPct(r.pct) },

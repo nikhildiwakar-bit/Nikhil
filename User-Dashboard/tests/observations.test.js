@@ -40,6 +40,7 @@ test('observation: no coach or admin reaches an observation of another coach', a
 
 test('observation: rules for writing, changing and counting', async () => {
   const s = await setUp(); const bad = async (over, f) => assert.ok((await s.hitesh.post('/api/observations').send(s.obs(over)).expect(400)).body.fields[f], f);
+  await bad({ player_level: 'expert' }, 'player_level'); const lv = (await s.hitesh.post('/api/observations').send(s.obs({ player_level: 'intermediate' })).expect(201)).body; assert.equal((await s.one.session.get(`/api/observations/${lv.id}`)).body.player_level, 'intermediate'); await s.hitesh.delete(`/api/observations/${lv.id}`).expect(200);
   await bad({ obs_date: '2026-12-15' }, 'obs_date'); await bad({ obs_date: '2025-12-01' }, 'obs_date'); await bad({ went_well: '' }, 'went_well'); await bad({ place: '' }, 'place'); await bad({ employee_id: 999 }, 'employee_id');
   s.db.prepare("UPDATE users SET employee_id = ? WHERE username = 'root'").run((await s.addEmployee('C3')).id); const me = s.db.prepare("SELECT employee_id FROM users WHERE username = 'root'").get().employee_id;
   assert.ok((await s.admin.post('/api/observations').send(s.obs({ employee_id: me })).expect(400)).body.fields.employee_id);

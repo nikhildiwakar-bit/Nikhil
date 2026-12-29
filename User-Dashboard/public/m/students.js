@@ -1,7 +1,7 @@
 // Phone app: a coach's own students. Mark P / A for a day, edit the list, and see the month's report.
 import { api, qs, downloadFile } from '/js/api.js';
 import { html, $, $$, busy, toast, fmtDate, fmtMonth, fmtPct, todayOrg, emptyState } from '/js/ui.js';
-import { addStudent, pasteStudents, viewStudent, missing, copyForSheets, counts, genderLabel, levelLabel } from '/js/students.js';
+import { addStudent, pasteStudents, viewStudent, missing, copyForSheets, counts, genderLabel, stageLabel, levelLabel } from '/js/students.js';
 
 const moveDay = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const weekday = (iso) => new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
@@ -24,7 +24,7 @@ export async function pageStudents(el, q, reload) {
     <button class="btn btn--block" data-rest type="button">Mark the rest present</button>
     <div class="m-chips" role="group" aria-label="Show">${[['all', 'All', n.total], ['male', 'Male', n.male], ['female', 'Female', n.female]].map(([k, l, c]) => html`<button type="button" class="m-chip ${k === 'all' ? 'is-active' : ''}" data-show="${k}" aria-pressed="${k === 'all'}">${l} <strong>${c}</strong></button>`)}</div>
     <label><span class="sr-only">Search by name</span><input type="search" data-find placeholder="Search by name" maxlength="80"></label>
-    <ul class="m-card m-list m-students">${students.map((s) => html`<li data-id="${s.id}"><button type="button" class="linkish" data-view="${s.id}">${s.full_name}<span class="muted small">${genderLabel(s.gender)}${s.level ? ` · ${levelLabel(s)} level` : ''}${s.school ? ` · ${s.school}` : ''}${missing(s).length ? ' · details missing' : ''}</span></button>
+    <ul class="m-card m-list m-students">${students.map((s) => html`<li data-id="${s.id}"><button type="button" class="linkish" data-view="${s.id}">${s.full_name}<span class="muted small">${genderLabel(s.gender)}${s.skill ? ` · ${stageLabel(s)}` : ''}${s.level ? ` · up to ${levelLabel(s)}` : ''}${s.school ? ` · ${s.school}` : ''}${missing(s).length ? ' · details missing' : ''}</span></button>
       <span class="pa" role="group" aria-label="${s.full_name}"><button type="button" data-mark="P" aria-label="Present">P</button><button type="button" data-mark="A" aria-label="Absent">A</button></span></li>`)}</ul>
     <p class="muted small center" data-none hidden>No student matches.</p>` : emptyState('Add your students to mark attendance', 'You do this once. Then every name shows here with a P (present) and an A (absent) button for each day. Have a list in Google Sheets, Excel or WhatsApp? Copy it and tap Paste a list.')}`);
 

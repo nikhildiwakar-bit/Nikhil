@@ -5,6 +5,7 @@ const { tx } = require('../db');
 const { validate, HttpError } = require('../validate');
 const { toLocal } = require('../time');
 const tt = require('../services/timetable');
+const { STAGES } = require('../services/skills');
 const { sendToUser } = require('../services/reminders');
 
 const SPEC = {
@@ -12,6 +13,7 @@ const SPEC = {
   obs_date: { type: 'date', required: true, label: 'Date' },
   place: { type: 'string', required: true, min: 2, max: 80, label: 'Ground' },
   topic: { type: 'string', max: 120, default: '', label: 'What was being coached' },
+  player_level: { type: 'enum', values: [...Object.keys(STAGES), 'mixed'], label: 'Level of the players' },
   went_well: { type: 'string', required: true, min: 5, max: 2000, label: 'What went well' },
   to_improve: { type: 'string', max: 2000, default: '', label: 'What to improve' },
 };
@@ -89,7 +91,7 @@ module.exports = function observationRoutes(api, ctx) {
     try {
       const v = clean(req);
       const id = tx(db, () => {
-        const r = db.prepare(`INSERT INTO observations (${COLS.join(', ')}, observer_id, observer_seen_at, created_at) VALUES (${COLS.map(() => '?').join(', ')}, ?, ?, ?)`).run(...COLS.map((c) => v[c]), req.user.id, nowAt(), nowAt());
+        const r = db.prepare(`INSERT INTO observations (${COLS.join(', ')}, observer_id, observer_seen_at, created_at) VALUES (${COLS.map(() => '?').join(', ')}, ?, ?, ?)`).run(...COLS.map((c) => v[c] ?? null), req.user.id, nowAt(), nowAt());
         ctx.audit(req, 'create', 'observation', Number(r.lastInsertRowid), null, record(v));
         return Number(r.lastInsertRowid);
       });
@@ -102,7 +104,7 @@ module.exports = function observationRoutes(api, ctx) {
     const o = editable(req); const v = clean(req);
     if (v.employee_id !== o.employee_id) throw fieldErr({ employee_id: 'The coach cannot be changed. Delete this observation and write a new one.' });
     tx(db, () => {
-      db.prepare(`UPDATE observations SET ${COLS.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`).run(...COLS.map((c) => v[c]), o.id);
+      db.prepare(`UPDATE observations SET ${COLS.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`).run(...COLS.map((c) => v[c] ?? null), o.id);
       ctx.audit(req, 'update', 'observation', o.id, record(o), record(v));
     });
     res.json({ ok: true });

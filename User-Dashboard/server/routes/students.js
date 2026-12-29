@@ -159,17 +159,17 @@ module.exports = function studentRoutes(api, ctx) {
   // Level and strengths: the student's own coach or an admin. Everything empty takes the entry away.
   api.put('/students/:id(\\d+)/skills', either, (req, res) => {
     const s = find(req);
-    const v = validate(req.body, { level: { type: 'enum', values: Object.keys(skills.LEVELS), label: 'Level' }, improve: { type: 'string', max: 300, default: '', label: 'Work on next' } });
+    const v = validate(req.body, { skill: { type: 'enum', values: Object.keys(skills.STAGES), label: 'Level' }, level: { type: 'enum', values: Object.keys(skills.LEVELS), label: 'Can play up to' }, improve: { type: 'string', max: 300, default: '', label: 'Work on next' } });
     const list = req.body?.strengths ?? [];
     if (!Array.isArray(list) || list.some((x) => typeof x !== 'string' || !Object.hasOwn(skills.STRENGTHS, x))) throw fieldErr({ strengths: 'Choose strengths from the list.' });
-    const strengths = Object.keys(skills.STRENGTHS).filter((k) => list.includes(k)); const level = v.level || null; const improve = v.improve || '';
-    const was = db.prepare('SELECT level, strengths, improve FROM student_skills WHERE student_id = ?').get(s.id) || null;
+    const strengths = Object.keys(skills.STRENGTHS).filter((k) => list.includes(k)); const skill = v.skill || null; const level = v.level || null; const improve = v.improve || '';
+    const was = db.prepare('SELECT skill, level, strengths, improve FROM student_skills WHERE student_id = ?').get(s.id) || null;
     tx(db, () => {
-      if (!level && !strengths.length && !improve) db.prepare('DELETE FROM student_skills WHERE student_id = ?').run(s.id);
-      else db.prepare(`INSERT INTO student_skills (student_id, level, strengths, improve, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT(student_id) DO UPDATE SET level = excluded.level, strengths = excluded.strengths, improve = excluded.improve, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
-        .run(s.id, level, JSON.stringify(strengths), improve, new Date(ctx.now()).toISOString(), req.user.id);
-      ctx.audit(req, 'update', 'student_skills', s.id, was && { ...was, strengths: JSON.parse(was.strengths) }, { full_name: s.full_name, level, strengths, improve });
+      if (!skill && !level && !strengths.length && !improve) db.prepare('DELETE FROM student_skills WHERE student_id = ?').run(s.id);
+      else db.prepare(`INSERT INTO student_skills (student_id, skill, level, strengths, improve, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(student_id) DO UPDATE SET skill = excluded.skill, level = excluded.level, strengths = excluded.strengths, improve = excluded.improve, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
+        .run(s.id, skill, level, JSON.stringify(strengths), improve, new Date(ctx.now()).toISOString(), req.user.id);
+      ctx.audit(req, 'update', 'student_skills', s.id, was && { ...was, strengths: JSON.parse(was.strengths) }, { full_name: s.full_name, skill, level, strengths, improve });
     });
     res.json({ ok: true });
   });
@@ -276,8 +276,8 @@ module.exports = function studentRoutes(api, ctx) {
       // Contact details only for students who are in the list now, and only with the coach they are with now.
       const now = db.prepare(`SELECT s.*, e.full_name AS coach_name, ${skills.COLUMNS} FROM students s JOIN employees e ON e.id = s.employee_id ${skills.JOIN} WHERE s.removed_at IS NULL ${r.coach_id ? 'AND s.employee_id = ?' : ''}
         ORDER BY e.full_name COLLATE NOCASE, s.full_name COLLATE NOCASE`).all(...(r.coach_id ? [r.coach_id] : [])).map(skills.read);
-      sheet('Student details', ['Student', 'Gender', 'Birth date', 'School', 'Father mobile', 'Mother mobile', 'Coach', 'Can play up to', 'Strengths', 'Work on next'],
-        now.map((s) => [s.full_name, s.gender === 'male' ? 'Male' : 'Female', s.birth_date ? fmtDate(s.birth_date) : '', s.school || '', showPhone(s.father_phone), showPhone(s.mother_phone), s.coach_name, skills.LEVELS[s.level] || '', s.strengths.map((k) => skills.STRENGTHS[k]).join(', '), s.improve || '']), [28, 10, 14, 26, 16, 16, 22, 16, 44, 44]);
+      sheet('Student details', ['Student', 'Gender', 'Birth date', 'School', 'Father mobile', 'Mother mobile', 'Coach', 'Level', 'Can play up to', 'Strengths', 'Work on next'],
+        now.map((s) => [s.full_name, s.gender === 'male' ? 'Male' : 'Female', s.birth_date ? fmtDate(s.birth_date) : '', s.school || '', showPhone(s.father_phone), showPhone(s.mother_phone), s.coach_name, skills.STAGES[s.skill] || '', skills.LEVELS[s.level] || '', s.strengths.map((k) => skills.STRENGTHS[k]).join(', '), s.improve || '']), [28, 10, 14, 26, 16, 16, 22, 14, 16, 44, 44]);
       const buf = await wb.xlsx.writeBuffer();
       ctx.audit(req, 'export', 'student_report', null, null, { from: r.from, to: r.to, coach: r.coach_name || 'all', rows: r.students.length });
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
