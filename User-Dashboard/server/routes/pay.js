@@ -11,6 +11,7 @@ const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct
 const fmtDate = (d) => `${d.slice(8)}-${MON[Number(d.slice(5, 7)) - 1]}-${d.slice(0, 4)}`;
 const KIND = { regular: 'Regular', external: 'External', extra: 'Extra session' };
 const STATUS = { present: 'Present', half_day: 'Half day', absent: 'Too short' };
+const { markRead } = require('../services/news');
 
 module.exports = function payRoutes(api, ctx) {
   const { db, can } = ctx;
@@ -56,7 +57,7 @@ module.exports = function payRoutes(api, ctx) {
   }
 
   // ---------- A coach's own pay ----------
-  api.get('/pay/mine', own, (req, res) => { const month = monthOf(req); const p = monthPay(ctx, { month, employeeId: me(req) }); res.json({ month, locked_at: p.locked_at, ...p.coaches[0] }); });
+  api.get('/pay/mine', own, (req, res) => { const month = monthOf(req); const p = monthPay(ctx, { month, employeeId: me(req) }); if (p.locked_at) markRead(ctx, me(req), 'lock', [month]); res.json({ month, locked_at: p.locked_at, ...p.coaches[0] }); });
   api.get('/pay/mine/export', own, async (req, res, next) => {
     try { const month = monthOf(req); await sendExcel(req, res, month, monthPay(ctx, { month, employeeId: me(req) }).coaches, 'my-pay'); } catch (e) { next(e); }
   });

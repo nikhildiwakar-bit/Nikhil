@@ -5,6 +5,7 @@ const { validate, HttpError } = require('../validate');
 const { todayLocal } = require('../services/roster');
 const { sendToUser } = require('../services/reminders');
 const plans = require('../services/eventplan');
+const { markRead } = require('../services/news');
 
 const SQL = `SELECT d.id, d.employee_id, d.event_id, d.title, d.note, d.due_date, d.created_at, d.done_at, e.full_name, ev.name AS event_name, u.display_name AS given_by
   FROM duties d JOIN employees e ON e.id = d.employee_id LEFT JOIN events ev ON ev.id = d.event_id LEFT JOIN users u ON u.id = d.created_by`;
@@ -33,7 +34,7 @@ module.exports = function dutyRoutes(api, ctx) {
         const r = db.prepare('INSERT INTO duties (employee_id, event_id, title, note, due_date, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(e.id, v.event_id, v.title, v.note, v.due_date, req.user.id, at());
         ctx.audit(req, 'create', 'duty', Number(r.lastInsertRowid), null, { ...v, coach: e.full_name }); return Number(r.lastInsertRowid);
       });
-      const told = await ctx.tellCoach(e.id, { kind: `duty-${id}`, url: '/m/#duties', title: 'You have a new responsibility', body: `${v.title}${ev ? ` for ${ev.name}` : ''}${v.due_date ? `, by ${plans.showDate(v.due_date)}` : ''}.` });
+      const told = await ctx.tellCoach(e.id, { kind: `duty-${id}`, url: `/m/#duties?id=${id}`, title: 'You have a new responsibility', body: `${v.title}${ev ? ` for ${ev.name}` : ''}${v.due_date ? `, by ${plans.showDate(v.due_date)}` : ''}.` });
       res.status(201).json({ id, told });
     } catch (err) { next(err); }
   });
@@ -51,6 +52,8 @@ module.exports = function dutyRoutes(api, ctx) {
   // ---------- A coach's own ----------
   const me = (req) => { if (!req.user.employee_id) throw new HttpError(409, 'Your account is not linked to a coach record.'); return req.user.employee_id; };
   ctx.dutiesOf = (emp) => db.prepare(`${SQL} WHERE d.employee_id = ? ORDER BY d.done_at IS NOT NULL, d.due_date IS NULL, d.due_date, d.id DESC`).all(emp).map(({ employee_id, full_name, ...d }) => state(d));
-  api.get('/duties/mine', self, (req, res) => res.json(ctx.dutiesOf(me(req))));
+  api.get('/duties/mine', self, (req, res) => {
+    const rows = ctx.dutiesOf(me(req)); markRead(ctx, me(req), 'duty', rows.map((d) => d.id)); res.json(rows);
+  });
   api.put('/duties/mine/:id(\\d+)', self, (req, res) => { setDone(req, find(req.params.id, me(req))); res.json({ ok: true }); });
 };

@@ -152,6 +152,10 @@ navigator.serviceWorker?.addEventListener('message', (e) => { const h = String(e
 document.addEventListener('click', (e) => { const a = e.target.closest('a[href^="#"]'); if (a && a.getAttribute('href') === location.hash) { e.preventDefault(); route(); } });
 
 // ---------- Today ----------
+// What an admin gave this coach and is not opened yet. It goes away once it has been opened.
+const NEWS_ICON = { observation: 'observe', duty: 'duty', event: 'event', lock: 'lock' };
+const newsList = (l) => (l.length ? html`<ul class="t-news">${l.slice(0, 3).map((n) => html`<li><a href="#${n.url}">${icon(NEWS_ICON[n.kind], 20)}<span><strong>${n.title}</strong><small>${n.text}</small></span><i aria-hidden="true">›</i></a></li>`)}${l.length > 3 ? html`<li><a class="t-news__more" href="#me">${l.length - 3} more in Me</a></li>` : ''}</ul>` : '');
+
 async function pageToday(el) {
   const t = await api.get('/attendance/me/today'); setCount(t);
   const r = t.record;
@@ -177,6 +181,7 @@ async function pageToday(el) {
     : html`<strong>Not checked in yet</strong><span>${t.shift ? `Your shift is ${t.shift.start_time} to ${t.shift.end_time}.` : 'No shift is set for you.'}</span>`;
   el.innerHTML = String(html`
     <header class="t-top"><div><p>${greet}</p><h1>${u.employee.full_name}</h1></div></header>
+    <div data-news aria-live="polite">${newsList(t.news)}</div>
     <section class="t-board">
       <div class="t-board__row"><p class="t-date"><strong>${new Intl.DateTimeFormat('en-GB', { timeZone: state.tz, weekday: 'long' }).format(new Date())}</strong>${fmtDate(t.today)}</p><p class="t-clock" data-clock aria-live="off"></p></div>
       <div class="m-status t-status">${statusText}</div>
@@ -197,6 +202,14 @@ async function pageToday(el) {
     if (ela && r) { const m = Math.max(0, Math.floor((Date.now() - Date.parse(r.check_in_at)) / 60000)); ela.textContent = fmtMinutes(m); }
   };
   tick(); app.timers.push(setInterval(tick, 1000));
+  // Something new can arrive while Home is open: look every minute, and as soon as the app is opened again.
+  let shown = JSON.stringify(t.news);
+  const look = async () => {
+    if (document.hidden || !el.isConnected) return;
+    try { const now = await api.get('/attendance/me/today'); const s = JSON.stringify(now.news); if (s !== shown && el.isConnected) { shown = s; $('[data-news]', el).innerHTML = String(newsList(now.news)); } if (el.isConnected) setCount(now); } catch { /* the next look is a minute away */ }
+  };
+  app.timers.push(setInterval(look, 60000));
+  const back = () => (el.isConnected ? look() : document.removeEventListener('visibilitychange', back)); document.addEventListener('visibilitychange', back);
   // Between sessions: show the button as soon as check-in opens.
   const external = () => !!awayNow || $('[name=att-mode]:checked', el)?.value === 'external';
   if (t.opens_at) app.timers.push(setInterval(() => { if (clock.textContent >= t.opens_at && !external() && !document.querySelector('.modal-backdrop')) route(); }, 15000));

@@ -511,6 +511,11 @@ const MIGRATIONS = [
      kind TEXT NOT NULL CHECK (kind IN ('check_in','check_out','event_start','event_end')), at TEXT NOT NULL, data BLOB NOT NULL
    );
    CREATE INDEX IF NOT EXISTS selfies_day ON selfies(work_date, employee_id);`,
+  // 22: what each coach has already opened, so Home stops showing it.
+  `CREATE TABLE IF NOT EXISTS coach_reads (
+     employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE, kind TEXT NOT NULL CHECK (kind IN ('duty','event','lead','lock')),
+     ref TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (employee_id, kind, ref)
+   );`,
 ];
 
 function openDb(file) {

@@ -10,6 +10,7 @@ const CATEGORIES = ['travel', 'stay', 'food', 'entry', 'kit', 'other'];
 const AMOUNT = (label, required = true) => ({ type: 'string', required, max: 11, pattern: /^\d{1,8}(\.\d{1,2})?$/, patternMessage: `${label} must be an amount in rupees, e.g. 5000.`, label });
 const NAME = { type: 'string', required: true, min: 2, max: 80, label: 'Name' };
 const MAX_PLAYERS = 200; const MAX_ROWS = 300;
+const { markRead } = require('../services/news');
 
 module.exports = function eventPlanRoutes(api, ctx) {
   const { db, can } = ctx;
@@ -266,7 +267,7 @@ module.exports = function eventPlanRoutes(api, ctx) {
   }
   api.get('/events/:id(\\d+)/mine', self, (req, res) => {
     const { ev, emp, plan } = mine(req); const c = plans.coachesOf(db, ev.id).find((x) => x.employee_id === emp);
-    const info = plans.infoOf(db, ev.id);
+    const info = plans.infoOf(db, ev.id); markRead(ctx, emp, 'event', [ev.id]); if (info.lead_ids.includes(emp)) markRead(ctx, emp, 'lead', [ev.id]);
     res.json({ id: ev.id, name: ev.name, kind: ev.kind, venue: ev.venue, start_date: ev.start_date, end_date: ev.end_date, notes: ev.notes, lead_name: info.lead_name, in_charge: info.lead_ids.includes(emp), others_in_charge: info.leads.filter((l) => l.id !== emp).map((l) => l.full_name).join(', '), cancelled: info.outcome === 'cancelled', closed: plans.isClosed(plan), going: c.going, note: c.note, filled: c.filled,
       coaches: db.prepare('SELECT e.full_name FROM event_members m JOIN employees e ON e.id = m.employee_id WHERE m.event_id = ? ORDER BY e.full_name COLLATE NOCASE').all(ev.id).map((e) => e.full_name),
       players_going: db.prepare("SELECT COUNT(*) c FROM event_players WHERE event_id = ? AND status = 'going'").get(ev.id).c, players_final: !!plan.players_final_at,

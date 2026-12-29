@@ -37,7 +37,7 @@ history. **Placeholders to replace:** each person's email and contact
 number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 91 tests: go-live, backup, rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
+npm test                 # 93 tests: go-live, backup, rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie
@@ -52,7 +52,7 @@ Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks th
 | Employees | Add/edit with validation (unique ID and email), departments, designation, contact, joining date, status, shift, optional login; profile with month summary |
 | Locations | Latitude, longitude and an allowed radius (15 m for every location; KG Farm is the first); each employee is assigned one (or may use any active one); a location with employees cannot be deactivated |
 | Location check | The phone sends its GPS position and accuracy; the **server** computes the distance (haversine) and refuses check-in and check-out outside the radius or with accuracy worse than the limit (default ±100 m); refused attempts go to the audit log and the dashboard; the position, nearest location and distance are stored on the record. Can be switched off in Settings |
-| Phone app | Home (only clock, live distance to the ground, and the check-in/out button), Calendar with attendance by day, Me (events, responsibilities, timetable, observations, pay, profile, change password); installable (manifest + service worker; API calls are never cached) |
+| Phone app | Home (clock, live distance to the ground, the check-in/out button, and what an admin gave the coach until it is opened), Calendar with attendance by day, Me (events, responsibilities, timetable, observations, pay, profile, change password); installable (manifest + service worker; API calls are never cached) |
 | Attendance | Check-in/out on the **server clock**; one open session per employee (enforced by a partial unique index as well as code); check-out needs a check-in; late (after grace), early departure, net working time after break, full day / half day / absent from the shift's minimums; night shifts crossing midnight; working days with no record count as absent |
 | Corrections | HR/Admin sets times or marks absent with a mandatory reason; before/after written to the audit log in the same transaction; nobody can correct their own record |
 | Events | Tournaments and camps with the coaches going. A coach taps “I am leaving” on the travel day and “I am back” on return; the days between count as event duty (present). Admins can correct the dates with a reason |

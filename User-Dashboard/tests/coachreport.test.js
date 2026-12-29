@@ -73,7 +73,7 @@ test('a cancelled event leaves the phone; a new event takes over the last checkl
 
 test('responsibility: the coach is told, sees only their own, and ticks it', async () => {
   const s = await setUp(); const r = (await s.admin.post('/api/duties').send({ employee_id: s.one.id, title: 'Bring the discs', due_date: '2026-11-05' }).expect(201)).body; assert.equal(r.told, true);
-  assert.deepEqual(s.to(), [['a', 'You have a new responsibility', '/m/#duties']]); assert.equal((await s.one.session.get('/api/attendance/me/today')).body.duties.length, 1);
+  assert.deepEqual(s.to(), [['a', 'You have a new responsibility', `/m/#duties?id=${s.db.prepare('SELECT MAX(id) id FROM duties').get().id}`]]); assert.equal((await s.one.session.get('/api/attendance/me/today')).body.duties.length, 1);
   assert.deepEqual((await s.two.session.get('/api/duties/mine')).body, []); await s.two.session.put(`/api/duties/mine/${r.id}`).send({ done: true }).expect(404);
   for (const w of [s.one.session, s.two.session]) { await w.get('/api/duties').expect(403); await w.post('/api/duties').send({}).expect(403); await w.delete(`/api/duties/${r.id}`).expect(403); }
   await s.one.session.put(`/api/duties/mine/${r.id}`).send({ done: true }).expect(200); assert.equal((await s.admin.get('/api/duties')).body[0].state, 'done');

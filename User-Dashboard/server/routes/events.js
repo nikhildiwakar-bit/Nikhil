@@ -34,7 +34,8 @@ module.exports = function eventRoutes(api, ctx) {
     for (const x of leads) if (!ids.includes(x)) ids.push(x);
     return { hosted: v.hosted ? 1 : 0, lead_ids: leads };
   };
-  const saveLeads = (id, leads) => { db.prepare('DELETE FROM event_leads WHERE event_id = ?').run(id); for (const e of leads) db.prepare('INSERT INTO event_leads (event_id, employee_id) VALUES (?, ?)').run(id, e); };
+  const saveLeads = (id, leads) => { db.prepare('DELETE FROM event_leads WHERE event_id = ?').run(id); for (const e of leads) db.prepare('INSERT INTO event_leads (event_id, employee_id) VALUES (?, ?)').run(id, e);
+    db.prepare("DELETE FROM coach_reads WHERE kind = 'lead' AND ref = ? AND employee_id NOT IN (SELECT employee_id FROM event_leads WHERE event_id = ?)").run(String(id), id); }; // put in charge again later: it is news again
   // Every coach newly put in charge and every newly added coach hears about it on the phone.
   async function tellTeam(id, v, leads, added) {
     const when = `${plans.showDate(v.start_date)}${v.end_date !== v.start_date ? ` to ${plans.showDate(v.end_date)}` : ''}${v.venue ? `, ${v.venue}` : ''}`; if (v.end_date < todayLocal(ctx)) return { told: 0, people: 0 };
