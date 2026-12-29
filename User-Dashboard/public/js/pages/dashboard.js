@@ -1,15 +1,10 @@
 import { api, qs } from '../api.js';
-import { coachTable, periodSelect } from '../coachreport.js';
+import { periodSelect } from '../coachreport.js';
 import { rupees } from '../pay.js';
-import { html, $, stat, applyWidths, badge, fmtDate, fmtTime, fmtDateTime, fmtMinutes, fmtPct, emptyState, toast } from '../ui.js';
+import { html, $, stat, applyWidths, badge, fmtDate, fmtMinutes, fmtPct, emptyState, toast } from '../ui.js';
 
-const ACTION_LABEL = {
-  check_in: 'checked in', check_out: 'checked out', correct: 'attendance corrected', apply: 'applied for leave',
-  approve: 'leave approved', reject: 'leave rejected', cancel: 'leave cancelled',
-  check_in_refused: 'check-in refused', check_out_refused: 'check-out refused',
-};
 const PLATFORM = { instagram: 'Instagram', youtube: 'YouTube', facebook: 'Facebook', whatsapp: 'WhatsApp', x: 'X', linkedin: 'LinkedIn', other: 'Other' };
-const MARK = { present: ['P', 'Present'], half_day: ['½', 'Half day'], absent: ['A', 'Absent'], on_leave: ['L', 'On leave'], on_event: ['E', 'At an event'], waiting: ['·', 'Not in yet'] };
+const MARK = { present: ['P', 'Present'], half_day: ['½', 'Half day'], absent: ['A', 'Absent'], on_event: ['E', 'At an event'], waiting: ['·', 'Not in yet'] };
 const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const dayName = (iso, opts) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...opts }).format(new Date(`${iso}T00:00:00Z`));
 const range = (a, b) => (a === b ? fmtDate(a) : `${fmtDate(a)} to ${fmtDate(b)}`);
@@ -19,7 +14,7 @@ const STATE = {
   done: (r) => html`<span class="badge badge--grey">${hhmm(r.in_min)} to ${hhmm(r.out_min)}</span>`,
   due: (r) => html`<span class="badge badge--grey">${(r.next_start ?? r.shift_start) == null ? 'Not in yet' : `Due ${hhmm(r.next_start ?? r.shift_start)}`}</span>`,
   missing: () => html`<span class="badge badge--red">Not in yet</span>`,
-  absent: () => badge('absent'), on_leave: () => badge('on_leave'), on_event: () => badge('on_event', 'At event'),
+  absent: () => badge('absent'), on_event: () => badge('on_event', 'At event'),
   half_day: () => badge('half_day'), present: () => badge('present'),
   off: () => html`<span class="muted small">Day off</span>`,
 };
@@ -67,13 +62,12 @@ function register(g) {
       const text = `${fmtDate(g.dates[i])}: ${label}${x.late ? ', late' : ''}`;
       return html`<td><span class="mark mark--${x.status} ${x.late ? 'mark--late' : ''}" title="${text}"><span aria-hidden="true">${letter}</span><span class="sr-only">${text}</span></span></td>`;
     })}</tr>`)}</tbody></table></div>
-    <p class="register__key">${['present', 'half_day', 'absent', 'on_leave', 'on_event'].map((k) => html`<span><span class="mark mark--${k}" aria-hidden="true">${MARK[k][0]}</span>${MARK[k][1]}</span>`)}<span><span class="mark mark--present mark--late" aria-hidden="true">P</span>Late</span></p>`;
+    <p class="register__key">${['present', 'half_day', 'absent', 'on_event'].map((k) => html`<span><span class="mark mark--${k}" aria-hidden="true">${MARK[k][0]}</span>${MARK[k][1]}</span>`)}<span><span class="mark mark--present mark--late" aria-hidden="true">P</span>Late</span></p>`;
 }
 
 function waiting(d, c) {
   const overdue = (d.posts || []).filter((p) => p.overdue).length;
   const items = [
-    c.can('leave.approve') && d.kpis.pending_leave && [d.kpis.pending_leave, `leave ${d.kpis.pending_leave === 1 ? 'request' : 'requests'} to decide`, '#/leave/requests?status=pending'],
     c.can('audit.view') && d.refused_24h && [d.refused_24h, `refused ${d.refused_24h === 1 ? 'check-in' : 'check-ins'} in the last 24 hours`, '#/audit?q=refused'],
     overdue && [overdue, `${overdue === 1 ? 'post is' : 'posts are'} past the planned date`, '#/social?status=overdue'],
     d.event_todo?.overdue.length && [d.event_todo.overdue.length, `event${d.event_todo.overdue.length === 1 ? ' has' : 's have'} money past its deadline`, d.event_todo.overdue.length === 1 ? `#/events/${d.event_todo.overdue[0]}?show=returns` : '#/events?money=overdue'],
@@ -105,7 +99,6 @@ export async function render(el, c) {
       ${stat({ label: 'Came in', value: k.present, hint: `${k.checked_in_now} at the ground now`, href: day({ status: 'came_in' }) })}
       ${stat({ label: 'Not in', value: k.absent, tone: k.absent ? 'red' : '', href: day({ status: 'absent' }) })}
       ${stat({ label: 'Late', value: k.late, tone: k.late ? 'amber' : '', href: day({ late: 1 }) })}
-      ${stat({ label: 'On leave', value: k.on_leave, href: day({ status: 'on_leave' }) })}
       ${stat({ label: 'At events', value: k.on_event, href: day({ status: 'on_event' }) })}
       ${stat({ label: 'Attendance this month', value: fmtPct(k.month_attendance_pct), href: `#/reports${qs({ type: 'monthly', location_id: locationId })}` })}
     </div>
@@ -123,16 +116,13 @@ export async function render(el, c) {
         ${d.posts ? section('Posts this week', d.posts.length ? html`<ul class="agenda">${d.posts.map((p) => html`<li><time datetime="${p.post_date}" class="${p.overdue ? 'is-late' : ''}"><b>${p.post_date.slice(8)}</b>${dayName(p.post_date, { month: 'short' })}</time>
           <div><strong>${p.title}</strong><small>${PLATFORM[p.platform]}${p.overdue ? ' · overdue' : ''}</small></div></li>`)}</ul>`
           : html`<p class="muted flat">Nothing planned for the next seven days.</p>`, html`<a class="link" href="#/social">Social media</a>`) : ''}
-        ${section('Latest', d.recent.length ? html`<ul class="activity">${d.recent.slice(0, 7).map((a) => html`<li><span><strong>${a.full_name || a.user_name}</strong> ${ACTION_LABEL[a.action] || a.action}</span>
-          <time class="muted small" title="${fmtDateTime(a.at)}">${fmtDateTime(a.at).startsWith(fmtDate(d.today)) ? fmtTime(a.at) : fmtDateTime(a.at).slice(0, 6)}</time></li>`)}</ul>` : html`<p class="muted flat">Check-ins and leave decisions show up here.</p>`)}
       </div>
     </div>`);
   // Every coach for the chosen month or year: salary, days, children, tournaments, observations.
   const drawTeam = (t) => { const box = $('[data-team]', el); const n = (s) => t.coaches.reduce((k, x) => k + x.months.filter((m) => m.state === s).length, 0); const to = (o) => `#/coach-reports${qs({ period: t.period, ...o })}`;
-    box.innerHTML = String(html`<header class="card__head team-head"><h2 class="card__title">Coaches, ${t.label}</h2><span class="ev-btns">${periodSelect(t)}<a class="link" href="${to({})}">Full report and export</a></span></header>
+    box.innerHTML = String(html`<header class="card__head team-head"><h2 class="card__title">Coaches, ${t.label}</h2><span class="ev-btns">${periodSelect(t)}<a class="link" href="${to({})}">Every coach</a></span></header>
       <ul class="team-sum"><li><a href="${to({ salary: 'processed', show: 'months' })}"><b>${n('processed')}</b> ${n('processed') === 1 ? 'salary' : 'salaries'} processed</a></li><li><a href="${to({ salary: 'pending', show: 'months' })}"><b class="${n('pending') ? 'text-amber' : ''}">${n('pending')}</b> pending${n('pending') ? `, ${rupees(t.coaches.reduce((k, x) => k + x.pending_paise, 0))}` : ''}</a></li>
-        <li><a href="#/events?host=us"><b>${t.events.hosted}</b> tournament${t.events.hosted === 1 ? '' : 's'} hosted</a></li>${t.observers.map((o) => html`<li><a href="${to({ show: 'observers' })}"><b>${o.count}</b> observation${o.count === 1 ? '' : 's'} by ${o.name}</a></li>`)}</ul><div data-coaches></div>`);
-    coachTable($('[data-coaches]', box), t);
+        <li><a href="#/events?host=us"><b>${t.events.hosted}</b> tournament${t.events.hosted === 1 ? '' : 's'} hosted</a></li>${t.observers.map((o) => html`<li><a href="${to({ show: 'observers' })}"><b>${o.count}</b> observation${o.count === 1 ? '' : 's'} by ${o.name}</a></li>`)}</ul>`);
     $('[data-period]', box).addEventListener('change', async (e) => { e.target.disabled = true; try { drawTeam(await getTeam(e.target.value)); } catch (err) { toast(err.message, 'error'); e.target.disabled = false; } }); };
   if (team) drawTeam(team);
   applyWidths(el);

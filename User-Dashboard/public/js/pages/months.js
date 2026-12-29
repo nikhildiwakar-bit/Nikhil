@@ -23,11 +23,10 @@ export async function render(el, c) {
       m.still_in.length && `Still checked in now: ${m.still_in.join(', ')}. Lock after they check out.`,
       m.open_count > m.still_in.length && `${m.open_count - m.still_in.length} session${m.open_count - m.still_in.length === 1 ? ' has' : 's have'} no check-out and will be paid ₹0. Correct them first under Attendance.`,
       m.no_rate.length && `No hourly rate for: ${m.no_rate.join(', ')}. Their hours will be paid ₹0. Set the rate first under Pay.`,
-      m.pending_leave && `${m.pending_leave} leave request${m.pending_leave === 1 ? ' is' : 's are'} waiting and cannot be approved after locking.`,
     ].filter(Boolean);
     modal({ title: `Lock ${fmtMonth(m.month)}?`, submitLabel: 'Lock and notify coaches', busyLabel: 'Locking…', onSubmit: async () => {
       const r = await api.post(`/months/${m.month}/lock`); toast(`${fmtMonth(m.month)} is locked. ${people(r.told)} notified.`); c.reload();
-    }, body: html`<p>Pay for the month: <strong>${rupees(m.amount_paise)}</strong> for ${m.sessions} session${m.sessions === 1 ? '' : 's'}. Attendance, leave, student marks and rates of this month cannot be changed after locking.</p>
+    }, body: html`<p>Pay for the month: <strong>${rupees(m.amount_paise)}</strong> for ${m.sessions} session${m.sessions === 1 ? '' : 's'}. Attendance, student marks and rates of this month cannot be changed after locking.</p>
       ${notes.length ? html`<ul class="notice lock-notes">${notes.map((n) => html`<li>${n}</li>`)}</ul>` : ''}` });
   };
   const unlock = (m) => modal({ title: `Unlock ${fmtMonth(m.month)}?`, submitLabel: 'Unlock', busyLabel: 'Unlocking…', danger: true,

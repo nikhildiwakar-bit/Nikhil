@@ -5,7 +5,7 @@ import { DAYS } from '../parse-timetable.js';
 
 // (present + 0.5 × half day) / (present + half day + absent), the same formula as the server.
 function summaryOf(rows) {
-  const s = { present: 0, half_day: 0, absent: 0, on_leave: 0, on_event: 0, late: 0, worked: 0 };
+  const s = { present: 0, half_day: 0, absent: 0, on_event: 0, late: 0, worked: 0 };
   for (const r of rows) { if (s[r.status] !== undefined) s[r.status] += 1; if (r.late_minutes > 0) s.late += 1; s.worked += r.worked_minutes; }
   const base = s.present + s.half_day + s.absent;
   s.pct = (base + s.on_event) ? Math.round(((s.present + s.on_event + s.half_day * 0.5) / (base + s.on_event)) * 1000) / 10 : null; // event duty counts as present
@@ -17,9 +17,9 @@ export async function render(el, c) {
   const e = await api.get(`/employees/${id}`);
   const today = todayOrg();
   const from = `${today.slice(0, 7)}-01`;
-  const canAtt = c.can('attendance.view_all') || c.me.user.employee?.id === id;
+  // Whoever can open the full report finds the attendance there, so it is not repeated here.
+  const canAtt = !c.can('pay.manage') && c.can('attendance.view_all');
   const att = canAtt ? await api.get(`/attendance${qs({ from: e.joining_date > from ? e.joining_date : from, to: today, employee_id: id })}`) : null;
-  const balances = c.can('leave.approve', 'employees.view') ? await api.get(`/leave/balance/${id}`) : null;
   const s = att ? summaryOf(att.rows) : null;
   el.innerHTML = String(html`
     <p><a href="#/employees" class="link">← All coaches</a></p>
@@ -43,13 +43,12 @@ export async function render(el, c) {
     ${s ? html`<h2 class="section-title">This month</h2><div class="stats">
       ${stat({ label: 'Present', value: s.present, tone: 'green' })}${stat({ label: 'Half days', value: s.half_day, tone: 'amber' })}
       ${stat({ label: 'Absent', value: s.absent, tone: 'red' })}${stat({ label: 'Late', value: s.late, tone: 'amber' })}
-      ${stat({ label: 'On leave', value: s.on_leave, tone: 'blue' })}${stat({ label: 'On event', value: s.on_event, tone: 'indigo' })}${stat({ label: 'Attendance', value: fmtPct(s.pct), hint: `${fmtMinutes(s.worked)} worked`, tone: 'indigo' })}</div>` : ''}
-    ${balances ? html`<h2 class="section-title">Leave balance ${today.slice(0, 4)}</h2><div class="stats">${balances.map((b) => stat({ label: b.name, value: b.paid ? b.available : '—', hint: b.paid ? `${b.used} used · ${b.pending} pending of ${b.quota}` : `${b.used} day(s) taken · no limit` }))}</div>` : ''}
+      ${stat({ label: 'On event', value: s.on_event, tone: 'indigo' })}${stat({ label: 'Attendance', value: fmtPct(s.pct), hint: `${fmtMinutes(s.worked)} worked`, tone: 'indigo' })}</div>` : ''}
     ${att ? html`<h2 class="section-title">Attendance this month</h2><section class="card" data-table></section>` : ''}`);
   if (att) {
     dataTable($('[data-table]', el), {
       rows: att.rows, noun: 'day', initialSort: { key: 'date', dir: 'desc' },
-      filters: [{ key: 'status', label: 'Status', options: ['present', 'half_day', 'absent', 'on_leave', 'on_event'].map((v) => ({ value: v, label: STATUS_LABEL[v] })) }],
+      filters: [{ key: 'status', label: 'Status', options: ['present', 'half_day', 'absent', 'on_event'].map((v) => ({ value: v, label: STATUS_LABEL[v] })) }],
       emptyTitle: 'No attendance yet this month',
       columns: [
         { key: 'date', label: 'Date', render: (r) => fmtDate(r.date) },

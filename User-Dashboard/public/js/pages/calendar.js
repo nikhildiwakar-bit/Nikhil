@@ -3,7 +3,7 @@ import { html, $, $$, fmtDate, fmtMonth, toast, todayOrg } from '../ui.js';
 import { monthGrid, shiftMonth, validMonth, on, TYPES } from '../calendar.js';
 import { eventForm } from './events.js';
 
-const LINK = { event: () => '#/events', leave: () => '#/leave/requests', birthday: (i) => `#/students?coach=${i.coach_id}`, post: () => '#/social' };
+const LINK = { event: () => '#/events', birthday: (i) => `#/students?coach=${i.coach_id}`, post: () => '#/social' };
 
 export async function render(el, c) {
   const month = validMonth(c.query.month, todayOrg().slice(0, 7));
@@ -12,7 +12,7 @@ export async function render(el, c) {
   const { today } = data;
   let selected = today.startsWith(month) ? today : `${month}-01`; let type = '';
   const canAdd = c.can('events.manage');
-  const types = [['event', 'events.manage'], ['leave', 'leave.approve'], ['birthday', 'students.manage'], ['post', 'social.manage']].filter(([, p]) => c.can(p)).map(([t]) => t);
+  const types = [['event', 'events.manage'], ['birthday', 'students.manage'], ['post', 'social.manage']].filter(([, p]) => c.can(p)).map(([t]) => t);
   el.innerHTML = String(html`<div class="page-head"><nav class="cal-nav" aria-label="Month"><a class="btn" href="#/calendar?month=${shiftMonth(month, -1)}" aria-label="Previous month">‹</a><h2>${fmtMonth(month)}</h2><a class="btn" href="#/calendar?month=${shiftMonth(month, 1)}" aria-label="Next month">›</a>${today.startsWith(month) ? '' : html`<a class="btn btn--ghost" href="#/calendar">Today</a>`}</nav>
     ${canAdd ? html`<div class="page-actions"><button class="btn btn--primary" type="button" data-add>Add event</button></div>` : ''}</div>
     <div class="cal-filter" role="group" aria-label="Show" data-types></div>

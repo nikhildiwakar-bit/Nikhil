@@ -29,8 +29,7 @@ module.exports = function lockRoutes(api, ctx) {
       const l = db.prepare('SELECT l.locked_at, u.display_name AS locked_by FROM month_locks l LEFT JOIN users u ON u.id = l.locked_by WHERE l.month = ?').get(month);
       return { month, days: new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate(), current: month === now, locked: !!l, locked_at: l?.locked_at || null, locked_by: l?.locked_by || null,
         told: l ? db.prepare('SELECT COUNT(*) c FROM month_lock_notices WHERE month = ? AND locked_at = ?').get(month, l.locked_at).c : 0,
-        sessions: coaches.reduce((n, c) => n + c.lines.length, 0), amount_paise: sum('amount_paise'), open_count: sum('open_count'), still_in: l ? [] : stillIn(month), no_rate: coaches.filter((c) => c.unpriced_minutes > 0).map((c) => c.full_name),
-        pending_leave: l ? 0 : db.prepare("SELECT COUNT(*) c FROM leave_requests WHERE status = 'pending' AND from_date <= ? AND to_date >= ?").get(`${month}-31`, `${month}-01`).c };
+        sessions: coaches.reduce((n, c) => n + c.lines.length, 0), amount_paise: sum('amount_paise'), open_count: sum('open_count'), still_in: l ? [] : stillIn(month), no_rate: coaches.filter((c) => c.unpriced_minutes > 0).map((c) => c.full_name) };
     });
     const coaches = db.prepare(`SELECT COUNT(*) c ${COACH_USERS}`).get().c;
     const phones = db.prepare(`SELECT COUNT(*) c ${COACH_USERS} AND EXISTS (SELECT 1 FROM push_subscriptions p WHERE p.user_id = u.id)`).get().c;

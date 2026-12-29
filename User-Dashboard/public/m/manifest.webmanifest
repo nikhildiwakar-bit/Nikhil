@@ -1,7 +1,7 @@
 {
   "name": "Coaches Attendance",
   "short_name": "Attendance",
-  "description": "Check in and out at your location, see your attendance and apply for leave.",
+  "description": "Check in and out at your location, and see your attendance.",
   "start_url": "/m/",
   "scope": "/m/",
   "display": "standalone",

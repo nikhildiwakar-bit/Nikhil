@@ -1,5 +1,5 @@
 'use strict';
-// One month of everything that has a date. scope=mine: a coach's own events, leave and students' birthdays.
+// One month of everything that has a date. scope=mine: a coach's own events and students' birthdays.
 // scope=all: what the signed-in admin may already see elsewhere, and nothing more.
 const { LEAD_NAMES } = require('../services/eventplan');
 const { HttpError } = require('../validate');
@@ -7,7 +7,7 @@ const { todayLocal } = require('../services/roster');
 
 module.exports = function calendarRoutes(api, ctx) {
   const { db, can } = ctx;
-  const ADMIN = ['events.manage', 'leave.approve', 'students.manage', 'social.manage'];
+  const ADMIN = ['events.manage', 'students.manage', 'social.manage'];
 
   api.get('/calendar', can('attendance.self', ...ADMIN), (req, res) => {
     const month = String(req.query.month || todayLocal(ctx).slice(0, 7));
@@ -27,12 +27,6 @@ module.exports = function calendarRoutes(api, ctx) {
         items.push({ type: 'event', id: e.id, title: e.name, detail: [e.venue, e.outcome === 'cancelled' ? 'not taking place' : '', e.lead_name ? `in charge: ${e.lead_name}` : '', all ? `${e.going} coach${e.going === 1 ? '' : 'es'}` : ''].filter(Boolean).join(' · '), from: e.start_date, to: e.end_date });
       }
     }
-    if (!all || req.perms.has('leave.approve')) {
-      for (const l of db.prepare(`SELECT l.*, t.name AS type_name, e.full_name FROM leave_requests l JOIN leave_types t ON t.id = l.leave_type_id JOIN employees e ON e.id = l.employee_id
-        WHERE l.status IN ('approved','pending') AND l.from_date <= ? AND l.to_date >= ? ${all ? '' : 'AND l.employee_id = ?'}`).all(to, from, ...(all ? [] : [me]))) {
-        items.push({ type: 'leave', id: l.id, title: all ? `${l.full_name} on leave` : 'On leave', detail: l.type_name + (l.status === 'pending' ? ' · waiting for approval' : ''), from: l.from_date, to: l.to_date });
-      }
-    }
     if (all ? req.perms.has('students.manage') : req.perms.has('students.own')) {
       for (const s of db.prepare(`SELECT s.id, s.full_name, s.birth_date, s.employee_id, e.full_name AS coach_name FROM students s JOIN employees e ON e.id = s.employee_id
         WHERE s.removed_at IS NULL AND substr(s.birth_date, 6, 2) = ? ${all ? '' : 'AND s.employee_id = ?'}`).all(month.slice(5), ...(all ? [] : [me]))) {
@@ -47,7 +41,7 @@ module.exports = function calendarRoutes(api, ctx) {
         items.push({ type: 'post', id: p.id, title: p.title, detail: `Social post · ${p.status}`, from: p.post_date, to: p.post_date });
       }
     }
-    const order = { event: 0, leave: 1, birthday: 2, post: 3 };
+    const order = { event: 0, birthday: 1, post: 2 };
     items.sort((a, b) => order[a.type] - order[b.type] || a.from.localeCompare(b.from) || a.title.localeCompare(b.title));
     res.json({ month, today: todayLocal(ctx), items });
   });

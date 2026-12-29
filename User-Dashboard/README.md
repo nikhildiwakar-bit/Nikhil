@@ -3,9 +3,9 @@
 A working attendance platform in two parts:
 
 * **Phone app** (`/m/`, installable to the home screen) for coaches: location-checked check-in and
-  check-out, attendance history, leave balance and requests.
+  check-out, calendar and attendance history.
 * **Admin website** (`/`) for admins only: dashboard, coaches, check-in locations
-  (geofences), events, social media, attendance and corrections, leave approvals, shifts, reports with Excel/PDF export,
+  (geofences), events, social media, attendance and corrections, shifts, reports with Excel/PDF export,
   settings and the audit log. A coach who opens the website is sent to the phone app.
  The backend, database, sign-in, location check and every business rule below are implemented and
 covered by automated tests. Design notes: [`docs/DESIGN.md`](docs/DESIGN.md).
@@ -32,12 +32,12 @@ DB_FILE=data/demo.db npm start
 Open `http://localhost:3000/` for the admin website and `http://localhost:3000/m/` for the phone app.
 Sign in as `nikhil.diwakar` (Super Admin) or a player such as `krishna.damor`; everyone's first password is
 `Welcome12345`. On your own computer nobody is asked to change it; with `NODE_ENV=production` (live) everyone must
-choose their own at first sign-in. The seed creates no attendance, leave or
+choose their own at first sign-in. The seed creates no attendance or
 history. **Placeholders to replace:** each person's email and contact
 number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 90 tests: go-live, backup, rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
+npm test                 # 89 tests: go-live, backup, rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie
@@ -49,20 +49,19 @@ Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks th
 |---|---|
 | Sign-in | Username or email + password, scrypt hashes, server-side sessions (12 h, HttpOnly cookie), login throttling (5 failures / 15 min), forced password change for temporary passwords, sign-out everywhere on password change |
 | Roles | Super Admin, Admin, Coach. Permission matrix stored in the database and editable by Super Admin; settings and user management can never be granted to other roles; the last active Super Admin cannot be demoted or disabled |
-| Employees | Add/edit with validation (unique ID and email), departments, designation, contact, joining date, status, shift, optional login; profile with month summary and leave balance |
+| Employees | Add/edit with validation (unique ID and email), departments, designation, contact, joining date, status, shift, optional login; profile with month summary |
 | Locations | Latitude, longitude and an allowed radius (15 m for every location; KG Farm is the first); each employee is assigned one (or may use any active one); a location with employees cannot be deactivated |
 | Location check | The phone sends its GPS position and accuracy; the **server** computes the distance (haversine) and refuses check-in and check-out outside the radius or with accuracy worse than the limit (default ±100 m); refused attempts go to the audit log and the dashboard; the position, nearest location and distance are stored on the record. Can be switched off in Settings |
-| Phone app | Today (live clock, live distance to the office, big check-in/out button), History by month, Leave (balances, apply, cancel), Me (profile, change password); installable (manifest + service worker; API calls are never cached) |
+| Phone app | Home (only clock, live distance to the ground, and the check-in/out button), Calendar with attendance by day, Me (events, responsibilities, timetable, observations, pay, profile, change password); installable (manifest + service worker; API calls are never cached) |
 | Attendance | Check-in/out on the **server clock**; one open session per employee (enforced by a partial unique index as well as code); check-out needs a check-in; late (after grace), early departure, net working time after break, full day / half day / absent from the shift's minimums; night shifts crossing midnight; working days with no record count as absent |
 | Corrections | HR/Admin sets times or marks absent with a mandatory reason; before/after written to the audit log in the same transaction; nobody can correct their own record |
-| Leave | Leave types with yearly quota (unpaid = no limit), balance (used, pending, available), apply (working days only, no overlaps, back-dating up to 30 days), approve/reject (reject needs a note; nobody decides their own), cancel. Approval writes an **On leave** attendance row for each working day and is refused if the employee already checked in on one of those days; cancelling removes them |
 | Events | Tournaments and camps with the coaches going. A coach taps “I am leaving” on the travel day and “I am back” on return; the days between count as event duty (present). Admins can correct the dates with a reason |
 | Social media | Posts as idea, planned or posted, with platform, format, date, coach, event and link; overdue posts are flagged; views, likes, comments and shares are **typed in by hand** |
 | Dashboard | Each coach's own shift and time at the ground on one line, a two-week register, what is waiting, upcoming events and posts |
 | Shifts | Create/edit, start/end, break, grace period, full-day and half-day minimums, bulk assign, organization default shift |
 | Reports | Daily, weekly, monthly, employee-wise, department-wise, **location-wise**, late arrivals, working hours; on-screen tables with search/sort/filter; **Excel (.xlsx) and PDF export** built on the server from the same data |
-| Settings | Organization name, timezone, working days, default shift (office timings), self check-in on/off, location required on/off, GPS accuracy limit, leave types, users, permissions |
-| Audit log | Append-only (database triggers refuse update and delete); every create, edit, correction, leave decision, permission change and export |
+| Settings | Organization name, timezone, working days, default shift (office timings), self check-in on/off, location required on/off, GPS accuracy limit, users, permissions |
+| Audit log | Append-only (database triggers refuse update and delete); every create, edit, correction, permission change and export |
 | UI | Responsive (sidebar becomes a drawer, tables become cards under 860 px), loading / empty / error states, field-level validation messages, buttons show progress, keyboard-accessible dialogs, dates shown as DD-MMM-YYYY |
 | Security | Parameterised SQL only, strict Content-Security-Policy, custom-header CSRF check on every write, output escaping in every template, no secrets in the code |
 
@@ -75,8 +74,8 @@ Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks th
   whole table can be pasted from a sheet; the server opens the Google Maps links in it to read the positions. Check-in
   opens 60 minutes before a session, only within 15 m of that ground. A session counts as present from 80% of its time and half
   from 40%; a day with a missed session is a half day. A coach without a timetable follows their shift.
-* **Calendar** shows events, coaches' leave, students' birthdays and social posts for admins, and a coach's own
-  attendance, events, leave and students' birthdays on the phone. It reads what is already in the app.
+* **Calendar** shows events, students' birthdays and social posts for admins, and a coach's own
+  attendance, events and students' birthdays on the phone. It reads what is already in the app.
 * **Students.** Each coach keeps their own list in the phone app (add, edit, delete), marks P / A per day and sees a
   monthly report. Admins see every coach's students under Students. A coach can never see another coach's students,
   and the Coach role cannot be given any admin permission. A whole list can be pasted from Google Sheets, Excel or
@@ -100,7 +99,6 @@ Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks th
   Store / App Store build, no background tracking and no offline check-in.
 * **No email or SMS**: no notifications and no "forgot password" email. An administrator resets passwords.
 * **No public-holiday calendar**: only weekly working days. A holiday must be handled by a correction.
-* **Leave is in whole days**: there is no half-day leave.
 * **Absences of inactive employees**: absent days are computed only while an employee's current status is
   not Inactive. After someone is made Inactive, their earlier unrecorded days no longer show as absent.
 * **Single server process**: SQLite and the in-memory login throttle suit one instance. Several instances
@@ -116,7 +114,7 @@ server/            Express API
   auth.js rbac.js  sign-in, sessions, permission matrix
   rules.js time.js attendance calculations and timezone helpers (pure, unit-tested)
   geo.js           distance and geofence check (pure, unit-tested)
-  routes/          auth, settings, employees, locations, shifts, attendance, leave, dashboard, reports
+  routes/          auth, settings, employees, locations, shifts, attendance, dashboard, reports
   services/        roster (computed absences) and report builder (shared by screen and exports)
 public/            admin website, single-page app (no framework, no build step)
   m/               phone app (PWA): index.html, m.js, manifest, service worker, icons
@@ -138,14 +136,14 @@ Pay is time coached × the coach's hourly rate. A Super Admin sets the rate unde
 
 - Regular session: the time between check-in and check-out that falls inside the session. A half day pays the time that was coached.
 - External and extra sessions: all of the time from check-in to check-out.
-- No check-out: nothing is paid until an admin corrects the day under Attendance. Event trips and leave have no hours, so they pay nothing.
+- No check-out: nothing is paid until an admin corrects the day under Attendance. Event trips have no hours, so they pay nothing.
 
 Only Super Admins see everyone's pay (Admins do not, not even in the audit log). A coach sees only their own, under **My pay** on the phone.
 Both can copy it for Google Sheets or download Excel. The app only calculates; it does not send money.
 
 ## Month lock
 
-A Super Admin locks a month under **Month lock**. From then on no check-in, correction, leave, event duty, student mark or rate change
+A Super Admin locks a month under **Month lock**. From then on no check-in, correction, event duty, student mark or rate change
 can touch that month, and its pay stays as it was at that moment. Changing a coach's timetable or joining date later can still change which
 empty days the reports show as absent. Locking the running month also closes check-in until the month ends.
 

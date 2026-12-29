@@ -1,7 +1,7 @@
 // Month grid shared by the admin website (names in the boxes) and the phone app (dots).
 import { html, fmtDate } from './ui.js';
 
-export const TYPES = { event: 'Events', leave: 'Leave', birthday: 'Birthdays', post: 'Social posts' };
+export const TYPES = { event: 'Events', birthday: 'Birthdays', post: 'Social posts' };
 export const shiftMonth = (ym, n) => new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1 + n, 1)).toISOString().slice(0, 7);
 export const validMonth = (v, fallback) => (/^20\d{2}-(0[1-9]|1[0-2])$/.test(v || '') ? v : fallback);
 export const on = (items, day) => items.filter((i) => i.from <= day && i.to >= day);

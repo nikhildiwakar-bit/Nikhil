@@ -72,7 +72,7 @@ export async function render(el, c) {
     rows: data.rows, noun: 'record', searchKeys: ['code', 'full_name'], searchPlaceholder: 'Search by ID or name…',
     initialSort: { key: 'date', dir: 'desc' },
     filters: [
-      { key: 'status', label: 'Status', options: [{ value: 'came_in', label: 'Came in (full or half day)' }, ...['present', 'half_day', 'absent', 'on_leave', 'on_event'].map((v) => ({ value: v, label: STATUS_LABEL[v] }))], value: q.status || '',
+      { key: 'status', label: 'Status', options: [{ value: 'came_in', label: 'Came in (full or half day)' }, ...['present', 'half_day', 'absent', 'on_event'].map((v) => ({ value: v, label: STATUS_LABEL[v] }))], value: q.status || '',
         match: (r, v) => (v === 'came_in' ? r.status === 'present' || r.status === 'half_day' : r.status === v) },
       { key: 'location_id', label: 'Location', options: locations.map((l) => ({ value: l.id, label: l.name })), value: q.location_id || '', match: (r, v) => (r.location_ids || [r.location_id]).some((x) => String(x) === v) },
       { key: 'department_id', label: 'Department', options: departments.map((d) => ({ value: d.id, label: d.name })), value: q.department_id || '' },
@@ -91,7 +91,7 @@ export async function render(el, c) {
       { key: 'late_minutes', label: 'Late', render: (r) => (r.late_minutes ? html`<span class="text-amber">${r.late_minutes} min</span>` : '—') },
       { key: 'early_minutes', label: 'Early', render: (r) => (r.early_minutes ? `${r.early_minutes} min` : '—') },
       { key: 'worked_minutes', label: 'Worked', render: (r) => fmtMinutes(r.worked_minutes) },
-      ...(c.can('attendance.correct') ? [{ key: '_a', label: 'Actions', sortable: false, render: (r) => (r.status === 'on_leave' ? html`<span class="muted small">Leave</span>` : html`<button class="btn btn--sm" data-correct="${r.employee_id}|${r.date}">Correct</button>`) }] : []),
+      ...(c.can('attendance.correct') ? [{ key: '_a', label: 'Actions', sortable: false, render: (r) => html`<button class="btn btn--sm" data-correct="${r.employee_id}|${r.date}">Correct</button>` }] : []),
     ],
   });
   const refresh = async () => { data = await load(); table.setRows(data.rows); };

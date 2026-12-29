@@ -12,7 +12,7 @@ module.exports = function authRoutes(api, ctx) {
 
   api.get('/setup/status', (req, res) => res.json({ needsSetup: !hasUsers() }));
 
-  // First-run setup: creates the organization, default shift, default leave types and the Super Admin.
+  // First-run setup: creates the organization, default shift and the Super Admin.
   // Only works while no user exists.
   api.post('/setup', (req, res) => {
     const v = validate(req.body, {
@@ -32,8 +32,6 @@ module.exports = function authRoutes(api, ctx) {
         VALUES ('General', '09:00', '18:00', 60, 10, 480, 240, ?)`).run(now);
       db.prepare(`INSERT INTO organization (id, name, timezone, working_days, default_shift_id, updated_at) VALUES (1, ?, ?, '1,2,3,4,5', ?, ?)`)
         .run(v.org_name, v.timezone, shift.lastInsertRowid, now);
-      const lt = db.prepare('INSERT INTO leave_types (name, annual_quota, paid) VALUES (?, ?, ?)');
-      lt.run('Casual Leave', 12, 1); lt.run('Sick Leave', 10, 1); lt.run('Unpaid Leave', 0, 0);
       const r = db.prepare(`INSERT INTO users (username, password_hash, role, display_name, created_at) VALUES (?, ?, 'super_admin', ?, ?)`)
         .run(v.username, auth.hashPassword(v.password), v.display_name, now);
       return { id: Number(r.lastInsertRowid), display_name: v.display_name };

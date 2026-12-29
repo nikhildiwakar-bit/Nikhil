@@ -29,7 +29,7 @@ async function orgTab(box, c) {
       <li>Early departure: check-out before the shift end.</li>
       <li>Worked time = check-out − check-in − break.</li>
       <li>Full day: worked ≥ the shift's full-day minimum; half day: ≥ the half-day minimum; otherwise absent.</li>
-      <li>Working days without a record count as absent. Approved leave days count as on leave.</li>
+      <li>Working days without a record count as absent.</li>
       <li>One open check-in per coach. Check-out needs a check-in. Corrections need a reason and are logged.</li>
       <li>When location is required, the phone's GPS position must be within the radius of the coach's location (or any active location if none is assigned). The server makes this check; refused attempts are logged.</li></ul></div>
     <p class="form-error" role="alert" hidden></p>
@@ -46,36 +46,6 @@ async function orgTab(box, c) {
     catch (err) { showErrors(form, err); }
   });
   void c;
-}
-
-async function leaveTypesTab(box) {
-  const rows = await api.get('/leave-types');
-  box.innerHTML = String(html`<div class="page-head"><p class="muted">Paid types have a yearly quota per coach (calendar year). Unpaid types have no limit.</p><div class="page-actions"><button class="btn btn--primary" data-add>+ New leave type</button></div></div><section class="card" data-table></section>`);
-  const form = (t, done) => modal({
-    title: t ? `Edit ${t.name}` : 'New leave type', submitLabel: t ? 'Save changes' : 'Create',
-    body: html`${field({ name: 'name', label: 'Name', required: true, value: t?.name, maxLength: 60 })}
-      ${field({ name: 'paid', label: 'Paid leave (counts against a yearly quota)', type: 'checkbox', value: t ? !!t.paid : true })}
-      ${field({ name: 'annual_quota', label: 'Days per year', type: 'number', required: true, value: t?.annual_quota ?? 12, min: 0, max: 365, hint: 'Ignored for unpaid leave.' })}
-      ${field({ name: 'active', label: 'Active (coaches can apply for it)', type: 'checkbox', value: t ? !!t.active : true })}`,
-    onSubmit: async (f) => { const v = formValues(f); if (!v.paid) v.annual_quota = v.annual_quota || 0; await (t ? api.put(`/leave-types/${t.id}`, v) : api.post('/leave-types', v)); toast('Leave type saved.'); await done(); },
-  });
-  let current = rows;
-  const table = dataTable($('[data-table]', box), {
-    rows, noun: 'leave type', searchKeys: ['name'], initialSort: { key: 'name', dir: 'asc' },
-    filters: [{ key: 'active', label: 'State', options: [{ value: '1', label: 'Active' }, { value: '0', label: 'Inactive' }] }],
-    columns: [
-      { key: 'name', label: 'Name' },
-      { key: 'paid', label: 'Paid', render: (r) => (r.paid ? 'Paid' : 'Unpaid') },
-      { key: 'annual_quota', label: 'Days per year', render: (r) => (r.paid ? r.annual_quota : '—'), className: 'num' },
-      { key: 'active', label: 'State', render: (r) => badge(r.active ? 'active' : 'inactive') },
-      { key: '_a', label: 'Actions', sortable: false, render: (r) => html`<button class="btn btn--sm" data-edit="${r.id}">Edit</button>` },
-    ],
-  });
-  const reload = async () => { current = await api.get('/leave-types'); table.setRows(current); };
-  box.addEventListener('click', (e) => {
-    if (e.target.closest('[data-add]')) form(null, reload);
-    const ed = e.target.closest('[data-edit]'); if (ed) form(current.find((x) => String(x.id) === ed.dataset.edit), reload);
-  });
 }
 
 async function usersTab(box) {
@@ -155,7 +125,6 @@ async function backupTab(box) {
 export async function render(el, c) {
   const tabs = [
     c.can('settings.manage') && ['org', 'Organization & rules', orgTab],
-    c.can('leave_types.manage') && ['leave', 'Leave types', leaveTypesTab],
     c.can('users.manage') && ['users', 'Users', usersTab],
     c.can('users.manage') && ['roles', 'Roles & permissions', permissionsTab],
     c.can('settings.manage') && ['backup', 'Backup', backupTab],

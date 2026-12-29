@@ -48,7 +48,7 @@ function groupBy(rows, keyFn) {
 
 const C = (key, label, type = 'text') => ({ key, label, type });
 const SUMMARY_COLS = [
-  C('present', 'Present', 'int'), C('half_day', 'Half day', 'int'), C('absent', 'Absent', 'int'), C('on_leave', 'On leave', 'int'), C('on_event', 'On event', 'int'),
+  C('present', 'Present', 'int'), C('half_day', 'Half day', 'int'), C('absent', 'Absent', 'int'), C('on_event', 'On event', 'int'),
   C('late_count', 'Late', 'int'), C('early_count', 'Left early', 'int'), C('worked_minutes', 'Hours worked', 'minutes'),
   C('attendance_pct', 'Attendance %', 'pct'),
 ];

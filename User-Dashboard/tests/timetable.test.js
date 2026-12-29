@@ -51,15 +51,13 @@ test('timetable: a missed session makes a half day; none at all is absent; days 
   for (const t of ['daily', 'monthly', 'location', 'late', 'hours']) await s.admin.get(`/api/reports/${t}?from=2026-12-14&to=2026-12-18&month=2026-12&employee_id=${s.c.id}`).expect((r) => assert.ok(r.status < 500, t));
 });
 
-test('timetable: a change starts today, past days keep the old one; a correction replaces the visits; leave counts sessions', async () => {
+test('timetable: a change starts today, past days keep the old one; a correction replaces the visits', async () => {
   const s = await setUp();
   s.ist('08:00', '2026-12-16'); await s.admin.put(`/api/timetable/${s.c.id}`).send({ slots: [{ weekday: 3, location_id: s.b, start_time: '08:00', end_time: '09:00' }] }).expect(200);
   assert.equal((await s.day('2026-12-15')).status, 'absent');
   s.ist('20:00', '2026-12-22'); assert.equal(await s.day('2026-12-22'), undefined); assert.equal((await s.day('2026-12-16')).status, 'absent');
   await s.admin.put('/api/attendance/correct').send({ employee_id: s.c.id, work_date: '2026-12-16', mode: 'times', check_in: '2026-12-16T08:00', check_out: '2026-12-16T09:00', reason: 'Phone was broken' }).expect(200);
   assert.equal((await s.day('2026-12-16')).status, 'present');
-  const type = (await s.c.session.get('/api/leave-types').expect(200)).body[0].id;
-  assert.equal((await s.c.session.post('/api/leave').send({ leave_type_id: type, from_date: '2026-12-23', to_date: '2026-12-29', reason: 'Family' }).expect(201)).body.days, 1);
   await s.admin.put(`/api/timetable/${s.c.id}`).send({ slots: [] }).expect(200); // back to the shift
   s.ist('20:00', '2026-12-28'); assert.equal((await s.day('2026-12-28')).status, 'absent');
 });

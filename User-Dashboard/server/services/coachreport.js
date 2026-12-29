@@ -50,7 +50,7 @@ function build(ctx, period, employeeId = null) {
     const lines = []; const mine = days.get(e.id) || [];
     const rows = months.filter((m) => (m >= start.slice(0, 7) && m >= e.joining_date.slice(0, 7)) || pays.get(m).get(e.id)?.lines.length).map((m) => {
       const p = pays.get(m).get(e.id); const list = p?.lines || []; lines.push(...list); const done = paid.get(`${e.id}|${m}`); const amount = p?.amount_paise || 0; const d = summarise(mine.filter((r) => r.date.startsWith(m)));
-      return { month: m, sessions: list.reduce((n, l) => n + sessionsIn(l), 0), minutes: p?.minutes || 0, came: d.present + d.half_day, absent: d.absent, on_leave: d.on_leave, on_event: d.on_event, rate_paise: p?.rate_paise ?? null, amount_paise: amount, unpriced_minutes: p?.unpriced_minutes || 0,
+      return { month: m, sessions: list.reduce((n, l) => n + sessionsIn(l), 0), minutes: p?.minutes || 0, came: d.present + d.half_day, absent: d.absent, on_event: d.on_event, rate_paise: p?.rate_paise ?? null, amount_paise: amount, unpriced_minutes: p?.unpriced_minutes || 0,
         state: done ? 'processed' : m === now && !locked.has(m) ? 'running' : amount ? 'pending' : p?.unpriced_minutes ? 'norate' : 'none', processed_at: done?.processed_at || null, processed_by: done ? done.by_name || 'Removed user' : null, processed_paise: done?.amount_paise ?? null };
     });
     const sum = (k) => rows.reduce((n, r) => n + r[k], 0); const d = summarise(mine);
@@ -70,7 +70,7 @@ function build(ctx, period, employeeId = null) {
     return {
       employee_id: e.id, code: e.code, full_name: e.full_name, status: e.status, rate_paise: rows[rows.length - 1]?.rate_paise ?? null,
       sessions, minutes: sum('minutes'), external_sessions: lines.filter((l) => l.kind === 'external' && !l.open).length, amount_paise: amount, unpriced_minutes: sum('unpriced_minutes'), session_paise: sessions ? Math.round(amount / sessions) : null,
-      came: d.present + d.half_day, half_day: d.half_day, absent: d.absent, on_leave: d.on_leave, on_event: d.on_event, late: d.late_count, attendance_pct: d.attendance_pct,
+      came: d.present + d.half_day, half_day: d.half_day, absent: d.absent, on_event: d.on_event, late: d.late_count, attendance_pct: d.attendance_pct,
       average: { months: base.length, amount_paise: mean('amount_paise', 0), sessions: mean('sessions'), minutes: mean('minutes', 0), came: mean('came'), absent: mean('absent') },
       children: new Set(marks.map((x) => x.student_id)).size, children_per_day: avg(marks.length, new Set(marks.map((x) => x.mark_date)).size), student_days: new Set(marks.map((x) => x.mark_date)).size,
       hosted: past.filter((ev) => ev.hosted).length, in_charge: past.filter((ev) => ev.in_charge).length, held: past.filter((ev) => ev.state === 'held').length, travelled: past.filter((ev) => !ev.hosted).length, cancelled: events.filter((ev) => ev.state === 'cancelled').length,

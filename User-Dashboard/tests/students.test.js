@@ -126,7 +126,7 @@ test('the coach role can never hold an admin permission', async () => {
   await s.admin.put('/api/permissions').send({ matrix: { ...matrix, employee: [...matrix.employee, 'employees.view'] } }).expect(400);
   s.db.prepare("INSERT INTO role_permissions (role, permission) VALUES ('employee', 'employees.view')").run(); // e.g. given before this rule
   await s.a.session.get('/api/employees').expect(403);
-  assert.deepEqual((await s.a.session.get('/api/auth/me')).body.permissions.sort(), ['attendance.self', 'leave.apply', 'observations.own', 'pay.own', 'students.own']);
+  assert.deepEqual((await s.a.session.get('/api/auth/me')).body.permissions.sort(), ['attendance.self', 'observations.own', 'pay.own', 'students.own']);
 });
 
 test('coach photo: own only, real JPEG only, removable', async () => {

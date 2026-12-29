@@ -1,5 +1,5 @@
 import { api, setUnauthorizedHandler } from './api.js';
-import { html, $, $$, avatar, state, errorState, loading, toast, busy } from './ui.js';
+import { html, raw, $, $$, avatar, state, errorState, loading, toast, busy } from './ui.js';
 import { icon } from './icons.js';
 import { discMark, themeToggleButton, wireThemeToggles } from './theme.js';
 
@@ -12,21 +12,20 @@ const ROUTES = [
   { path: '/students', page: 'students', title: 'Students', nav: 'students', perms: ['students.manage'], group: 'Coaches' },
   { path: '/timetable', page: 'timetable', title: 'Timetable', nav: 'shifts', perms: ['shifts.manage'], group: 'Coaches' },
   { path: '/attendance', page: 'attendance', title: 'Attendance', nav: 'attendance', perms: ['attendance.view_all'], group: 'Coaches' },
-  { path: '/leave/requests', page: 'leave-requests', title: 'Leave requests', nav: 'approvals', perms: ['leave.approve'], group: 'Coaches' },
   { path: '/observations', page: 'observations', title: 'Observations', nav: 'observe', perms: ['observations.manage'], group: 'Coaches' },
   { path: '/coach-reports', page: 'coach-reports', title: 'Coach reports', nav: 'reports', perms: ['pay.manage'], group: 'Coaches' },
   { path: '/coach-reports/:id', page: 'coach-report', title: 'Coach report', perms: ['pay.manage'] },
   { path: '/pay', page: 'pay', title: 'Pay', nav: 'pay', perms: ['pay.manage'], group: 'Coaches' },
-  { path: '/months', page: 'months', title: 'Month lock', nav: 'lock', perms: ['pay.manage'], group: 'Coaches' },
-  { path: '/calendar', page: 'calendar', title: 'Calendar', nav: 'leave', perms: ['events.manage', 'leave.approve', 'students.manage', 'social.manage'], group: 'Programme' },
+  { path: '/months', page: 'months', title: 'Month lock', nav: 'lock', under: '/pay', perms: ['pay.manage'], group: 'Coaches' },
+  { path: '/calendar', page: 'calendar', title: 'Calendar', nav: 'calendar', perms: ['events.manage', 'students.manage', 'social.manage'], group: 'Programme' },
   { path: '/events', page: 'events', title: 'Events', nav: 'event', perms: ['events.manage'], group: 'Programme' },
   { path: '/events/:id', page: 'event', title: 'Event', perms: ['events.manage'] },
   { path: '/duties', page: 'duties', title: 'Responsibilities', nav: 'duty', perms: ['events.manage'], group: 'Programme' },
   { path: '/social', page: 'social', title: 'Social media', nav: 'social', perms: ['social.manage'], group: 'Programme' },
   { path: '/locations', page: 'locations', title: 'Locations', nav: 'location', perms: ['locations.manage'], group: 'Set-up' },
-  { path: '/shifts', page: 'shifts', title: 'Shifts', nav: 'history', perms: ['shifts.manage'], group: 'Set-up' },
-  { path: '/reports', page: 'reports', title: 'Attendance reports', nav: 'attendance', perms: ['reports.view'], group: 'Coaches' },
-  { path: '/settings', page: 'settings', title: 'Settings', nav: 'settings', perms: ['settings.manage', 'users.manage', 'leave_types.manage'], group: 'Set-up' },
+  { path: '/shifts', page: 'shifts', title: 'Shifts', nav: 'shifts', under: '/timetable', perms: ['shifts.manage'], group: 'Coaches' },
+  { path: '/reports', page: 'reports', title: 'Attendance reports', nav: 'attendance', under: '/attendance', perms: ['reports.view'], group: 'Coaches' },
+  { path: '/settings', page: 'settings', title: 'Settings', nav: 'settings', perms: ['settings.manage', 'users.manage'], group: 'Set-up' },
   { path: '/audit', page: 'audit', title: 'Audit log', nav: 'audit', perms: ['audit.view'], group: 'Set-up' },
   { path: '/profile', page: 'profile', title: 'My profile', perms: null },
 ];
@@ -34,9 +33,12 @@ const ROUTES = [
 const app = { me: null, perms: new Set() };
 const can = (...p) => p.some((x) => app.perms.has(x));
 const allowed = (r) => !r.perms || r.perms.some((p) => app.perms.has(p));
-const inNav = (r) => r.nav && allowed(r);
+// A page that belongs to another one (under) is a tab on that page, not a menu item of its own.
+const parentOf = (r) => ROUTES.find((x) => x.path === r.under && allowed(x));
+const inNav = (r) => r.nav && allowed(r) && !parentOf(r);
+const sectionOf = (r) => { const top = parentOf(r) || r; const l = [top, ...ROUTES.filter((x) => x.under === top.path && allowed(x))]; return l.length > 1 && l.includes(r) ? l : []; };
 // The website is for administrators. Anyone without an admin permission uses the phone app at /m/.
-const ADMIN_PERMS = ['dashboard.org', 'employees.view', 'attendance.view_all', 'leave.approve', 'reports.view', 'settings.manage', 'users.manage', 'shifts.manage', 'locations.manage', 'events.manage', 'social.manage', 'students.manage', 'audit.view', 'leave_types.manage'];
+const ADMIN_PERMS = ['dashboard.org', 'employees.view', 'attendance.view_all', 'reports.view', 'settings.manage', 'users.manage', 'shifts.manage', 'locations.manage', 'events.manage', 'social.manage', 'students.manage', 'audit.view'];
 const isAdmin = () => ADMIN_PERMS.some((p) => app.perms.has(p));
 
 function match(pathname) {
@@ -89,7 +91,7 @@ function shell() {
     <aside class="sidebar" id="sidebar" aria-label="Main navigation">
       <div class="brand"><span class="brand__mark" aria-hidden="true">${discMark()}</span><span><strong>${app.me.org?.name || 'Attendance'}</strong></span></div>
       <nav>${groups.map((g) => html`${g.name ? html`<p class="nav-group">${g.name}</p>` : ''}<ul>${g.items.map((r) => html`
-        <li><a href="#${r.path}" data-nav="${r.path}">${icon(r.nav)}<span>${r.title}</span>${r.path === '/leave/requests' ? html`<span class="nav-count" data-pending hidden></span>` : ''}</a></li>`)}</ul>`)}</nav>
+        <li><a href="#${r.path}" data-nav="${r.path}">${icon(r.nav)}<span>${r.title}</span></a></li>`)}</ul>`)}</nav>
     </aside>
     <div class="backdrop" data-close-drawer hidden></div>
     <div class="main-col">
@@ -131,15 +133,6 @@ function wireShell() {
   tick(); clearInterval(app.clockTimer); app.clockTimer = setInterval(tick, 15000);
 }
 
-export async function refreshPendingCount() {
-  const el = $('[data-pending]');
-  if (!el || !can('leave.approve')) return;
-  try {
-    const rows = await api.get('/leave/requests?status=pending');
-    el.textContent = rows.length; el.hidden = !rows.length; el.setAttribute('aria-label', `${rows.length} pending`);
-  } catch { /* badge is optional */ }
-}
-
 let renderToken = 0;
 async function route(e, quiet = false) { // quiet: new data in place, without the loading screen
   document.querySelectorAll('.modal-backdrop').forEach((m) => (m.closeNow ? m.closeNow() : m.remove())); // a dialog never outlives its page
@@ -159,11 +152,11 @@ async function route(e, quiet = false) { // quiet: new data in place, without th
   if (app.me.user.must_change_password) return renderPublic('change-password');
   if (!isAdmin()) { location.replace('/m/'); return; }
 
-  if (!$('.main-col')) { root.className = 'shell'; root.innerHTML = String(shell()); wireShell(); refreshPendingCount(); }
+  if (!$('.main-col')) { root.className = 'shell'; root.innerHTML = String(shell()); wireShell(); }
   const m = match(path);
   const main = $('#main');
   $$('[data-nav]').forEach((a) => {
-    const on = path === a.dataset.nav || (a.dataset.nav !== '/leave' && path.startsWith(`${a.dataset.nav}/`));
+    const on = path === a.dataset.nav || path.startsWith(`${a.dataset.nav}/`) || (m && parentOf(m.route)?.path === a.dataset.nav);
     a.classList.toggle('is-active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   if (!m) { $('[data-title]').textContent = 'Not found'; main.innerHTML = String(html`<div class="state state--empty"><strong>Page not found</strong><p><a href="#/dashboard">Go to the dashboard</a></p></div>`); return; }
@@ -177,8 +170,10 @@ async function route(e, quiet = false) { // quiet: new data in place, without th
     const mod = await import(`./pages/${m.route.page}.js`);
     if (token !== renderToken) return;
     const el = document.createElement('div'); el.className = 'page';
-    await mod.render(el, { me: app.me, can, params: m.params, query, navigate, reload: route, refreshPendingCount });
+    await mod.render(el, { me: app.me, can, params: m.params, query, navigate, reload: route });
     if (token !== renderToken) return;
+    const tabs = sectionOf(m.route);
+    if (tabs.length) el.insertAdjacentHTML('afterbegin', String(html`<nav class="section-nav" aria-label="${tabs[0].title}">${tabs.map((r) => html`<a href="#${r.path}" class="${r === m.route ? 'is-active' : ''}" ${r === m.route ? raw('aria-current="page"') : ''}>${r.title}</a>`)}</nav>`));
     main.replaceChildren(el);
   } catch (err) {
     if (token !== renderToken || quiet) return; // keep what is on screen; the next try is a minute away

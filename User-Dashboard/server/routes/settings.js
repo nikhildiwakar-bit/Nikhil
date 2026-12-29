@@ -80,37 +80,6 @@ module.exports = function settingsRoutes(api, ctx) {
     res.json({ ok: true });
   });
 
-  // ---------- Leave types ----------
-  api.get('/leave-types', (req, res) => {
-    res.json(db.prepare('SELECT * FROM leave_types ORDER BY active DESC, name COLLATE NOCASE').all());
-  });
-  const leaveTypeSpec = {
-    name: { type: 'string', required: true, max: 60, label: 'Name' },
-    annual_quota: { type: 'int', required: true, min: 0, max: 365, label: 'Days per year' },
-    paid: { type: 'bool', default: true },
-    active: { type: 'bool', default: true },
-  };
-  api.post('/leave-types', can('leave_types.manage'), (req, res) => {
-    const v = validate(req.body, leaveTypeSpec);
-    const r = tx(db, () => {
-      const r = db.prepare('INSERT INTO leave_types (name, annual_quota, paid, active) VALUES (?, ?, ?, ?)').run(v.name, v.annual_quota, v.paid ? 1 : 0, v.active ? 1 : 0);
-      ctx.audit(req, 'create', 'leave_type', Number(r.lastInsertRowid), null, v);
-      return r;
-    });
-    res.status(201).json({ id: Number(r.lastInsertRowid) });
-  });
-  api.put('/leave-types/:id', can('leave_types.manage'), (req, res) => {
-    const v = validate(req.body, leaveTypeSpec);
-    const before = db.prepare('SELECT * FROM leave_types WHERE id = ?').get(req.params.id);
-    if (!before) throw new HttpError(404, 'Leave type not found.');
-    tx(db, () => {
-      db.prepare('UPDATE leave_types SET name = ?, annual_quota = ?, paid = ?, active = ? WHERE id = ?').run(v.name, v.annual_quota, v.paid ? 1 : 0, v.active ? 1 : 0, before.id);
-      ctx.audit(req, 'update', 'leave_type', before.id, before, v);
-    });
-    res.json({ ok: true });
-  });
-
-  // ---------- Users ----------
   api.get('/users', can('users.manage'), (req, res) => {
     res.json(db.prepare(`SELECT u.id, u.username, u.email, u.display_name, u.role, u.active, u.must_change_password, u.last_login_at, u.created_at,
                                 u.employee_id, e.code AS employee_code, e.full_name AS employee_name

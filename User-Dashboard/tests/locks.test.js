@@ -42,14 +42,10 @@ test('month lock: a phone that could not be reached is told later; locking still
 
 test('month lock: nothing in a locked month can change and its pay stays; unlocking opens it again', async () => {
   const s = await setUp(); s.at('2026-12-01T04:00:00Z');
-  await s.two.session.post('/api/leave').send({ leave_type_id: 1, from_date: '2026-11-26', to_date: '2026-11-26', reason: 'Was ill' }).expect(201);
-  const lv = (await s.admin.get('/api/leave/requests')).body[0].id;
   const st = (await s.one.session.post('/api/students').send({ full_name: 'Asha', gender: 'female' })).body.id || (await s.one.session.get('/api/students/mine')).body.students[0].id;
   const mark = (date, code) => s.one.session.put('/api/students/marks').send({ date, marks: [{ student_id: st, status: 'P' }] }).expect(code);
   await s.lock('2026-11'); assert.equal((await s.mine(s.one, '2026-11')).amount_paise, 60000);
   await s.fix(s.one, '2026-11-27', 409); await mark('2026-11-30', 409); await mark('2026-12-01', 200);
-  await s.admin.post(`/api/leave/${lv}/decide`).send({ decision: 'approve' }).expect(409);
-  await s.two.session.post('/api/leave').send({ leave_type_id: 1, from_date: '2026-11-30', to_date: '2026-12-02', reason: 'Was ill' }).expect(409);
   await s.admin.put(`/api/pay/${s.one.id}/rate`).send({ rate: '900', valid_from: '2026-11-15' }).expect(400); await s.admin.delete(`/api/pay/${s.one.id}/rate/2026-11-01`).expect(409);
   await s.admin.put(`/api/pay/${s.one.id}/rate`).send({ rate: '900', valid_from: '2026-10-01' }).expect(200); await s.admin.put(`/api/timetable/${s.one.id}`).send({ slots: [] }).expect(200);
   const p = await s.mine(s.one, '2026-11'); assert.deepEqual([p.amount_paise, !!p.locked_at, p.lines.length], [60000, true, 1]);

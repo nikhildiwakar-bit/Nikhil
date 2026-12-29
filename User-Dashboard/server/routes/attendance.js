@@ -74,7 +74,7 @@ module.exports = function attendanceRoutes(api, ctx) {
     const sessions = tt.sessionsFor(slots, visits, today, nowMs, tz);
     const waiting = sessions.filter((s) => s.state === 'now' || s.state === 'next');
     const ready = waiting.filter((s) => s.open);
-    const blocked = !!rec && (rec.status === 'on_leave' || !!rec.corrected || !visits.length);
+    const blocked = !!rec && (!!rec.corrected || !visits.length);
     const extra = !slots.length && !visits.some((v) => !v.external);
     return { sessions, waiting, ready, blocked, extra, can: !blocked && (ready.length > 0 || extra), grounds: grounds(extra ? tt.validOn(tt.load(db, e.id).get(e.id), today) : ready.length ? ready : waiting) };
   }
@@ -83,7 +83,7 @@ module.exports = function attendanceRoutes(api, ctx) {
     const tz = org.timezone;
     const day = () => db.prepare('SELECT * FROM attendance WHERE employee_id = ? AND work_date = ?').get(e.id, today);
     const p = sessionPlan(e, slots, today, day(), nowMs, tz);
-    if (p.blocked) throw new HttpError(409, day().status === 'on_leave' ? 'You are on approved leave today. Ask your admin to cancel the leave to check in.' : 'Your attendance for today is already recorded. Ask your admin if this needs correcting.');
+    if (p.blocked) throw new HttpError(409, 'Your attendance for today is already recorded. Ask your admin if this needs correcting.');
     if (!p.can) {
       if (p.waiting.length) throw new HttpError(409, `Check-in for ${p.waiting[0].location_name} opens at ${p.waiting[0].opens_at}.`);
       throw new HttpError(409, 'Your sessions for today are over. Ask your admin if this needs correcting.');
@@ -115,9 +115,8 @@ module.exports = function attendanceRoutes(api, ctx) {
     if (pos.error) { if (org.require_location) throw new HttpError(400, pos.error); return {}; }
     return { lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy };
   }
-  // Not on leave, and nothing an admin (or a plain shift check-in) has already settled for the day.
-  const externalBlocked = (rec) => !!rec && (rec.status === 'on_leave' ? 'You are on approved leave today. Ask your admin to cancel the leave to check in.'
-    : rec.corrected || !tt.visitsOf(db, rec.id).length ? 'Your attendance for today is already recorded. Ask your admin if this needs correcting.' : false);
+  // Nothing an admin (or a plain shift check-in) has already settled for the day.
+  const externalBlocked = (rec) => !!rec && (rec.corrected || !tt.visitsOf(db, rec.id).length ? 'Your attendance for today is already recorded. Ask your admin if this needs correcting.' : false);
 
   function externalCheckIn(req, e, org, today, nowMs) {
     const { place } = validate(req.body, { place: { type: 'string', required: true, min: 3, max: 80, label: 'Tournament or place' } });
@@ -213,7 +212,6 @@ module.exports = function attendanceRoutes(api, ctx) {
       if (openSession(e.id)) throw new HttpError(409, 'You are already checked in. Check out first.');
       const existing = db.prepare('SELECT * FROM attendance WHERE employee_id = ? AND work_date = ?').get(e.id, workDate);
       if (existing) {
-        if (existing.status === 'on_leave') throw new HttpError(409, 'You are on approved leave today. Ask your admin to cancel the leave to check in.');
         throw new HttpError(409, 'You have already checked in and out today. Ask your admin if this needs correcting.');
       }
       const ev = rules.evaluate({ checkInMs: nowMs, checkOutMs: null, shift, workDate, tz });
@@ -320,7 +318,6 @@ module.exports = function attendanceRoutes(api, ctx) {
 
     const result = tx(db, () => {
       const before = db.prepare('SELECT * FROM attendance WHERE employee_id = ? AND work_date = ?').get(e.id, v.work_date) || null;
-      if (before && before.status === 'on_leave') throw new HttpError(409, 'This day is approved leave. Cancel the leave request instead.');
       const slots = slotsFor(e, v.work_date);
       const away = v.mode === 'times' && v.external; // external duty has no planned hours: all of the time counts
       const shift = away ? null : before && before.shift_id ? db.prepare('SELECT * FROM shifts WHERE id = ?').get(before.shift_id) : slots ? tt.dayShift(slots, graceFor(db, e, org)) : shiftFor(db, e, org);

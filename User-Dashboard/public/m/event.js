@@ -4,7 +4,7 @@ import { html, raw, $, busy, toast, field, formValues, clearErrors, showErrors, 
 
 export async function pageEvent(el, q) {
   const e = await api.get(`/events/${Number(q.id) || 0}/mine`);
-  el.innerHTML = String(html`<header class="m-head"><h1>${e.name}</h1><a class="btn btn--sm" href="#today">Back</a></header>
+  el.innerHTML = String(html`<header class="m-head"><h1>${e.name}</h1><a class="btn btn--sm" href="#events">Back</a></header>
     <section class="m-card ev-mine"><p><strong>${fmtDate(e.start_date)} to ${fmtDate(e.end_date)}</strong>${e.venue ? html`<br>${e.venue}` : ''}</p>${e.notes ? html`<p class="muted">${e.notes}</p>` : ''}
       ${e.cancelled ? html`<p class="text-red"><strong>This event is not taking place.</strong></p>` : ''}<p><span class="muted small">In charge</span><br>${e.in_charge ? html`<strong>You${e.others_in_charge ? ` and ${e.others_in_charge}` : ''}</strong>` : e.lead_name || 'Not chosen yet'}</p>
       <p><span class="muted small">Coaches</span><br>${e.coaches.join(', ')}</p>

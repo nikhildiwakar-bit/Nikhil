@@ -9,9 +9,6 @@ const PERMISSIONS = {
   'attendance.self': 'Check in / check out and view own attendance',
   'attendance.view_all': 'View everyone\'s attendance',
   'attendance.correct': 'Correct attendance records (audited)',
-  'leave.apply': 'Apply for leave and view own leave',
-  'leave.approve': 'Approve or reject leave requests',
-  'leave_types.manage': 'Manage leave types',
   'shifts.manage': 'Create shifts and assign them',
   'locations.manage': 'Manage check-in locations',
   'events.manage': 'Manage events and tournament duty',
@@ -34,7 +31,7 @@ const PERMISSIONS = {
 const SUPER_ONLY = new Set(['settings.manage', 'users.manage', 'pay.manage', 'observations.manage', 'events.money']);
 
 // The only permissions the Coach role may ever hold: a coach account can never reach admin screens or data.
-const COACH_ONLY = new Set(['attendance.self', 'leave.apply', 'students.own', 'pay.own', 'observations.own']);
+const COACH_ONLY = new Set(['attendance.self', 'students.own', 'pay.own', 'observations.own']);
 
 const DEFAULTS = {
   hr_admin: Object.keys(PERMISSIONS).filter((p) => !SUPER_ONLY.has(p)),

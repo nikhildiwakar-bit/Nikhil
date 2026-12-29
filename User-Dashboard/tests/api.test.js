@@ -110,49 +110,6 @@ test('manual correction recalculates and writes an audit row with before, after 
   assert.throws(() => s.db.prepare('DELETE FROM audit_log').run(), /append-only/);
 });
 
-test('leave: apply, balance, approval writes on_leave days, blocks check-in, cancel removes them', async () => {
-  const s = await makeSystem();
-  const { session: emp, id } = await s.addEmployee('E1', 'emp1');
-  const types = (await emp.get('/api/leave-types').expect(200)).body;
-  const casual = types.find((t) => t.name === 'Casual Leave');
-  // Fri 18-Dec to Mon 21-Dec = 2 working days (weekend excluded)
-  const ap = await emp.post('/api/leave').send({ leave_type_id: casual.id, from_date: '2026-12-18', to_date: '2026-12-21', reason: 'Family function' }).expect(201);
-  assert.equal(ap.body.days, 2);
-  await emp.post('/api/leave').send({ leave_type_id: casual.id, from_date: '2026-12-21', to_date: '2026-12-21', reason: 'Overlap' }).expect(409);
-  await emp.post('/api/leave').send({ leave_type_id: casual.id, from_date: '2026-12-19', to_date: '2026-12-20', reason: 'Weekend only' }).expect(400);
-  let me = (await emp.get('/api/leave/me').expect(200)).body;
-  assert.deepEqual(me.balances.find((b) => b.name === 'Casual Leave'), { leave_type_id: casual.id, name: 'Casual Leave', paid: true, quota: 12, used: 0, pending: 2, available: 10 });
-  await emp.post(`/api/leave/${ap.body.id}/decide`).send({ decision: 'approve' }).expect(403); // employee lacks permission
-  await s.admin.post(`/api/leave/${ap.body.id}/decide`).send({ decision: 'reject' }).expect(400); // reject needs a note
-  const dec = await s.admin.post(`/api/leave/${ap.body.id}/decide`).send({ decision: 'approve' }).expect(200);
-  assert.deepEqual(dec.body.attendance_days, ['2026-12-18', '2026-12-21']);
-  const rows = s.db.prepare("SELECT work_date, status FROM attendance WHERE employee_id = ? ORDER BY work_date").all(id).map((r) => ({ ...r }));
-  assert.deepEqual(rows, [{ work_date: '2026-12-18', status: 'on_leave' }, { work_date: '2026-12-21', status: 'on_leave' }]);
-  await s.admin.post(`/api/leave/${ap.body.id}/decide`).send({ decision: 'approve' }).expect(409); // already decided
-  me = (await emp.get('/api/leave/me').expect(200)).body;
-  assert.equal(me.balances.find((b) => b.name === 'Casual Leave').used, 2);
-  s.at('2026-12-18T03:30:00Z');
-  const blocked = await emp.post('/api/attendance/check-in').send(HERE).expect(409);
-  assert.match(blocked.body.error, /approved leave/);
-  await emp.post(`/api/leave/${ap.body.id}/cancel`).expect(403); // applicant cannot cancel approved leave
-  const c = await s.admin.post(`/api/leave/${ap.body.id}/cancel`).expect(200);
-  assert.equal(c.body.removed, 2);
-  await emp.post('/api/attendance/check-in').send(HERE).expect(201);
-});
-
-test('leave approval is refused when the employee already checked in on a leave day; quota is enforced', async () => {
-  const s = await makeSystem();
-  const { session: emp } = await s.addEmployee('E1', 'emp1');
-  const casual = (await emp.get('/api/leave-types')).body.find((t) => t.name === 'Casual Leave');
-  s.at('2026-12-14T03:30:00Z');
-  await emp.post('/api/attendance/check-in').send(HERE).expect(201);
-  const req = await emp.post('/api/leave').send({ leave_type_id: casual.id, from_date: '2026-12-14', to_date: '2026-12-14', reason: 'Felt unwell' }).expect(201);
-  const r = await s.admin.post(`/api/leave/${req.body.id}/decide`).send({ decision: 'approve' }).expect(409);
-  assert.match(r.body.error, /check-ins on 2026-12-14/);
-  const big = await emp.post('/api/leave').send({ leave_type_id: casual.id, from_date: '2027-01-04', to_date: '2027-01-29', reason: 'Long trip' }).expect(409);
-  assert.match(big.body.error, /Not enough Casual Leave balance/);
-});
-
 test('reports: monthly summary, absences computed, exports are real xlsx and pdf files', async () => {
   const s = await makeSystem();
   const { session: emp } = await s.addEmployee('E1', 'emp1');
@@ -177,13 +134,21 @@ test('reports: monthly summary, absences computed, exports are real xlsx and pdf
   assert.equal(p.body.subarray(0, 5).toString(), '%PDF-');
 });
 
+test('there is no leave any more; an old leave day stays and an admin can correct it', async () => {
+  const s = await makeSystem(); const { session: emp, id } = await s.addEmployee('E1', 'emp1');
+  for (const u of ['/api/leave/me', '/api/leave-types', '/api/leave/requests']) await s.admin.get(u).expect(404); await emp.post('/api/leave').send({}).expect(404);
+  s.db.prepare("INSERT INTO attendance (employee_id, work_date, status, source, created_at, updated_at) VALUES (?, '2026-12-11', 'on_leave', 'leave', 'x', 'x')").run(id);
+  await s.admin.put('/api/attendance/correct').send({ employee_id: id, work_date: '2026-12-11', mode: 'times', check_in: '2026-12-11T09:00', check_out: '2026-12-11T18:00', reason: 'Was there' }).expect(200);
+  assert.equal(s.db.prepare("SELECT status FROM attendance WHERE employee_id = ? AND work_date = '2026-12-11'").get(id).status, 'present'); assert.ok(!JSON.stringify((await s.admin.get('/api/permissions')).body).includes('leave'));
+});
+
 test('permissions matrix: super-only permissions cannot be granted; revoking takes effect', async () => {
   const s = await makeSystem();
   await s.admin.put('/api/permissions').send({ matrix: { hr_admin: ['users.manage'], employee: [] } }).expect(400);
   const { session: emp } = await s.addEmployee('E1', 'emp1');
-  await emp.get('/api/leave/me').expect(200);
-  await s.admin.put('/api/permissions').send({ matrix: { hr_admin: ['employees.view'], employee: ['attendance.self'] } }).expect(200);
-  await emp.get('/api/leave/me').expect(403);
+  await emp.get('/api/calendar').expect(200);
+  await s.admin.put('/api/permissions').send({ matrix: { hr_admin: ['employees.view'], employee: ['students.own'] } }).expect(200);
+  await emp.get('/api/calendar').expect(403);
 });
 
 test('the last active Super Admin cannot be demoted or disabled', async () => {

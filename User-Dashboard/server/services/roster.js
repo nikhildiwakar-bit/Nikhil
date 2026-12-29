@@ -20,12 +20,6 @@ function shiftFor(db, employee, org) {
 // Late allowance for timetable sessions: the coach's shift, else the default shift, else 10 minutes.
 const graceFor = (db, employee, org) => shiftFor(db, employee, org)?.grace_minutes ?? 10;
 
-// The dates a coach is expected: timetable days, or the organization's working days.
-function workDates(ctx, employeeId, from, to) {
-  const { workingDays } = orgInfo(ctx); const plan = tt.load(ctx.db, employeeId).get(employeeId);
-  return dateRange(from, to).filter((d) => { const s = tt.slotsOn(plan, d); return s ? s.length > 0 : workingDays.includes(isoWeekday(d)); });
-}
-
 function buildDays(ctx, { from, to, departmentId = null, employeeId = null, locationId = null }) {
   const { db } = ctx;
   const { workingDays, tz } = orgInfo(ctx);
@@ -109,4 +103,4 @@ function pick(e) {
     location_id: e.location_id, location_name: e.location_name };
 }
 
-module.exports = { graceFor, workDates, buildDays, todayLocal, shiftFor, orgInfo };
+module.exports = { graceFor, buildDays, todayLocal, shiftFor, orgInfo };

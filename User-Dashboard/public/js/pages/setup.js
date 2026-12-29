@@ -19,7 +19,7 @@ export async function render(root, { onDone }) {
         ${field({ name: 'password', label: 'Password', type: 'password', required: true, maxLength: 128, hint: 'At least 8 characters, with letters and numbers.', autocomplete: 'new-password' })}
         ${field({ name: 'confirm', label: 'Confirm password', type: 'password', required: true, maxLength: 128, autocomplete: 'new-password' })}
         <p class="form-error field--full" role="alert" hidden></p>
-        <p class="muted small field--full">This also creates a "General" shift (09:00–18:00, 60 min break, 10 min grace) and three leave types. You can change them later.</p>
+        <p class="muted small field--full">This also creates a "General" shift (09:00–18:00, 60 min break, 10 min grace). You can change it later.</p>
         <button class="btn btn--primary btn--block field--full" type="submit">Create organization</button>
       </form>
     </div>`);
