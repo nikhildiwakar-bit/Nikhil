@@ -85,8 +85,8 @@ Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks th
   connect to a Google account.
 * **Coach photos** are shrunk on the phone to a 400 px JPEG and stored in the database.
 * **Reminders** go to phones as web push: 5 minutes before the shift starts and ends, once after the grace
-  period if not checked in, and once 10 minutes after the end if not checked out. Each coach turns them on
-  once in the phone app. They need HTTPS on phones, internet on the server, and the server running at that
+  period if not checked in, and once 10 minutes after the end if not checked out. They are always on, with no
+  switch: the phone asks for permission once, at the first tap after sign-in. They need HTTPS on phones, internet on the server, and the server running at that
   time. Set `PUSH_CONTACT=mailto:you@yourdomain` when live (iPhone's service may refuse the placeholder).
   Tested in a browser and against Google's push service, not yet on a real phone.
 * **Selfie at every check-in and check-out** (regular, external, "I am leaving" and "I am back"). It is taken with the live front camera,

@@ -10,7 +10,7 @@ import { html, $, $$, state, field, formValues, clearErrors, showErrors, busy, t
 import { pageCalendar } from '/m/calendar.js';
 import { pageStudents, pageStudentReport } from '/m/students.js';
 import { icon } from '/js/icons.js';
-import { reminderState, turnOn, turnOff } from '/m/push.js';
+import { reminderState, keepOn, stopAsking, turnOff } from '/m/push.js';
 import { fullLogo, themeToggleButton, wireThemeToggles } from '/js/theme.js';
 
 const root = $('#m-app');
@@ -102,7 +102,7 @@ function showNotLinked() {
 }
 
 async function logout(e) {
-  await busy(e.currentTarget, 'Signing out…', async () => { await turnOff().catch(() => {}); await api.post('/auth/logout').catch(() => {}); });
+  await busy(e.currentTarget, 'Signing out…', async () => { stopAsking(); await turnOff().catch(() => {}); await api.post('/auth/logout').catch(() => {}); });
   app.me = null; showLogin();
 }
 
@@ -118,7 +118,7 @@ function renderShell() {
   root.className = 'm-shell';
   root.innerHTML = String(html`<main id="m-main" tabindex="-1"></main>
     <nav class="m-tabs" aria-label="Main">${TABS.map(([k, l, d]) => html`<a href="#${k}" data-tab="${k}">${icon(d, 22)}<span>${l}</span>${k === 'me' ? html`<b class="m-count" data-count hidden></b>` : ''}</a>`)}</nav>`);
-  route();
+  keepOn(); route();
 }
 
 const PAGES = { today: pageToday, students: (el, q) => pageStudents(el, q, route), 'students-report': pageStudentReport, calendar: (el, q) => pageCalendar(el, q, app.me.user.employee.id), events: pageEvents, timetable: pageTimetable, pay: pagePay, observations: pageObservations, event: pageEvent, duties: pageDuties, me: pageMe };
@@ -285,19 +285,11 @@ async function pageToday(el) {
   });
 }
 
-async function showReminderSettings(box) {
-  const s = await reminderState().catch(() => ({ state: 'unsupported', text: 'Could not check reminders. Try again later.' }));
-  const ACTIONS = { on: ['Turn off', 'Turning off…', turnOff], off: ['Turn on', 'Turning on…', turnOn] };
-  const a = ACTIONS[s.state];
-  box.innerHTML = String(html`<div><strong>Reminders</strong><br><span class="muted small">${s.text}</span></div>
-    ${a ? html`<div class="btn-row">${s.state === 'on' ? html`<button class="btn" type="button" data-test>Send a test</button>` : ''}<button class="btn ${s.state === 'off' ? 'btn--primary' : ''}" type="button" data-switch>${a[0]}</button></div>` : ''}`);
-  $('[data-switch]', box)?.addEventListener('click', async (e) => {
-    try { await busy(e.currentTarget, a[1], a[2]); } catch (err) { toast(err.message, 'error'); }
-    showReminderSettings(box);
-  });
-  $('[data-test]', box)?.addEventListener('click', async (e) => {
-    try { await busy(e.currentTarget, 'Sending…', () => api.post('/push/test')); toast('Test sent. It should appear in a few seconds.'); } catch (err) { toast(err.message, 'error'); }
-  });
+// Notifications have no switch: they are always on. Only a phone that stops them gets a line saying what to do.
+async function showBlocked(box) {
+  const s = await reminderState().catch(() => null);
+  if (!s || !['blocked', 'unsupported'].includes(s.state)) return;
+  box.hidden = false; box.innerHTML = String(html`<div><strong>Notifications are not reaching this phone</strong><br><span class="muted small">${s.text}</span></div>`);
 }
 
 function resultSheet(ok, title, text) {
@@ -359,7 +351,7 @@ async function pageMe(el) {
       ${link('timetable', 'My timetable', 'Where and when you teach')}
       ${app.me.permissions.includes('observations.own') ? link('observations', 'My observations', 'What admins wrote about your sessions', wait.observations) : ''}
       ${app.me.permissions.includes('pay.own') ? link('pay', 'My pay', t.new_lock ? `${fmtMonth(t.new_lock)} is locked and final` : 'Your hours, rate and pay for each month', wait.pay) : ''}</ul>
-    <section class="m-card m-remind" data-reminders></section>
+    <section class="m-card m-remind" data-reminders hidden></section>
     <section class="m-card"><dl class="m-dl"><div><dt>Coach ID</dt><dd>${e.code}</dd></div><div><dt>Username</dt><dd>${u.username}</dd></div><div><dt>Email</dt><dd>${e.email}</dd></div><div><dt>Phone</dt><dd>${e.phone}</dd></div><div><dt>Joined</dt><dd>${fmtDate(e.joining_date)}</dd></div></dl></section>
     <section class="m-card"><h2 class="m-card__title">Install on your phone</h2><p class="small muted">Android (Chrome): menu ⋮ → <strong>Add to Home screen</strong>. iPhone (Safari): Share → <strong>Add to Home Screen</strong>. It then opens like an app.</p></section>
     <section class="m-card m-theme-row"><div><strong>Appearance</strong><br><span class="muted small">Dark or light, remembered on this phone.</span></div>${themeToggleButton()}</section>
@@ -374,7 +366,7 @@ async function pageMe(el) {
   });
   $('[data-photo-del]', el)?.addEventListener('click', () => confirmDialog({ title: 'Remove photo?', message: 'Your initials will be shown instead.', confirmLabel: 'Remove', busyLabel: 'Removing…', danger: true,
     onConfirm: async () => { await api.del('/me/photo'); toast('Photo removed.'); route(); } }).el.classList.add('m-sheet'));
-  showReminderSettings($('[data-reminders]', el));
+  showBlocked($('[data-reminders]', el));
   wireThemeToggles(el);
   $('[data-logout]', el).addEventListener('click', logout);
   $('[data-pw]', el).addEventListener('click', () => {

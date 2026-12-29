@@ -1,4 +1,4 @@
-// Turning reminders on and off for this phone.
+// Notifications for this phone. The phone app keeps them on by itself (keepOn); the website has a button.
 import { api } from '/js/api.js';
 
 const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -44,3 +44,17 @@ export async function turnOff() {
   await api.post('/push/unsubscribe', { endpoint: sub.endpoint });
   await sub.unsubscribe();
 }
+
+// Always on, with no switch. A phone lets an app send notifications only after its owner taps Allow once, and shows that
+// question only after a tap, so it is asked at the first tap. Taps that open the camera are left alone.
+const BUSY = '[data-punch], [data-trip-start], [data-trip-end], [data-snap], [data-again], [data-use], [data-logout]';
+let waiting = null;
+export function keepOn() {
+  if (waiting) { document.removeEventListener('click', waiting); waiting = null; }
+  if (!supported() || Notification.permission === 'denied') return;
+  const on = () => turnOn().catch((e) => console.warn('Notifications:', e.message));
+  if (Notification.permission === 'granted') { on(); return; }
+  waiting = (e) => { if (e.target.closest(BUSY)) return; document.removeEventListener('click', waiting); waiting = null; on(); };
+  document.addEventListener('click', waiting);
+}
+export const stopAsking = () => { if (waiting) { document.removeEventListener('click', waiting); waiting = null; } };
