@@ -37,7 +37,7 @@ history. **Placeholders to replace:** each person's email and contact
 number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 89 tests: go-live, backup, rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
+npm test                 # 91 tests: go-live, backup, rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie
@@ -89,6 +89,9 @@ Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks th
   once in the phone app. They need HTTPS on phones, internet on the server, and the server running at that
   time. Set `PUSH_CONTACT=mailto:you@yourdomain` when live (iPhone's service may refuse the placeholder).
   Tested in a browser and against Google's push service, not yet on a real phone.
+* **Selfie at every check-in and check-out** (regular, external, "I am leaving" and "I am back"). It is taken with the live front camera,
+  stored with the attendance and shown to admins under Attendance. The app does not compare faces: an admin looks at the picture. The camera needs HTTPS (or `localhost`).
+  Daily automatic copies leave selfies out; the copy downloaded under Settings has them.
 * **Phone location needs HTTPS.** Browsers give location only to secure pages (`https://`, or
   `localhost`). Deploy behind HTTPS before employees use it; over plain `http://` the phone app says
   "Location needs a secure (https) connection" and, when location is required, refuses to check in.

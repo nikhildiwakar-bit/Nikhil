@@ -3,6 +3,7 @@ import { pagePay } from './pay.js';
 import { pageObservations } from './observations.js';
 import { pageDuties } from './duties.js';
 import { pageEvent } from './event.js';
+import { takeSelfie } from './selfie.js';
 import { api, setUnauthorizedHandler } from '/js/api.js';
 import { html, $, $$, state, field, formValues, clearErrors, showErrors, busy, toast, modal, confirmDialog,
   fmtDate, fmtTime, fmtMinutes, fmtMonth, loading, errorState, emptyState, STATUS_LABEL, avatar, applyWidths } from '/js/ui.js';
@@ -202,7 +203,7 @@ async function pageToday(el) {
   el.addEventListener('click', async (e) => {
     const en = e.target.closest('[data-trip-end]');
     try {
-      if (en) { await busy(en, 'Saving…', () => api.post('/trips/end')); toast('Welcome back. Event duty ended.'); route(); }
+      if (en) { const selfie = await takeSelfie('finish'); if (!selfie) return; await busy(en, 'Saving…', () => api.post('/trips/end', { selfie })); toast('Welcome back. Event duty ended.'); route(); }
     } catch (err) { toast(err.message, 'error'); }
   });
   if (!action && !ext) return;
@@ -249,6 +250,7 @@ async function pageToday(el) {
     const label = action === 'check-out' ? 'Checking out…' : 'Checking in…';
     const away = external(); const place = away && !awayNow ? $('#ext-place', el).value.trim() : '';
     if (away && !awayNow && place.length < 3) { $('[data-place-err]', el).textContent = 'Type the tournament or place, at least 3 letters.'; $('#ext-place', el).focus(); return; }
+    const selfie = await takeSelfie(action === 'check-out' ? 'check out' : 'check in'); if (!selfie) return;
     try {
       const res = await busy(punch, label, async () => {
         let body = {};
@@ -260,7 +262,7 @@ async function pageToday(el) {
           if (t.require_location) { fail(e); throw new Error(geoError(e)); }
           if (last) body = { latitude: last.coords.latitude, longitude: last.coords.longitude, accuracy: last.coords.accuracy };
         }
-        return api.post(`/attendance/${action || 'check-in'}`, away && !awayNow ? { ...body, mode: 'external', place } : body);
+        return api.post(`/attendance/${action || 'check-in'}`, away && !awayNow ? { ...body, selfie, mode: 'external', place } : { ...body, selfie });
       });
       resultSheet(true, action === 'check-out' ? 'Checked out' : 'Checked in',
         res.external ? `${fmtTime(res.check_in_at)} · External: ${res.external}` : action === 'check-in' ? `${fmtTime(res.check_in_at)}${res.late_minutes ? ` · ${fmtMinutes(res.late_minutes)} late` : ' · on time'}${res.check_in_distance_m != null ? ` · ${fmtDist(res.check_in_distance_m)} from the centre` : ''}`
@@ -305,7 +307,7 @@ async function pageEvents(el) {
       ${!t.trip && !t.open && has(t.events_to_start, ev) ? html`<button class="btn btn--primary btn--sm" data-trip-start="${ev.id}" type="button">I am leaving</button>` : html`<a class="btn btn--sm" href="#event?id=${ev.id}">Open</a>`}</li>`)}</ul>
       ${t.events_to_start.length && !t.trip ? html`<p class="muted small">Press “I am leaving” on the day you leave. No daily check-in is needed until you return.</p>` : ''}` : emptyState('No events coming up', 'When an admin adds you to one, you see it here.')}`);
   el.addEventListener('click', async (e) => { const b = e.target.closest('[data-trip-start]'); if (!b) return;
-    try { await busy(b, 'Saving…', () => api.post(`/events/${b.dataset.tripStart}/start`)); toast('Event duty started. Safe travels!'); location.hash = 'today'; } catch (err) { toast(err.message, 'error'); } });
+    try { const selfie = await takeSelfie('start'); if (!selfie) return; await busy(b, 'Saving…', () => api.post(`/events/${b.dataset.tripStart}/start`, { selfie })); toast('Event duty started. Safe travels!'); location.hash = 'today'; } catch (err) { toast(err.message, 'error'); } });
 }
 
 async function pageTimetable(el) {

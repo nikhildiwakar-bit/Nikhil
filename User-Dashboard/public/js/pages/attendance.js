@@ -51,6 +51,11 @@ function correctionDialog(row, onSaved) {
 const sessionLines = (r) => { const l = (r.sessions || []).filter((s) => s.state === 'in' || s.state === 'done' || s.state === 'missed');
   return l.length > 1 || l.some((s) => s.state === 'missed') ? html`<div class="sess">${l.map((s) => html`<span class="${s.state === 'missed' ? 'text-red' : 'muted'}">${s.location_name || 'Extra session'}: ${s.state === 'missed' ? `missed ${s.start_time} to ${s.end_time}` : `${fmtTime(s.check_in_at)} to ${s.state === 'in' ? 'now' : fmtTime(s.check_out_at)}`}</span>`)}</div>` : ''; };
 
+const KIND = { check_in: 'Check-in', check_out: 'Check-out', event_start: 'Left for the event', event_end: 'Back from the event' };
+// Under the time they belong to, so the table needs no extra column.
+const selfieCell = (r, kinds) => { const list = (r.selfies || []).filter((s) => kinds.includes(s.kind)); return list.length ? html`<span class="selfies">${list.map((s) => html`<button type="button" data-selfie="${s.id}" title="${KIND[s.kind]} ${fmtTime(s.at)}" aria-label="Selfie of ${r.full_name}, ${KIND[s.kind]} ${fmtTime(s.at)}"><img src="/api/selfies/${s.id}" alt="" loading="lazy" width="40" height="40"></button>`)}</span>` : ''; };
+const showSelfies = (r) => modal({ title: `${r.full_name} · ${fmtDate(r.date)}`, wide: true, body: html`<div class="selfie-grid">${r.selfies.map((s) => html`<figure><img src="/api/selfies/${s.id}" alt="${KIND[s.kind]} selfie of ${r.full_name}"><figcaption><strong>${KIND[s.kind]}</strong> ${fmtTime(s.at)}</figcaption></figure>`)}</div>` });
+
 export async function render(el, c) {
   const today = todayOrg();
   const q = c.query;
@@ -85,8 +90,8 @@ export async function render(el, c) {
       { key: 'date', label: 'Date', render: (r) => fmtDate(r.date) },
       { key: 'full_name', label: 'Name', render: (r) => html`<a href="#/employees/${r.employee_id}">${r.full_name}</a><br><span class="muted small">${r.code}</span>` },
       { key: 'status', label: 'Status', render: (r) => html`${badge(r.status)}${r.corrected ? html` <span class="tag" title="Corrected by an admin">corrected</span>` : ''}${r.external ? html` <span class="tag">External</span>` : ''}${sessionLines(r)}` },
-      { key: 'check_in_at', label: 'Check-in', render: (r) => fmtTime(r.check_in_at) },
-      { key: 'check_out_at', label: 'Check-out', render: (r) => (r.open ? html`<span class="text-green">In</span>` : fmtTime(r.check_out_at)) },
+      { key: 'check_in_at', label: 'Check-in', render: (r) => html`<span>${fmtTime(r.check_in_at)}</span>${selfieCell(r, ['check_in', 'event_start'])}` },
+      { key: 'check_out_at', label: 'Check-out', render: (r) => html`<span class="${r.open ? 'text-green' : ''}">${r.open ? 'In' : fmtTime(r.check_out_at)}</span>${selfieCell(r, ['check_out', 'event_end'])}` },
       { key: 'check_in_location_name', label: 'Where', render: (r) => where(r) },
       { key: 'late_minutes', label: 'Late', render: (r) => (r.late_minutes ? html`<span class="text-amber">${r.late_minutes} min</span>` : '—') },
       { key: 'early_minutes', label: 'Early', render: (r) => (r.early_minutes ? `${r.early_minutes} min` : '—') },
@@ -98,6 +103,8 @@ export async function render(el, c) {
   el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-correct]');
     if (b) { const [eid, d] = b.dataset.correct.split('|'); correctionDialog(data.rows.find((r) => String(r.employee_id) === eid && r.date === d), refresh); }
+    const sf = e.target.closest('[data-selfie]');
+    if (sf) showSelfies(data.rows.find((r) => r.selfies.some((s) => String(s.id) === sf.dataset.selfie)));
     const qb = e.target.closest('[data-quick]');
     if (qb) {
       const f = $('[data-range]', el);

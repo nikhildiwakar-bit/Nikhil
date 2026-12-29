@@ -3,6 +3,7 @@ const { tx, nowIso } = require('../db');
 const { validate, HttpError } = require('../validate');
 const { todayLocal } = require('../services/roster');
 const { openTrip } = require('../services/trips');
+const { needSelfie, save: saveSelfie } = require('../services/selfies');
 const { addDays } = require('../time');
 const { assertOpen } = require('../services/locks');
 const plans = require('../services/eventplan');
@@ -121,7 +122,7 @@ module.exports = function eventRoutes(api, ctx) {
   } catch (e) { next(e); } });
 
   // ---------- Self: press In when you leave, Out when you are back ----------
-  api.post('/events/:id/start', can('attendance.self'), (req, res) => {
+  api.post('/events/:id/start', can('attendance.self'), needSelfie, (req, res) => {
     if (!req.user.employee_id) throw new HttpError(409, 'Your account is not linked to a coach record.');
     const empId = req.user.employee_id;
     const ev = db.prepare('SELECT * FROM events WHERE id = ?').get(req.params.id);
@@ -139,19 +140,21 @@ module.exports = function eventRoutes(api, ctx) {
       const r = db.prepare("INSERT INTO event_trips (event_id, employee_id, start_date, start_at, source, created_at) VALUES (?, ?, ?, ?, 'self', ?)")
         .run(ev.id, empId, today, new Date(ctx.now()).toISOString(), nowIso());
       db.prepare("INSERT INTO event_replies (event_id, employee_id, going, at) VALUES (?, ?, 1, ?) ON CONFLICT (event_id, employee_id) DO UPDATE SET going = 1").run(ev.id, empId, new Date(ctx.now()).toISOString());
+      saveSelfie(ctx, req, 'event_start', today);
       ctx.audit(req, 'event_start', 'event_trip', Number(r.lastInsertRowid), null, { employee_id: empId, event_id: ev.id, start_date: today });
       return Number(r.lastInsertRowid);
     });
     res.status(201).json({ id, start_date: today });
   });
 
-  api.post('/trips/end', can('attendance.self'), (req, res) => {
+  api.post('/trips/end', can('attendance.self'), needSelfie, (req, res) => {
     if (!req.user.employee_id) throw new HttpError(409, 'Your account is not linked to a coach record.');
     const t = openTrip(db, req.user.employee_id);
     if (!t) throw new HttpError(409, 'You are not on event duty.');
     const today = todayLocal(ctx);
     tx(db, () => {
       db.prepare('UPDATE event_trips SET end_date = ?, end_at = ? WHERE id = ?').run(today < t.start_date ? t.start_date : today, new Date(ctx.now()).toISOString(), t.id);
+      saveSelfie(ctx, req, 'event_end', today);
       ctx.audit(req, 'event_end', 'event_trip', t.id, { end_date: null }, { employee_id: t.employee_id, event_id: t.event_id, end_date: today });
     });
     res.json({ ok: true, end_date: today });

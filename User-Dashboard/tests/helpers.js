@@ -7,6 +7,8 @@ const { createApp } = require('../server/app');
 const OFFICE = { latitude: 21.17024, longitude: 72.831062 };
 const HERE = { ...OFFICE, accuracy: 15 };
 
+const SELFIE = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(200, 7)]).toString('base64');
+
 // A fresh in-memory system with a controllable clock. IST = UTC+05:30.
 async function makeSystem(startIso = '2026-12-14T03:00:00Z', options = {}) { // Mon 14-Dec-2026 08:30 IST
   const clock = { t: Date.parse(startIso) };
@@ -16,7 +18,8 @@ async function makeSystem(startIso = '2026-12-14T03:00:00Z', options = {}) { // 
   const app = createApp({ db, now: () => clock.t, push, ...options });
   const agent = () => {
     const a = request.agent(app);
-    const wrap = (m) => (url) => a[m](url).set('X-Requested-With', 'ams');
+    // Check-in and check-out always need a selfie; send selfie: '' to leave it out.
+    const wrap = (m) => (url) => { const r = a[m](url).set('X-Requested-With', 'ams'); return m === 'post' && /check-(in|out)$|events\/\d+\/start$|trips\/end$/.test(url) ? r.send({ selfie: SELFIE }) : r; };
     return { get: (url) => a.get(url), post: wrap('post'), put: wrap('put'), delete: wrap('delete'), raw: a };
   };
   const admin = agent();
@@ -44,4 +47,4 @@ async function makeSystem(startIso = '2026-12-14T03:00:00Z', options = {}) { // 
   return { db, app, pushed, clock, at, admin, agent, dept, office, addEmployee };
 }
 
-module.exports = { makeSystem, HERE, OFFICE };
+module.exports = { makeSystem, HERE, OFFICE, SELFIE };

@@ -505,6 +505,12 @@ const MIGRATIONS = [
   // 20: an event can have several main coaches in charge. event_info.lead_id is no longer used.
   `CREATE TABLE IF NOT EXISTS event_leads (event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE, employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE, PRIMARY KEY (event_id, employee_id));
    INSERT OR IGNORE INTO event_leads (event_id, employee_id) SELECT event_id, lead_id FROM event_info WHERE lead_id IS NOT NULL;`,
+  // 21: the selfie taken at every check-in and check-out.
+  `CREATE TABLE IF NOT EXISTS selfies (
+     id INTEGER PRIMARY KEY, employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE, work_date TEXT NOT NULL,
+     kind TEXT NOT NULL CHECK (kind IN ('check_in','check_out','event_start','event_end')), at TEXT NOT NULL, data BLOB NOT NULL
+   );
+   CREATE INDEX IF NOT EXISTS selfies_day ON selfies(work_date, employee_id);`,
 ];
 
 function openDb(file) {

@@ -11,6 +11,7 @@ const { assertOpen, isLocked } = require('../services/locks');
 
 const MAX_OPEN_HOURS = 20; // an open session older than this can only be closed by a correction
 
+const selfies = require('../services/selfies');
 module.exports = function attendanceRoutes(api, ctx) {
   const { db, can } = ctx;
 
@@ -103,6 +104,7 @@ module.exports = function attendanceRoutes(api, ctx) {
       db.prepare(`INSERT INTO attendance_visits (attendance_id, location_id, start_time, end_time, check_in_at, status, late_minutes, check_in_lat, check_in_lng, check_in_accuracy_m, check_in_distance_m) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(rec.id, slot?.location_id ?? where.location_id ?? null, visit.start_time, visit.end_time, at, ev.status, ev.late_minutes, where.lat ?? null, where.lng ?? null, where.accuracy ?? null, where.distance ?? null);
       syncDay(rec, slots, nowMs, tz);
+      selfies.save(ctx, req, 'check_in', today);
       ctx.audit(req, 'check_in', 'attendance', rec.id, null, { employee_id: e.id, work_date: today, check_in_at: at, late_minutes: ev.late_minutes, session: slot ? `${slot.start_time} to ${slot.end_time}` : 'extra',
         location: where.location_name || slot?.location_name || null, distance_m: where.distance ?? null, accuracy_m: where.accuracy ?? null });
       return { ...day(), check_in_at: at, late_minutes: ev.late_minutes, check_in_distance_m: where.distance ?? null };
@@ -131,6 +133,7 @@ module.exports = function attendanceRoutes(api, ctx) {
       db.prepare(`INSERT INTO attendance_visits (attendance_id, external, check_in_at, status, check_in_lat, check_in_lng, check_in_accuracy_m) VALUES (?, ?, ?, 'present', ?, ?, ?)`)
         .run(rec.id, place, at, where.lat ?? null, where.lng ?? null, where.accuracy ?? null);
       syncDay(rec, slotsFor(e, today) || [], nowMs, org.timezone);
+      selfies.save(ctx, req, 'check_in', today);
       ctx.audit(req, 'check_in', 'attendance', rec.id, null, { employee_id: e.id, work_date: today, check_in_at: at, external: place, latitude: where.lat ?? null, longitude: where.lng ?? null, accuracy_m: where.accuracy ?? null });
       return { ...day(), check_in_at: at, late_minutes: 0, check_in_distance_m: null, external: place };
     });
@@ -151,6 +154,7 @@ module.exports = function attendanceRoutes(api, ctx) {
       db.prepare('UPDATE attendance_visits SET check_out_at=?, status=?, early_minutes=?, worked_minutes=?, check_out_lat=?, check_out_lng=?, check_out_accuracy_m=?, check_out_distance_m=? WHERE id=?')
         .run(at, ev.status, ev.early_minutes, ev.worked_minutes, where.lat ?? null, where.lng ?? null, where.accuracy ?? null, where.distance ?? null, v.id);
       syncDay(open, slotsFor(e, open.work_date) || [], nowMs, tz);
+      selfies.save(ctx, req, 'check_out', open.work_date);
       ctx.audit(req, 'check_out', 'attendance', open.id, null, { employee_id: e.id, work_date: open.work_date, check_out_at: at, ...ev, late_minutes: v.late_minutes, ...(v.external ? { external: v.external } : {}), location: where.location_name || null, distance_m: where.distance ?? null, accuracy_m: where.accuracy ?? null });
       return { ...db.prepare('SELECT * FROM attendance WHERE id = ?').get(open.id), check_in_at: v.check_in_at, status: ev.status, worked_minutes: ev.worked_minutes };
     });
@@ -189,7 +193,7 @@ module.exports = function attendanceRoutes(api, ctx) {
       new_lock: db.prepare('SELECT month FROM month_locks WHERE locked_at >= ? ORDER BY locked_at DESC LIMIT 1').get(new Date(ctx.now() - 7 * 86400000).toISOString())?.month || null, new_observations: req.perms.has('observations.own') ? ctx.newObservations(e.id) : [], events_to_fill: ctx.eventsToFill(e.id), duties: ctx.dutiesOf(e.id).filter((d) => !d.done_at), external, ...session });
   });
 
-  api.post('/attendance/check-in', can('attendance.self'), (req, res) => {
+  api.post('/attendance/check-in', can('attendance.self'), selfies.needSelfie, (req, res) => {
     const e = myEmployee(req);
     const org = ctx.org();
     if (!org.allow_self_checkin) throw new HttpError(403, 'Self check-in is turned off. Ask your admin to record your attendance.');
@@ -222,6 +226,7 @@ module.exports = function attendanceRoutes(api, ctx) {
         .run(e.id, workDate, shift ? shift.id : null, at, ev.status, ev.late_minutes,
           where.location_id ?? null, where.lat ?? null, where.lng ?? null, where.accuracy ?? null, where.distance ?? null, nowIso(), nowIso());
       const row = db.prepare('SELECT * FROM attendance WHERE id = ?').get(r.lastInsertRowid);
+      selfies.save(ctx, req, 'check_in', workDate);
       ctx.audit(req, 'check_in', 'attendance', row.id, null, { employee_id: e.id, work_date: workDate, check_in_at: at, late_minutes: ev.late_minutes,
         location: where.location_name || null, distance_m: where.distance ?? null, accuracy_m: where.accuracy ?? null });
       return row;
@@ -229,7 +234,7 @@ module.exports = function attendanceRoutes(api, ctx) {
     res.status(201).json(rec);
   });
 
-  api.post('/attendance/check-out', can('attendance.self'), (req, res) => {
+  api.post('/attendance/check-out', can('attendance.self'), selfies.needSelfie, (req, res) => {
     const e = myEmployee(req);
     const nowMs = ctx.now();
     const org = ctx.org();
@@ -255,6 +260,7 @@ module.exports = function attendanceRoutes(api, ctx) {
                     check_out_location_id = ?, check_out_lat = ?, check_out_lng = ?, check_out_accuracy_m = ?, check_out_distance_m = ?, updated_at = ? WHERE id = ?`)
         .run(at, ev.status, ev.late_minutes, ev.early_minutes, ev.worked_minutes,
           where.location_id ?? null, where.lat ?? null, where.lng ?? null, where.accuracy ?? null, where.distance ?? null, nowIso(), open.id);
+      selfies.save(ctx, req, 'check_out', open.work_date);
       ctx.audit(req, 'check_out', 'attendance', open.id, null, { employee_id: e.id, work_date: open.work_date, check_out_at: at, ...ev,
         location: where.location_name || null, distance_m: where.distance ?? null, accuracy_m: where.accuracy ?? null });
       return db.prepare('SELECT * FROM attendance WHERE id = ?').get(open.id);
@@ -288,7 +294,15 @@ module.exports = function attendanceRoutes(api, ctx) {
       rows = rows.filter((r) => r.full_name.toLowerCase().includes(q) || r.code.toLowerCase().includes(q));
     }
     rows.sort((a, b) => (b.date.localeCompare(a.date)) || a.code.localeCompare(b.code));
-    res.json({ from, to, rows });
+    res.json({ from, to, rows: selfies.attach(db, rows, from, to) });
+  });
+
+  // One selfie: for admins who see attendance, and for the coach in it.
+  api.get('/selfies/:id', can('attendance.view_all', 'attendance.self'), (req, res) => {
+    const p = db.prepare('SELECT employee_id, data FROM selfies WHERE id = ?').get(Number(req.params.id) || 0);
+    if (!p || (!req.perms.has('attendance.view_all') && p.employee_id !== req.user.employee_id)) throw new HttpError(404, 'Not found.');
+    res.setHeader('Content-Type', 'image/jpeg'); res.setHeader('Cache-Control', 'private, max-age=86400');
+    res.send(Buffer.from(p.data));
   });
 
   // ---------- Manual correction (audited) ----------
