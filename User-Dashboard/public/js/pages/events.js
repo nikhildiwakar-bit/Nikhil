@@ -47,8 +47,8 @@ export function dutyForm(ev, member, onSaved) {
     title: `Event duty · ${member.full_name}`, submitLabel: 'Save duty dates',
     body: html`<p class="muted">${ev.name}. Use this when a coach forgot to tap on their phone, or the dates are wrong.</p>
       <div class="grid-2">
-        ${field({ name: 'start_date', label: 'Left on', type: 'date', required: true, value: member.trip_start || ev.start_date })}
-        ${field({ name: 'end_date', label: 'Returned on', type: 'date', value: member.trip_end || '', hint: 'Leave empty while still away.' })}
+        ${field({ name: 'start_date', label: 'Checked in on (left)', type: 'date', required: true, value: member.trip_start || ev.start_date })}
+        ${field({ name: 'end_date', label: 'Checked out on (returned)', type: 'date', value: member.trip_end || '', hint: 'Leave empty while still away.' })}
         ${field({ name: 'reason', label: 'Reason', type: 'textarea', required: true, maxLength: 500, placeholder: 'Why are you recording or changing this?', full: true })}
       </div>`,
     onSubmit: async (form) => {

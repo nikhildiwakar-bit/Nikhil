@@ -25,7 +25,7 @@ function summary(d) {
   if (!d.is_working_day) return 'No practice day today, so nobody is marked absent.';
   const n = (...s) => d.roster.filter((r) => s.includes(r.state));
   const names = (list) => (list.length <= 2 ? list.map((r) => r.full_name.split(' ')[0]).join(' and ') : `${list.length} coaches`);
-  const parts = [`${d.kpis.present} of ${d.roster.length} coaches have come in.`];
+  const parts = [`${d.kpis.present} of ${d.roster.length} coaches have checked in.`];
   const missing = n('missing'); const away = n('on_event'); const due = n('due');
   if (missing.length) parts.push(`${names(missing)} ${missing.length === 1 ? 'is' : 'are'} past start time and not in.`);
   if (away.length) parts.push(`${names(away)} ${away.length === 1 ? 'is' : 'are'} away at an event.`);
@@ -96,7 +96,7 @@ export async function render(el, c) {
     </header>
     ${locations.length ? '' : html`<p class="notice">No check-in location yet. ${c.can('locations.manage') ? html`<a href="#/locations">Add your ground</a> so coaches can check in from their phones.` : 'Ask a Super Admin to add one.'}</p>`}
     <div class="stats">
-      ${stat({ label: 'Came in', value: k.present, hint: `${k.checked_in_now} at the ground now`, href: day({ status: 'came_in' }) })}
+      ${stat({ label: 'Checked in', value: k.present, hint: `${k.checked_in_now} at the ground now`, href: day({ status: 'came_in' }) })}
       ${stat({ label: 'Not in', value: k.absent, tone: k.absent ? 'red' : '', href: day({ status: 'absent' }) })}
       ${stat({ label: 'Late', value: k.late, tone: k.late ? 'amber' : '', href: day({ late: 1 }) })}
       ${stat({ label: 'At events', value: k.on_event, href: day({ status: 'on_event' }) })}

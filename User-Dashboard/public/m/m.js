@@ -180,19 +180,20 @@ async function pageToday(el) {
     : r ? html`<strong>${STATUS_LABEL[r.status]}</strong><span>Recorded by an admin.</span>`
     : html`<strong>Not checked in yet</strong><span>${t.shift ? `Your shift is ${t.shift.start_time} to ${t.shift.end_time}.` : 'No shift is set for you.'}</span>`;
   el.innerHTML = String(html`
+    <div class="t-logo">${fullLogo()}</div>
     <header class="t-top"><div><p>${greet}</p><h1>${u.employee.full_name}</h1></div></header>
-    <div data-news aria-live="polite">${newsList(t.news)}</div>
     <section class="t-board">
       <div class="t-board__row"><p class="t-date"><strong>${new Intl.DateTimeFormat('en-GB', { timeZone: state.tz, weekday: 'long' }).format(new Date())}</strong>${fmtDate(t.today)}</p><p class="t-clock" data-clock aria-live="off"></p></div>
       <div class="m-status t-status">${statusText}</div>
-      ${trip ? html`<button class="t-punch" data-trip-end type="button">I am back</button><p class="t-note">Press this on the day you return.</p>` : ''}
+      ${trip ? html`<button class="t-punch" data-trip-end type="button">Check out</button><p class="t-note">Check out on the day you return.</p>` : ''}
       ${ext ? html`<fieldset class="t-mode"><legend class="sr-only">Type of attendance</legend>
         <label><input type="radio" name="att-mode" value="regular" checked><span>Regular</span></label><label><input type="radio" name="att-mode" value="external"><span>External</span></label></fieldset>
         <div class="t-place" data-place hidden><label for="ext-place">Tournament or place</label><input id="ext-place" type="text" maxlength="80" value="${t.external.last}" placeholder="Mumbai tournament" autocomplete="off" aria-describedby="ext-err"><p id="ext-err" role="alert" data-place-err></p></div>` : ''}
       ${action || ext ? t.allow_self_checkin ? html`<button class="t-punch t-punch--${action || 'check-in'}" data-punch type="button" ${action ? '' : 'hidden'}>${action === 'check-out' ? 'Check out' : 'Check in'}</button>` : html`<p class="t-note">Self check-in is turned off. An admin records attendance.</p>` : ''}
       ${action || ext ? html`<div class="t-geo" data-geo ${action ? '' : 'hidden'}><i aria-hidden="true"></i><div><strong data-geo-title>Finding your location…</strong><span data-geo-sub>${t.require_location ? `You must be at ${locNames || 'your ground'}.` : 'Location is recorded but not required.'}</span></div>
         <button data-refresh type="button">Refresh</button></div>` : ''}
-    </section>`);
+    </section>
+    <div data-news aria-live="polite">${newsList(t.news)}</div>`);
 
   // Live clock and elapsed time.
   const clock = $('[data-clock]', el);
@@ -216,7 +217,7 @@ async function pageToday(el) {
   el.addEventListener('click', async (e) => {
     const en = e.target.closest('[data-trip-end]');
     try {
-      if (en) { const selfie = await takeSelfie('finish'); if (!selfie) return; await busy(en, 'Saving…', () => api.post('/trips/end', { selfie })); toast('Welcome back. Event duty ended.'); route(); }
+      if (en) { const selfie = await takeSelfie('check out'); if (!selfie) return; await busy(en, 'Saving…', () => api.post('/trips/end', { selfie })); toast('Checked out. Event duty ended.'); route(); }
     } catch (err) { toast(err.message, 'error'); }
   });
   if (!action && !ext) return;
@@ -307,12 +308,12 @@ async function pageEvents(el) {
   const all = new Map([...t.events_to_start, ...t.events_to_fill, ...t.events_upcoming].map((ev) => [ev.id, ev]));
   const has = (list, ev) => list.some((x) => x.id === ev.id);
   el.innerHTML = String(html`<header class="m-head"><h1>My events</h1><a class="btn btn--sm" href="#me">Back</a></header>
-    ${t.trip ? html`<p class="muted">You are at ${t.trip.event_name}. Press “I am back” on Home when you return.</p>` : ''}
+    ${t.trip ? html`<p class="muted">You are at ${t.trip.event_name}. Check out on Home when you return.</p>` : ''}
     ${all.size ? html`<ul class="m-card m-list">${[...all.values()].sort((a, b) => a.start_date.localeCompare(b.start_date)).map((ev) => html`<li><div><a href="#event?id=${ev.id}"><strong>${ev.name}</strong></a><br><span class="muted small">${eventDates(ev)}</span>${has(t.events_to_fill, ev) ? html`<br><a class="small" href="#event?id=${ev.id}">Fill your checklist</a>` : ''}</div>
-      ${!t.trip && !t.open && has(t.events_to_start, ev) ? html`<button class="btn btn--primary btn--sm" data-trip-start="${ev.id}" type="button">I am leaving</button>` : html`<a class="btn btn--sm" href="#event?id=${ev.id}">Open</a>`}</li>`)}</ul>
-      ${t.events_to_start.length && !t.trip ? html`<p class="muted small">Press “I am leaving” on the day you leave. No daily check-in is needed until you return.</p>` : ''}` : emptyState('No events coming up', 'When an admin adds you to one, you see it here.')}`);
+      ${!t.trip && !t.open && has(t.events_to_start, ev) ? html`<button class="btn btn--primary btn--sm" data-trip-start="${ev.id}" type="button">Check in</button>` : html`<a class="btn btn--sm" href="#event?id=${ev.id}">Open</a>`}</li>`)}</ul>
+      ${t.events_to_start.length && !t.trip ? html`<p class="muted small">Check in on the day you leave and check out on the day you return. No daily check-in is needed in between.</p>` : ''}` : emptyState('No events coming up', 'When an admin adds you to one, you see it here.')}`);
   el.addEventListener('click', async (e) => { const b = e.target.closest('[data-trip-start]'); if (!b) return;
-    try { const selfie = await takeSelfie('start'); if (!selfie) return; await busy(b, 'Saving…', () => api.post(`/events/${b.dataset.tripStart}/start`, { selfie })); toast('Event duty started. Safe travels!'); location.hash = 'today'; } catch (err) { toast(err.message, 'error'); } });
+    try { const selfie = await takeSelfie('check in'); if (!selfie) return; await busy(b, 'Saving…', () => api.post(`/events/${b.dataset.tripStart}/start`, { selfie })); toast('Checked in for the event. Safe travels!'); location.hash = 'today'; } catch (err) { toast(err.message, 'error'); } });
 }
 
 async function pageTimetable(el) {

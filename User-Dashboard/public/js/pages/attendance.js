@@ -4,8 +4,8 @@ import { html, $, $$, badge, fmtDate, fmtTime, fmtDateTime, fmtMinutes, dataTabl
 // Where the phone was at check-in / check-out, with a map link to the exact point.
 function where(r) {
   const one = (label, name, lat, lng, dist, acc) => (lat == null ? '' : html`<div class="where small"><span class="muted">${label}</span> <a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank" rel="noopener" title="${acc != null ? `GPS accuracy ±${acc} m` : ''}">${name || 'Outside locations'}</a>${dist != null ? html` <span class="muted">${dist} m</span>` : ''}</div>`);
-  const a = one('In', r.check_in_location_name, r.check_in_lat, r.check_in_lng, r.check_in_distance_m, r.check_in_accuracy_m);
-  const b = one('Out', r.check_out_location_name, r.check_out_lat, r.check_out_lng, r.check_out_distance_m, r.check_out_accuracy_m);
+  const a = one('Check-in', r.check_in_location_name, r.check_in_lat, r.check_in_lng, r.check_in_distance_m, r.check_in_accuracy_m);
+  const b = one('Check-out', r.check_out_location_name, r.check_out_lat, r.check_out_lng, r.check_out_distance_m, r.check_out_accuracy_m);
   if (!a && !b) return r.check_in_at ? html`<span class="muted small">${r.source === 'correction' ? 'Set by admin' : 'Not recorded'}</span>` : '—';
   return html`${a}${b}`;
 }
@@ -51,7 +51,7 @@ function correctionDialog(row, onSaved) {
 const sessionLines = (r) => { const l = (r.sessions || []).filter((s) => s.state === 'in' || s.state === 'done' || s.state === 'missed');
   return l.length > 1 || l.some((s) => s.state === 'missed') ? html`<div class="sess">${l.map((s) => html`<span class="${s.state === 'missed' ? 'text-red' : 'muted'}">${s.location_name || 'Extra session'}: ${s.state === 'missed' ? `missed ${s.start_time} to ${s.end_time}` : `${fmtTime(s.check_in_at)} to ${s.state === 'in' ? 'now' : fmtTime(s.check_out_at)}`}</span>`)}</div>` : ''; };
 
-const KIND = { check_in: 'Check-in', check_out: 'Check-out', event_start: 'Left for the event', event_end: 'Back from the event' };
+const KIND = { check_in: 'Check-in', check_out: 'Check-out', event_start: 'Check-in for the event', event_end: 'Check-out from the event' };
 // Under the time they belong to, so the table needs no extra column.
 const selfieCell = (r, kinds) => { const list = (r.selfies || []).filter((s) => kinds.includes(s.kind)); return list.length ? html`<span class="selfies">${list.map((s) => html`<button type="button" data-selfie="${s.id}" title="${KIND[s.kind]} ${fmtTime(s.at)}" aria-label="Selfie of ${r.full_name}, ${KIND[s.kind]} ${fmtTime(s.at)}"><img src="/api/selfies/${s.id}" alt="" loading="lazy" width="40" height="40"></button>`)}</span>` : ''; };
 const showSelfies = (r) => modal({ title: `${r.full_name} · ${fmtDate(r.date)}`, wide: true, body: html`<div class="selfie-grid">${r.selfies.map((s) => html`<figure><img src="/api/selfies/${s.id}" alt="${KIND[s.kind]} selfie of ${r.full_name}"><figcaption><strong>${KIND[s.kind]}</strong> ${fmtTime(s.at)}</figcaption></figure>`)}</div>` });
@@ -77,7 +77,7 @@ export async function render(el, c) {
     rows: data.rows, noun: 'record', searchKeys: ['code', 'full_name'], searchPlaceholder: 'Search by ID or name…',
     initialSort: { key: 'date', dir: 'desc' },
     filters: [
-      { key: 'status', label: 'Status', options: [{ value: 'came_in', label: 'Came in (full or half day)' }, ...['present', 'half_day', 'absent', 'on_event'].map((v) => ({ value: v, label: STATUS_LABEL[v] }))], value: q.status || '',
+      { key: 'status', label: 'Status', options: [{ value: 'came_in', label: 'Checked in (full or half day)' }, ...['present', 'half_day', 'absent', 'on_event'].map((v) => ({ value: v, label: STATUS_LABEL[v] }))], value: q.status || '',
         match: (r, v) => (v === 'came_in' ? r.status === 'present' || r.status === 'half_day' : r.status === v) },
       { key: 'location_id', label: 'Location', options: locations.map((l) => ({ value: l.id, label: l.name })), value: q.location_id || '', match: (r, v) => (r.location_ids || [r.location_id]).some((x) => String(x) === v) },
       { key: 'department_id', label: 'Department', options: departments.map((d) => ({ value: d.id, label: d.name })), value: q.department_id || '' },
@@ -91,7 +91,7 @@ export async function render(el, c) {
       { key: 'full_name', label: 'Name', render: (r) => html`<a href="#/employees/${r.employee_id}">${r.full_name}</a><br><span class="muted small">${r.code}</span>` },
       { key: 'status', label: 'Status', render: (r) => html`${badge(r.status)}${r.corrected ? html` <span class="tag" title="Corrected by an admin">corrected</span>` : ''}${r.external ? html` <span class="tag">External</span>` : ''}${sessionLines(r)}` },
       { key: 'check_in_at', label: 'Check-in', render: (r) => html`<span>${fmtTime(r.check_in_at)}</span>${selfieCell(r, ['check_in', 'event_start'])}` },
-      { key: 'check_out_at', label: 'Check-out', render: (r) => html`<span class="${r.open ? 'text-green' : ''}">${r.open ? 'In' : fmtTime(r.check_out_at)}</span>${selfieCell(r, ['check_out', 'event_end'])}` },
+      { key: 'check_out_at', label: 'Check-out', render: (r) => html`<span class="${r.open ? 'text-green' : ''}">${r.open ? 'Checked in' : fmtTime(r.check_out_at)}</span>${selfieCell(r, ['check_out', 'event_end'])}` },
       { key: 'check_in_location_name', label: 'Where', render: (r) => where(r) },
       { key: 'late_minutes', label: 'Late', render: (r) => (r.late_minutes ? html`<span class="text-amber">${r.late_minutes} min</span>` : '—') },
       { key: 'early_minutes', label: 'Early', render: (r) => (r.early_minutes ? `${r.early_minutes} min` : '—') },

@@ -207,7 +207,7 @@ module.exports = function attendanceRoutes(api, ctx) {
     if (workDate < e.joining_date) throw new HttpError(409, 'You cannot check in before your joining date.');
     if (openSession(e.id)) throw new HttpError(409, 'You are already checked in. Check out first.');
     const away = trips.openTrip(db, e.id);
-    if (away) throw new HttpError(409, `You are on event duty (${away.event_name}). Press "I am back" when you return.`);
+    if (away) throw new HttpError(409, `You are on event duty (${away.event_name}). Check out when you return.`);
     const slots = slotsFor(e, todayLocal(ctx));
     assertOpen(db, external || slots ? todayLocal(ctx) : workDate);
     if (external) return res.status(201).json(externalCheckIn(req, e, org, todayLocal(ctx), nowMs));

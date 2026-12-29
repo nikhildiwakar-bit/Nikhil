@@ -37,7 +37,7 @@ history. **Placeholders to replace:** each person's email and contact
 number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 95 tests: go-live, backup, rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
+npm test                 # 96 tests: go-live, backup, rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie
@@ -55,7 +55,7 @@ Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks th
 | Phone app | Home (clock, live distance to the ground, the check-in/out button, and what an admin gave the coach until it is opened), Calendar with attendance by day, Me (events, responsibilities, timetable, observations, pay, profile, change password); installable (manifest + service worker; API calls are never cached) |
 | Attendance | Check-in/out on the **server clock**; one open session per employee (enforced by a partial unique index as well as code); check-out needs a check-in; late (after grace), early departure, net working time after break, full day / half day / absent from the shift's minimums; night shifts crossing midnight; working days with no record count as absent |
 | Corrections | HR/Admin sets times or marks absent with a mandatory reason; before/after written to the audit log in the same transaction; nobody can correct their own record |
-| Events | Tournaments and camps with the coaches going. A coach taps “I am leaving” on the travel day and “I am back” on return; the days between count as event duty (present). Admins can correct the dates with a reason |
+| Events | Tournaments and camps with the coaches going. A coach checks in on the travel day and checks out on return; the days between count as event duty (present). Admins can correct the dates with a reason |
 | Social media | Posts as idea, planned or posted, with platform, format, date, coach, event and link; overdue posts are flagged; views, likes, comments and shares are **typed in by hand** |
 | Dashboard | Each coach's own shift and time at the ground on one line, a two-week register, what is waiting, upcoming events and posts |
 | Shifts | Create/edit, start/end, break, grace period, full-day and half-day minimums, bulk assign, organization default shift |
@@ -91,7 +91,7 @@ Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks th
   switch: the phone asks for permission once, at the first tap after sign-in. They need HTTPS on phones, internet on the server, and the server running at that
   time. Set `PUSH_CONTACT=mailto:you@yourdomain` when live (iPhone's service may refuse the placeholder).
   Tested in a browser and against Google's push service, not yet on a real phone.
-* **Selfie at every check-in and check-out** (regular, external, "I am leaving" and "I am back"). It is taken with the live front camera,
+* **Selfie at every check-in and check-out** (regular, external, and at the start and end of event duty). It is taken with the live front camera,
   stored with the attendance and shown to admins under Attendance. The app does not compare faces: an admin looks at the picture. The camera needs HTTPS (or `localhost`).
   Daily automatic copies leave selfies out; the copy downloaded under Settings has them.
 * **Phone location needs HTTPS.** Browsers give location only to secure pages (`https://`, or

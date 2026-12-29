@@ -51,3 +51,11 @@ test('observation: rules for writing, changing and counting', async () => {
   assert.deepEqual((await s.hitesh.get('/api/observations')).body.observations.map((o) => [o.coach_name, o.observer_name, o.place, o.mine]), [['Person C1', 'Hitesh', 'Umra', true], ['Person C2', 'Root Admin', 'KG Farm', false]]);
   await s.admin.delete(`/api/observations/${second}`).expect(200); await s.two.session.get(`/api/observations/${second}`).expect(404);
 });
+
+test('the observation form gets each coach\'s own grounds only', async () => {
+  const s = await setUp(); const loc = (name, n) => Number(s.db.prepare("INSERT INTO locations (name, latitude, longitude, radius_m, created_at) VALUES (?, ?, 72.7, 15, 'x')").run(name, 21 + n).lastInsertRowid);
+  const [a, b, c] = [loc('School A', 0.1), loc('School B', 0.2), loc('School C', 0.3)]; const add = s.db.prepare("INSERT INTO timetable (employee_id, weekday, location_id, start_time, end_time, valid_from, valid_to, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'x')");
+  add.run(s.one.id, 1, b, '09:00', '10:00', '2026-12-01', null); add.run(s.one.id, 2, a, '09:00', '10:00', '2026-12-01', null); add.run(s.one.id, 3, a, '09:00', '10:00', '2026-12-01', null); add.run(s.one.id, 4, c, '09:00', '10:00', '2026-11-01', '2026-11-30'); add.run(s.two.id, 1, c, '09:00', '10:00', '2026-12-01', null);
+  const of = async () => Object.fromEntries((await s.hitesh.get('/api/observations').expect(200)).body.coaches.map((x) => [x.id, x.places]));
+  const p = await of(); assert.deepEqual([p[s.one.id], p[s.two.id]], [['School A', 'School B'], ['School C']]);
+});

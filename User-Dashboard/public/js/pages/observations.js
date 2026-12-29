@@ -1,5 +1,5 @@
 import { api, qs } from '../api.js';
-import { html, $, dataTable, modal, confirmDialog, field, formValues, toast, stat, fmtDate, fmtMonth } from '../ui.js';
+import { html, raw, $, dataTable, modal, confirmDialog, field, formValues, toast, stat, fmtDate, fmtMonth } from '../ui.js';
 import { showObservation, PLAYER_LEVELS } from '../observations.js';
 
 const LEVEL_OPTIONS = Object.entries(PLAYER_LEVELS).map(([value, label]) => ({ value, label }));
@@ -8,12 +8,14 @@ const weekday = (d) => new Date(`${d}T00:00:00Z`).getUTCDay() || 7;
 
 function form(data, o, onSaved) {
   const coaches = data.coaches.filter((c) => (c.status !== 'inactive' && !c.me) || c.id === o?.employee_id);
+  const grounds = (id) => { const own = data.coaches.find((c) => String(c.id) === String(id))?.places || []; return o && data.places.includes(o.place) && !own.includes(o.place) ? [...own, o.place] : own; };
   const known = !o || data.places.includes(o.place);
+  const choices = (id, value) => html`${id ? [...grounds(id).map((p) => [p, p]), [OTHER, 'Another place']].map(([v, l]) => html`<label class="radio"><input type="radio" name="place" value="${v}" ${v === value ? raw('checked') : ''}> ${l}</label>`) : html`<span class="muted">Choose a coach first.</span>`}`;
   const m = modal({ title: o ? 'Edit observation' : 'New observation', wide: true, submitLabel: o ? 'Save changes' : 'Save and notify coach',
     body: html`<div class="grid-2">
       ${field({ name: 'employee_id', label: 'Coach', type: 'select', required: true, value: o?.employee_id, placeholder: 'Choose a coach', disabled: !!o, options: coaches.map((c) => ({ value: c.id, label: c.full_name })) })}
       ${field({ name: 'obs_date', label: 'Date of the session', type: 'date', required: true, value: o?.obs_date || data.today, max: data.today })}
-      ${field({ name: 'place', label: 'Ground', type: 'select', required: true, value: o ? (known ? o.place : OTHER) : '', placeholder: 'Choose a ground', options: [...data.places.map((p) => ({ value: p, label: p })), { value: OTHER, label: 'Another place' }] })}
+      ${field({ name: 'place', label: 'Ground', type: 'radio', required: true, options: [], full: true })}
       ${field({ name: 'other', label: 'Name of the place', required: true, maxLength: 80, value: known ? '' : o.place, placeholder: 'Mumbai tournament' })}
       ${field({ name: 'topic', label: 'What was being coached', maxLength: 120, value: o?.topic, placeholder: 'e.g. Forehand throws', full: true })}
       ${field({ name: 'player_level', label: 'Level of the players', type: 'radio', value: o?.player_level || '', options: [{ value: '', label: 'Not noted' }, ...LEVEL_OPTIONS], full: true })}
@@ -29,11 +31,14 @@ function form(data, o, onSaved) {
       }
       await onSaved();
     } });
-  const f = m.form.elements; let touched = !!o;
-  const sync = () => { const on = f.place.value === OTHER; f.other.disabled = !on; f.other.closest('.field').hidden = !on; };
-  // The coach's own ground on that weekday, until a ground is chosen by hand.
-  const guess = () => { if (touched || !f.employee_id.value || !f.obs_date.value) return; const s = data.coaches.find((c) => String(c.id) === f.employee_id.value)?.slots || []; f.place.value = (s.find((x) => x.weekday === weekday(f.obs_date.value)) || {}).location_name || ''; sync(); };
-  m.form.addEventListener('change', (e) => { if (e.target.name === 'place') { touched = true; sync(); } if (['employee_id', 'obs_date'].includes(e.target.name)) guess(); });
+  const f = m.form.elements; const box = $('.radios', $('#f-place-label', m.el).closest('.field'));
+  const picked = () => $('[name=place]:checked', box)?.value || ''; const show = (id, value) => { box.innerHTML = String(choices(id, value)); };
+  show(o?.employee_id, o ? (known ? o.place : OTHER) : '');
+  const sync = () => { const on = picked() === OTHER; f.other.disabled = !on; f.other.closest('.field').hidden = !on; };
+  // Only this coach's grounds. The one of that weekday is chosen already, until a ground is chosen by hand.
+  let touched = !!o;
+  const guess = () => { if (touched) return; const s = data.coaches.find((c) => String(c.id) === f.employee_id.value)?.slots || []; const day = f.obs_date.value ? [...new Set(s.filter((x) => x.weekday === weekday(f.obs_date.value)).map((x) => x.location_name))] : []; show(f.employee_id.value, day.length === 1 ? day[0] : ''); sync(); };
+  m.form.addEventListener('change', (e) => { if (e.target.name === 'place') { touched = true; sync(); } if (e.target.name === 'employee_id') touched = false; if (['employee_id', 'obs_date'].includes(e.target.name)) guess(); });
   sync();
 }
 

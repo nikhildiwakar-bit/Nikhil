@@ -133,7 +133,7 @@ module.exports = function eventRoutes(api, ctx) {
     if (today < addDays(ev.start_date, -1)) throw new HttpError(409, `This event starts on ${ev.start_date}. You can start travel the day before.`);
     assertOpen(db, today);
     if (today > ev.end_date) throw new HttpError(409, 'This event has ended. Ask the admin to record your duty.');
-    if (openTrip(db, empId)) throw new HttpError(409, 'You are already on event duty. Press "I am back" first.');
+    if (openTrip(db, empId)) throw new HttpError(409, 'You are already on event duty. Check out first.');
     if (db.prepare('SELECT 1 FROM attendance WHERE employee_id = ? AND check_in_at IS NOT NULL AND check_out_at IS NULL').get(empId)) {
       throw new HttpError(409, 'You are checked in for a session. Check out first.');
     }

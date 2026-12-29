@@ -46,7 +46,7 @@ module.exports = function payRoutes(api, ctx) {
     const s = sheet('Pay', ['Coach', 'Rate per hour (₹)', 'Regular hours', 'External hours', 'Extra hours', 'Total hours', 'Pay (₹)'],
       [...people.map((p) => [p.full_name, rs(p.rate_paise), h(p.regular_minutes), h(p.external_minutes), h(p.extra_minutes), h(p.minutes), rs(p.amount_paise)]), ...(people.length > 1 ? [total] : [])], [26, 18], [2, 7], [3, 4, 5, 6]);
     if (people.length > 1) s.lastRow.font = { bold: true };
-    sheet('Day by day', ['Coach', 'Date', 'Type', 'Place', 'Session', 'In', 'Out', 'Status', 'Minutes', 'Rate per hour (₹)', 'Pay (₹)'],
+    sheet('Day by day', ['Coach', 'Date', 'Type', 'Place', 'Session', 'Check-in', 'Check-out', 'Status', 'Minutes', 'Rate per hour (₹)', 'Pay (₹)'],
       people.flatMap((p) => p.lines.map((l) => [p.full_name, fmtDate(l.date), KIND[l.kind], l.place, l.planned || '', time(l.check_in_at), l.open ? 'Not checked out' : time(l.check_out_at), l.open ? '' : STATUS[l.status], l.minutes, rs(l.rate_paise), rs(l.amount_paise)])),
       [26, 14, 14, 34, 22, 9, 16, 12, 10, 18], [10, 11], []);
     const buf = await wb.xlsx.writeBuffer();

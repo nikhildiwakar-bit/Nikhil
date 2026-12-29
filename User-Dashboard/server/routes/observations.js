@@ -36,6 +36,8 @@ module.exports = function observationRoutes(api, ctx) {
     if (!o || !(req.perms.has('observations.manage') || (req.user.employee_id && o.employee_id === req.user.employee_id))) throw new HttpError(404, 'Observation not found.');
     return o;
   }
+  // Where a coach teaches now: every ground in the timetable, else the one ground they belong to.
+  const groundsOf = (plan, date, ground) => { const own = [...new Set(tt.validOn(plan, date).map((s) => s.location_name))].sort((a, b) => a.localeCompare(b)); return own.length || !ground ? own : [ground]; };
   const isCoach = (req, o) => o.employee_id === req.user.employee_id;
   const coachCommented = (o) => !!db.prepare('SELECT 1 FROM observation_comments c JOIN users u ON u.id = c.user_id WHERE c.observation_id = ? AND u.employee_id = ?').get(o.id, o.employee_id);
   // Only the writer changes it, and only until the coach has answered: a comment must keep the text it answers.
@@ -63,8 +65,8 @@ module.exports = function observationRoutes(api, ctx) {
 
   api.get('/observations', manage, (req, res) => {
     const plans = tt.load(db); const now = today();
-    const coaches = db.prepare('SELECT id, full_name, status FROM employees ORDER BY full_name COLLATE NOCASE').all()
-      .map((e) => ({ ...e, me: e.id === req.user.employee_id, slots: tt.validOn(plans.get(e.id), now).map(({ weekday, location_name }) => ({ weekday, location_name })) }));
+    const coaches = db.prepare('SELECT e.id, e.full_name, e.status, l.name AS ground FROM employees e LEFT JOIN locations l ON l.id = e.location_id ORDER BY e.full_name COLLATE NOCASE').all()
+      .map(({ ground, ...e }) => ({ ...e, places: groundsOf(plans.get(e.id), now, ground), me: e.id === req.user.employee_id, slots: tt.validOn(plans.get(e.id), now).map(({ weekday, location_name }) => ({ weekday, location_name })) }));
     const observations = db.prepare(`${LIST} ORDER BY o.obs_date DESC, o.id DESC`).all().map(({ went_well, to_improve, observer_seen_at, ...o }) => ({ ...o, mine: o.observer_id === req.user.id }));
     res.json({ today: now, coaches, places: db.prepare('SELECT name FROM locations WHERE active = 1 ORDER BY name COLLATE NOCASE').all().map((l) => l.name), observations });
   });

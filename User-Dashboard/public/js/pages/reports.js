@@ -7,7 +7,7 @@ function cell(col, row) {
   const v = row[col.key];
   switch (col.type) {
     case 'date': return fmtDate(v);
-    case 'time': return col.key === 'check_out_at' && row.open ? html`<span class="text-green">In</span>` : fmtTime(v);
+    case 'time': return col.key === 'check_out_at' && row.open ? html`<span class="text-green">Checked in</span>` : fmtTime(v);
     case 'minutes': return fmtMinutes(v);
     case 'pct': return fmtPct(v);
     case 'status': return badge(v);

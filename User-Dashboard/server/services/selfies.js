@@ -1,5 +1,5 @@
 'use strict';
-// The selfie a coach takes at every check-in, check-out, "I am leaving" and "I am back". It arrives in the same
+// The selfie a coach takes at every check-in, check-out, and at the start and end of event duty. It arrives in the same
 // request as the attendance itself, and is saved in the same transaction: there is never one without the other.
 const { HttpError } = require('../validate');
 

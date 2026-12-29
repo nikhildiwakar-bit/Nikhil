@@ -13,7 +13,7 @@ export const copyPay = (coaches) => copyRows([
   ['Coach', 'Rate per hour', 'Regular hours', 'External hours', 'Extra hours', 'Total hours', 'Pay'],
   ...coaches.map((c) => [c.full_name, money(c.rate_paise), hours(c.regular_minutes), hours(c.external_minutes), hours(c.extra_minutes), hours(c.minutes), money(c.amount_paise)]),
   ...(coaches.length > 1 ? [['Total', '', ...['regular_minutes', 'external_minutes', 'extra_minutes', 'minutes'].map((k) => hours(coaches.reduce((n, c) => n + c[k], 0))), money(coaches.reduce((n, c) => n + c.amount_paise, 0))]] : []),
-  [], ['Coach', 'Date', 'Type', 'Place', 'In', 'Out', 'Minutes', 'Rate per hour', 'Pay'],
+  [], ['Coach', 'Date', 'Type', 'Place', 'Check-in', 'Check-out', 'Minutes', 'Rate per hour', 'Pay'],
   ...coaches.flatMap((c) => c.lines.map((l) => [c.full_name, fmtDate(l.date), KIND[l.kind], l.place, fmtTime(l.check_in_at), l.open ? 'Not checked out' : fmtTime(l.check_out_at), l.minutes, money(l.rate_paise), money(l.amount_paise)])),
 ]);
 export { fmtMinutes };
