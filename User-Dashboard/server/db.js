@@ -516,6 +516,12 @@ const MIGRATIONS = [
      employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE, kind TEXT NOT NULL CHECK (kind IN ('duty','event','lead','lock')),
      ref TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (employee_id, kind, ref)
    );`,
+  // 23: how far each student can play and what they are good at.
+  `CREATE TABLE IF NOT EXISTS student_skills (
+     student_id INTEGER PRIMARY KEY REFERENCES students(id) ON DELETE CASCADE,
+     level TEXT CHECK (level IN ('beginner','school','city','state','national','international')), strengths TEXT NOT NULL DEFAULT '[]',
+     improve TEXT NOT NULL DEFAULT '' CHECK (length(improve) <= 300), updated_at TEXT NOT NULL, updated_by INTEGER REFERENCES users(id) ON DELETE SET NULL
+   );`,
 ];
 
 function openDb(file) {

@@ -1,7 +1,8 @@
 // Student forms and the Google Sheets copy, shared by the phone app and the admin website.
 import { api } from './api.js';
 import { parseStudents } from './parse-students.js';
-import { html, $, clearErrors, field, formValues, modal, confirmDialog, toast, fmtDate, fmtPct, todayOrg } from './ui.js';
+import { LEVELS, STRENGTHS } from './skills.js';
+import { html, raw, $, $$, clearErrors, field, formValues, modal, confirmDialog, toast, fmtDate, fmtPct, todayOrg } from './ui.js';
 
 export const GENDERS = [{ value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }];
 export const genderLabel = (g) => (g === 'male' ? 'Male' : 'Female');
@@ -110,6 +111,24 @@ export function editStudent({ student, coaches, students, onSaved }) {
   return m;
 }
 
+export const LEVEL_OPTIONS = Object.entries(LEVELS).map(([value, label]) => ({ value, label }));
+export const STRENGTH_OPTIONS = Object.entries(STRENGTHS).map(([value, label]) => ({ value, label }));
+export const levelLabel = (s) => (s.level ? LEVELS[s.level] : '');
+
+// How far this player can go now, what they are good at, and what to work on.
+export function editSkills({ student: s, onSaved }) {
+  const m = modal({ title: `Level and strengths · ${s.full_name}`, body: html`<div class="stack">
+      ${field({ name: 'level', label: 'Can play up to', type: 'radio', value: s.level || '', options: [{ value: '', label: 'Not decided' }, ...LEVEL_OPTIONS] })}
+      <fieldset class="skills"><legend>Strengths</legend>${STRENGTH_OPTIONS.map((o) => html`<label class="check"><input type="checkbox" data-strength value="${o.value}" ${s.strengths.includes(o.value) ? raw('checked') : ''}> ${o.label}</label>`)}</fieldset>
+      ${field({ name: 'improve', label: 'Work on next', type: 'textarea', maxLength: 300, value: s.improve || '', placeholder: 'Forehand against the wind' })}</div>`,
+    onSubmit: async (form) => {
+      const { level, improve } = formValues(form);
+      await api.put(`/students/${s.id}/skills`, { level: level || null, improve, strengths: $$('[data-strength]:checked', form).map((x) => x.value) });
+      toast('Level and strengths saved.'); await onSaved();
+    } });
+  return m;
+}
+
 export function viewStudent(opts) {
   const s = opts.student;
   const none = html`<span class="muted">Not added</span>`;
@@ -119,7 +138,13 @@ export function viewStudent(opts) {
     <div><dt>Birth date</dt><dd>${s.birth_date ? html`${fmtDate(s.birth_date)} <span class="muted">(${ageOf(s.birth_date)} years)</span>` : none}</dd></div>
     <div><dt>School</dt><dd>${s.school || none}</dd></div>
     <div><dt>Father’s mobile</dt><dd>${phone(s.father_phone)}</dd></div><div><dt>Mother’s mobile</dt><dd>${phone(s.mother_phone)}</dd></div>
-    ${s.coach_name ? html`<div><dt>Coach</dt><dd>${s.coach_name}</dd></div>` : ''}</dl>` });
+    ${s.coach_name ? html`<div><dt>Coach</dt><dd>${s.coach_name}</dd></div>` : ''}</dl>
+    <section class="s-skills"><header><h3>As a player</h3><button type="button" class="btn btn--sm" data-skills>${s.skills_at ? 'Change' : 'Set level and strengths'}</button></header>
+      ${s.skills_at ? html`<p><span class="muted small">Can play up to</span><br><strong>${levelLabel(s) || 'Not decided'}</strong></p>
+        <p><span class="muted small">Strengths</span><br>${s.strengths.length ? s.strengths.map((k) => html`<span class="tag">${STRENGTHS[k]}</span> `) : 'None chosen'}</p>
+        ${s.improve ? html`<p><span class="muted small">Work on next</span><br>${s.improve}</p>` : ''}
+        <p class="muted small">Updated ${fmtDate(s.skills_at.slice(0, 10))}${s.skills_by ? ` by ${s.skills_by}` : ''}</p>` : html`<p class="muted">Not set yet.</p>`}</section>` });
+  $('[data-skills]', m.el).addEventListener('click', () => swap(m, () => editSkills(opts)));
   footButton(m, 'Edit').addEventListener('click', () => swap(m, () => editStudent(opts)));
   return m;
 }

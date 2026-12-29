@@ -7,6 +7,7 @@ const { validate, HttpError } = require('../validate');
 const { todayLocal } = require('../services/roster');
 const { addDays, isValidDate } = require('../time');
 const { assertOpen } = require('../services/locks');
+const skills = require('../services/skills');
 
 const NAME_CHARS = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} .,&'’()/-]*$/u;
 const NAME = { type: 'string', required: true, min: 2, max: 80, pattern: /^[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’()/-]*$/u, patternMessage: 'Use letters, numbers, spaces and . \' ( ) - only.', label: 'Name' };
@@ -71,12 +72,12 @@ module.exports = function studentRoutes(api, ctx) {
   api.get('/students', manage, (req, res) => {
     const today = todayLocal(ctx);
     const month = today.slice(0, 7);
-    const students = db.prepare(`SELECT s.id, s.full_name, s.gender, s.school, s.birth_date, s.father_phone, s.mother_phone, s.employee_id, e.full_name AS coach_name,
+    const students = db.prepare(`SELECT s.id, s.full_name, s.gender, s.school, s.birth_date, s.father_phone, s.mother_phone, s.employee_id, e.full_name AS coach_name, ${skills.COLUMNS},
         (SELECT status FROM student_marks m WHERE m.student_id = s.id AND m.mark_date = ?) AS today,
         (SELECT COUNT(*) FROM student_marks m WHERE m.student_id = s.id AND m.status = 'P' AND m.mark_date LIKE ?) AS present,
         (SELECT COUNT(*) FROM student_marks m WHERE m.student_id = s.id AND m.status = 'A' AND m.mark_date LIKE ?) AS absent
-      FROM students s JOIN employees e ON e.id = s.employee_id WHERE s.removed_at IS NULL ORDER BY s.full_name COLLATE NOCASE, s.id`).all(today, `${month}-%`, `${month}-%`)
-      .map((s) => ({ ...s, pct: pct(s.present, s.absent) }));
+      FROM students s JOIN employees e ON e.id = s.employee_id ${skills.JOIN} WHERE s.removed_at IS NULL ORDER BY s.full_name COLLATE NOCASE, s.id`).all(today, `${month}-%`, `${month}-%`)
+      .map((s) => ({ ...skills.read(s), pct: pct(s.present, s.absent) }));
     const coaches = db.prepare(`SELECT e.id, e.code, e.full_name, e.status, p.updated_at AS photo_at FROM employees e LEFT JOIN employee_photos p ON p.employee_id = e.id
       WHERE e.status <> 'inactive' OR EXISTS (SELECT 1 FROM students s WHERE s.employee_id = e.id AND s.removed_at IS NULL) ORDER BY e.code COLLATE NOCASE`).all();
     res.json({ today, month, coaches, students });
@@ -86,9 +87,9 @@ module.exports = function studentRoutes(api, ctx) {
   api.get('/students/mine', own, (req, res) => {
     const coach = myCoach(req);
     const date = day(req.query.date);
-    res.json({ date, today: todayLocal(ctx), students: db.prepare(`SELECT s.id, s.full_name, s.gender, s.school, s.birth_date, s.father_phone, s.mother_phone, m.status AS mark FROM students s
+    res.json({ date, today: todayLocal(ctx), students: db.prepare(`SELECT s.id, s.full_name, s.gender, s.school, s.birth_date, s.father_phone, s.mother_phone, m.status AS mark, ${skills.COLUMNS} FROM students s ${skills.JOIN}
       LEFT JOIN student_marks m ON m.student_id = s.id AND m.mark_date = ? WHERE s.employee_id = ? AND s.removed_at IS NULL
-      ORDER BY s.full_name COLLATE NOCASE, s.id`).all(date, coach) });
+      ORDER BY s.full_name COLLATE NOCASE, s.id`).all(date, coach).map(skills.read) });
   });
 
   // ---------- Add, edit, delete ----------
@@ -155,6 +156,24 @@ module.exports = function studentRoutes(api, ctx) {
     res.json({ ok: true });
   });
 
+  // Level and strengths: the student's own coach or an admin. Everything empty takes the entry away.
+  api.put('/students/:id(\\d+)/skills', either, (req, res) => {
+    const s = find(req);
+    const v = validate(req.body, { level: { type: 'enum', values: Object.keys(skills.LEVELS), label: 'Level' }, improve: { type: 'string', max: 300, default: '', label: 'Work on next' } });
+    const list = req.body?.strengths ?? [];
+    if (!Array.isArray(list) || list.some((x) => typeof x !== 'string' || !Object.hasOwn(skills.STRENGTHS, x))) throw fieldErr({ strengths: 'Choose strengths from the list.' });
+    const strengths = Object.keys(skills.STRENGTHS).filter((k) => list.includes(k)); const level = v.level || null; const improve = v.improve || '';
+    const was = db.prepare('SELECT level, strengths, improve FROM student_skills WHERE student_id = ?').get(s.id) || null;
+    tx(db, () => {
+      if (!level && !strengths.length && !improve) db.prepare('DELETE FROM student_skills WHERE student_id = ?').run(s.id);
+      else db.prepare(`INSERT INTO student_skills (student_id, level, strengths, improve, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(student_id) DO UPDATE SET level = excluded.level, strengths = excluded.strengths, improve = excluded.improve, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
+        .run(s.id, level, JSON.stringify(strengths), improve, new Date(ctx.now()).toISOString(), req.user.id);
+      ctx.audit(req, 'update', 'student_skills', s.id, was && { ...was, strengths: JSON.parse(was.strengths) }, { full_name: s.full_name, level, strengths, improve });
+    });
+    res.json({ ok: true });
+  });
+
   // A student with attendance leaves the list but stays in past reports, so old totals never change.
   // The birth date and the parents' numbers are erased either way.
   api.delete('/students/:id(\\d+)', either, (req, res) => {
@@ -163,6 +182,7 @@ module.exports = function studentRoutes(api, ctx) {
     tx(db, () => {
       if (kept) db.prepare('UPDATE students SET removed_at = ?, birth_date = NULL, father_phone = NULL, mother_phone = NULL WHERE id = ?').run(nowIso(), s.id);
       else db.prepare('DELETE FROM students WHERE id = ?').run(s.id);
+      db.prepare('DELETE FROM student_skills WHERE student_id = ?').run(s.id);
       ctx.audit(req, 'delete', 'student', s.id, { full_name: s.full_name, gender: s.gender, employee_id: s.employee_id }, null);
     });
     res.json({ ok: true, kept_in_reports: kept });
@@ -254,10 +274,10 @@ module.exports = function studentRoutes(api, ctx) {
       p.getColumn(7).numFmt = '0.0%';
       sheet('Day by day', ['Date', 'Coach', 'Present', 'Absent', 'Marked'], r.days.map((d) => [fmtDate(d.date), d.coach_name, d.present, d.absent, d.present + d.absent]), [14, 22]);
       // Contact details only for students who are in the list now, and only with the coach they are with now.
-      const now = db.prepare(`SELECT s.*, e.full_name AS coach_name FROM students s JOIN employees e ON e.id = s.employee_id WHERE s.removed_at IS NULL ${r.coach_id ? 'AND s.employee_id = ?' : ''}
-        ORDER BY e.full_name COLLATE NOCASE, s.full_name COLLATE NOCASE`).all(...(r.coach_id ? [r.coach_id] : []));
-      sheet('Student details', ['Student', 'Gender', 'Birth date', 'School', 'Father mobile', 'Mother mobile', 'Coach'],
-        now.map((s) => [s.full_name, s.gender === 'male' ? 'Male' : 'Female', s.birth_date ? fmtDate(s.birth_date) : '', s.school || '', showPhone(s.father_phone), showPhone(s.mother_phone), s.coach_name]), [28, 10, 14, 26, 16, 16, 22]);
+      const now = db.prepare(`SELECT s.*, e.full_name AS coach_name, ${skills.COLUMNS} FROM students s JOIN employees e ON e.id = s.employee_id ${skills.JOIN} WHERE s.removed_at IS NULL ${r.coach_id ? 'AND s.employee_id = ?' : ''}
+        ORDER BY e.full_name COLLATE NOCASE, s.full_name COLLATE NOCASE`).all(...(r.coach_id ? [r.coach_id] : [])).map(skills.read);
+      sheet('Student details', ['Student', 'Gender', 'Birth date', 'School', 'Father mobile', 'Mother mobile', 'Coach', 'Can play up to', 'Strengths', 'Work on next'],
+        now.map((s) => [s.full_name, s.gender === 'male' ? 'Male' : 'Female', s.birth_date ? fmtDate(s.birth_date) : '', s.school || '', showPhone(s.father_phone), showPhone(s.mother_phone), s.coach_name, skills.LEVELS[s.level] || '', s.strengths.map((k) => skills.STRENGTHS[k]).join(', '), s.improve || '']), [28, 10, 14, 26, 16, 16, 22, 16, 44, 44]);
       const buf = await wb.xlsx.writeBuffer();
       ctx.audit(req, 'export', 'student_report', null, null, { from: r.from, to: r.to, coach: r.coach_name || 'all', rows: r.students.length });
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');

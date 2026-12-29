@@ -113,7 +113,7 @@ test('student details: saved, checked, private, exported, erased on delete', asy
   const load = async (c, q) => { const f = await c.get(`/api/students/report/export?from=2026-12-01&to=2026-12-14${q}`).buffer(true).parse((res, cb) => { const p = []; res.on('data', (d) => p.push(d)); res.on('end', () => cb(null, Buffer.concat(p))); }).expect(200);
     const wb = new ExcelJS.Workbook(); await wb.xlsx.load(f.body); const ws = wb.getWorksheet('Student details'); return ws.getSheetValues().slice(3).map((r) => r.slice(1)); };
   const rows = await load(s.a.session, '');
-  assert.deepEqual(rows.find((r) => r[0] === 'Kabir Test'), ['Kabir Test', 'Male', '09-May-2014', "St. Mary's School, Surat", '98765 00000', '', 'Person C1']);
+  assert.deepEqual(rows.find((r) => r[0] === 'Kabir Test'), ['Kabir Test', 'Male', '09-May-2014', "St. Mary's School, Surat", '98765 00000', '', 'Person C1', '', '', '']);
   assert.ok(!(await load(s.b.session, '&scope=all')).some((r) => r[0] === 'Kabir Test'));
   await mark(s.a, D, [{ student_id: k.id, status: 'P' }]).expect(200);
   await s.a.session.delete(`/api/students/${k.id}`).expect(200);
@@ -173,4 +173,19 @@ test('pasted lists: Google Sheets with headings, no headings, WhatsApp, month-fi
   const s = await setUp();
   const rows = parseStudents("Name\tGender\tSchool\tPapa Mobile\nAnn D'Souza\tF\tSt. Mary's & Co, Surat\t098765-43210", { today: D }).map(({ notes, skip, ...r }) => r);
   await s.a.session.post('/api/students/import').send({ students: rows }).expect(201);
+});
+
+test('level and strengths: own coach and admin only, checked, in the export, erased with the student', async () => {
+  const lists = await import('../public/js/skills.js'); const server = require('../server/services/skills'); assert.deepEqual([{ ...lists.LEVELS }, { ...lists.STRENGTHS }], [server.LEVELS, server.STRENGTHS]);
+  const s = await setUp(); const [aarav] = await s.mine(s.a); assert.deepEqual([aarav.level, aarav.strengths, aarav.skills_at], [null, [], null]);
+  const put = (w, body, code) => w.put(`/api/students/${aarav.id}/skills`).send(body).expect(code);
+  await put(s.a.session, { level: 'state', strengths: ['speed', 'backhand', 'speed'], improve: 'Forehand in wind' }, 200);
+  await put(s.b.session, { level: 'city' }, 404); await put(s.agent(), { level: 'city' }, 401);
+  await put(s.a.session, { level: 'galaxy' }, 400); await put(s.a.session, { strengths: ['x'] }, 400); await put(s.a.session, { strengths: 'speed' }, 400); await put(s.a.session, { improve: 'x'.repeat(301) }, 400); await put(s.a.session, { strengths: ['constructor'] }, 400);
+  const one = (await s.admin.get('/api/students')).body.students.find((x) => x.id === aarav.id); assert.deepEqual([one.level, one.strengths, one.improve], ['state', ['backhand', 'speed'], 'Forehand in wind']); assert.ok(one.skills_by && one.skills_at);
+  const file = await s.a.session.raw.get(`/api/students/report/export?from=${D}&to=${D}`).buffer().parse((r, cb) => { const c = []; r.on('data', (d) => c.push(d)); r.on('end', () => cb(null, Buffer.concat(c))); }).expect(200);
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.load(file.body); const row = wb.getWorksheet('Student details').getRow(3).values; assert.deepEqual(row.slice(8), ['State', 'Backhand throw, Speed', 'Forehand in wind']);
+  await s.a.session.put(`/api/students/${aarav.id}`).send({ full_name: 'Aarav Test', gender: 'male' }).expect(200); assert.equal((await s.mine(s.a))[0].level, 'state'); // editing details keeps the level
+  await put(s.admin, { level: null, strengths: [], improve: '' }, 200); assert.equal((await s.mine(s.a))[0].skills_at, null);
+  await put(s.admin, { level: 'national' }, 200); await mark(s.a, D, [{ student_id: aarav.id, status: 'P' }]).expect(200); await s.a.session.delete(`/api/students/${aarav.id}`).expect(200); assert.equal(s.db.prepare('SELECT COUNT(*) c FROM student_skills').get().c, 0);
 });

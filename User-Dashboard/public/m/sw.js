@@ -1,7 +1,7 @@
 // Service worker: caches the app shell so it opens instantly and installs on the home screen.
 // Attendance data (/api) is never cached: check-in always needs the live server.
-const CACHE = 'attendance-m-v26';
-const SHELL = ['/m/', '/m/m.js', '/css/app.css', '/css/m.css', '/css/theme.css', '/js/api.js', '/js/ui.js', '/js/icons.js', '/m/push.js', '/m/students.js', '/m/pay.js', '/js/pay.js', '/m/observations.js', '/m/event.js', '/m/selfie.js', '/m/duties.js', '/js/observations.js', '/m/calendar.js', '/js/calendar.js', '/js/students.js', '/js/parse-students.js', '/js/theme.js', '/js/theme-init.js', '/m/icon-192.png'];
+const CACHE = 'attendance-m-v27';
+const SHELL = ['/m/', '/m/m.js', '/css/app.css', '/css/m.css', '/css/theme.css', '/js/api.js', '/js/ui.js', '/js/icons.js', '/m/push.js', '/m/students.js', '/m/pay.js', '/js/pay.js', '/m/observations.js', '/m/event.js', '/m/selfie.js', '/m/duties.js', '/js/observations.js', '/m/calendar.js', '/js/calendar.js', '/js/students.js', '/js/skills.js', '/js/parse-students.js', '/js/theme.js', '/js/theme-init.js', '/m/icon-192.png'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {
