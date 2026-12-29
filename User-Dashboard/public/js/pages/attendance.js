@@ -89,7 +89,7 @@ export async function render(el, c) {
     columns: [
       { key: 'date', label: 'Date', render: (r) => fmtDate(r.date) },
       { key: 'full_name', label: 'Name', render: (r) => html`<a href="#/employees/${r.employee_id}">${r.full_name}</a><br><span class="muted small">${r.code}</span>` },
-      { key: 'status', label: 'Status', render: (r) => html`${badge(r.status)}${r.corrected ? html` <span class="tag" title="Corrected by an admin">corrected</span>` : ''}${r.external ? html` <span class="tag">External</span>` : ''}${sessionLines(r)}` },
+      { key: 'status', label: 'Status', render: (r) => html`${badge(r.status)}${r.corrected ? html` <span class="tag" title="Corrected by an admin">corrected</span>` : ''}${r.external ? html` <span class="tag">External</span>` : ''}${sessionLines(r)}${r.absence ? html`<div class="day-note"><b>Cannot come:</b> ${r.absence}</div>` : ''}${r.notes.map((n) => html`<div class="day-note"><b>Taught:</b> ${n}</div>`)}` },
       { key: 'check_in_at', label: 'Check-in', render: (r) => html`<span>${fmtTime(r.check_in_at)}</span>${selfieCell(r, ['check_in', 'event_start'])}` },
       { key: 'check_out_at', label: 'Check-out', render: (r) => html`<span class="${r.open ? 'text-green' : ''}">${r.open ? 'Checked in' : fmtTime(r.check_out_at)}</span>${selfieCell(r, ['check_out', 'event_end'])}` },
       { key: 'check_in_location_name', label: 'Where', render: (r) => where(r) },

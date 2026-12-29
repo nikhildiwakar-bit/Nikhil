@@ -1,6 +1,7 @@
 'use strict';
 const { buildDays, todayLocal, orgInfo, shiftFor, graceFor } = require('../services/roster');
 const tt = require('../services/timetable');
+const { absenceOn } = require('../services/daynotes');
 const { summarise } = require('../services/reports');
 const { addDays, isoWeekday, monthBounds, toLocal, hhmmToMin } = require('../time');
 
@@ -86,7 +87,10 @@ module.exports = function dashboardRoutes(api, ctx) {
         const n = sessions.find((x) => !x.optional && (x.state === 'now' || x.state === 'next'));
         if (!n) state = 'absent'; else { next = hhmmToMin(n.start_time); state = nowMin <= next + s.grace_minutes ? 'due' : 'missing'; }
       }
-      return { id: e.id, full_name: e.full_name, next_start: next, sessions: sessions && sessions.filter((x) => x.start_time).map((x) => ({ start: hhmmToMin(x.start_time), end: hhmmToMin(x.end_time), location_name: x.location_name, state: x.state })),
+      // Said so themselves, and has not checked in since.
+      const absence = ['due', 'missing', 'absent'].includes(state) ? absenceOn(db, e.id, today)?.reason || null : null;
+      if (absence) state = 'cannot';
+      return { id: e.id, absence, full_name: e.full_name, next_start: next, sessions: sessions && sessions.filter((x) => x.start_time).map((x) => ({ start: hhmmToMin(x.start_time), end: hhmmToMin(x.end_time), location_name: x.location_name, state: x.state })),
         visits: sessions && sessions.filter((x) => x.check_in_at).map((x) => ({ in: minutesOf(x.check_in_at), out: minutesOf(x.check_out_at), late: x.late_minutes > 0 })), state, shift_start: start, shift_end: end, event_name: r?.event_name || (r?.external ? `External: ${r.external}` : null),
         in_min: r ? minutesOf(r.check_in_at) : null, out_min: r ? minutesOf(r.check_out_at) : null,
         late_minutes: r?.late_minutes || 0, worked_minutes: r?.worked_minutes || 0, location_name: r?.check_in_location_name || null };

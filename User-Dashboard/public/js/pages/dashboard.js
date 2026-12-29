@@ -14,6 +14,7 @@ const STATE = {
   done: (r) => html`<span class="badge badge--grey">${hhmm(r.in_min)} to ${hhmm(r.out_min)}</span>`,
   due: (r) => html`<span class="badge badge--grey">${(r.next_start ?? r.shift_start) == null ? 'Not in yet' : `Due ${hhmm(r.next_start ?? r.shift_start)}`}</span>`,
   missing: () => html`<span class="badge badge--red">Not in yet</span>`,
+  cannot: (r) => html`<span class="badge badge--red">Cannot come</span><small class="muted">${r.absence}</small>`,
   absent: () => badge('absent'), on_event: () => badge('on_event', 'At event'),
   half_day: () => badge('half_day'), present: () => badge('present'),
   off: () => html`<span class="muted small">Day off</span>`,
@@ -27,6 +28,7 @@ function summary(d) {
   const names = (list) => (list.length <= 2 ? list.map((r) => r.full_name.split(' ')[0]).join(' and ') : `${list.length} coaches`);
   const parts = [`${d.kpis.present} of ${d.roster.length} coaches have checked in.`];
   const missing = n('missing'); const away = n('on_event'); const due = n('due');
+  const cannot = n('cannot'); if (cannot.length) parts.push(`${names(cannot)} cannot come today.`);
   if (missing.length) parts.push(`${names(missing)} ${missing.length === 1 ? 'is' : 'are'} past start time and not in.`);
   if (away.length) parts.push(`${names(away)} ${away.length === 1 ? 'is' : 'are'} away at an event.`);
   if (due.length) parts.push(`${names(due)} still to start.`);
@@ -67,7 +69,9 @@ function register(g) {
 
 function waiting(d, c) {
   const overdue = (d.posts || []).filter((p) => p.overdue).length;
+  const cannot = d.roster.filter((r) => r.state === 'cannot').length;
   const items = [
+    cannot && [cannot, `${cannot === 1 ? 'coach' : 'coaches'} cannot come today`, `#/attendance${qs({ from: d.today, to: d.today, status: 'absent' })}`],
     c.can('audit.view') && d.refused_24h && [d.refused_24h, `refused ${d.refused_24h === 1 ? 'check-in' : 'check-ins'} in the last 24 hours`, '#/audit?q=refused'],
     overdue && [overdue, `${overdue === 1 ? 'post is' : 'posts are'} past the planned date`, '#/social?status=overdue'],
     d.event_todo?.overdue.length && [d.event_todo.overdue.length, `event${d.event_todo.overdue.length === 1 ? ' has' : 's have'} money past its deadline`, d.event_todo.overdue.length === 1 ? `#/events/${d.event_todo.overdue[0]}?show=returns` : '#/events?money=overdue'],

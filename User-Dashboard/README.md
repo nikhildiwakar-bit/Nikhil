@@ -37,7 +37,7 @@ history. **Placeholders to replace:** each person's email and contact
 number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 96 tests: go-live, backup, rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
+npm test                 # 99 tests: go-live, backup, rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie
@@ -91,6 +91,9 @@ Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks th
   switch: the phone asks for permission once, at the first tap after sign-in. They need HTTPS on phones, internet on the server, and the server running at that
   time. Set `PUSH_CONTACT=mailto:you@yourdomain` when live (iPhone's service may refuse the placeholder).
   Tested in a browser and against Google's push service, not yet on a real phone.
+* **I cannot come today**: on the phone's Home, with a one-line reason. Admins get a notification (without the reason) and see it on the dashboard and under Attendance;
+  check-in reminders stop. The day still counts as absent. Checking in after all takes it back.
+* **At check-out** the phone says how many students have no P or A yet, and afterwards asks for one optional line about what was taught, shown under Attendance.
 * **Selfie at every check-in and check-out** (regular, external, and at the start and end of event duty). It is taken with the live front camera,
   stored with the attendance and shown to admins under Attendance. The app does not compare faces: an admin looks at the picture. The camera needs HTTPS (or `localhost`).
   Daily automatic copies leave selfies out; the copy downloaded under Settings has them.

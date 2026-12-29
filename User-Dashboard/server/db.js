@@ -529,6 +529,15 @@ const MIGRATIONS = [
     addColumn(db, 'observations', 'player_level', "TEXT CHECK (player_level IN ('beginner','intermediate','advanced','mixed'))");
     db.exec("UPDATE student_skills SET skill = 'beginner', level = NULL WHERE level = 'beginner'");
   },
+  // 25: "I cannot come today" with the reason, and one line about what was taught in a session.
+  `CREATE TABLE IF NOT EXISTS day_absences (
+     employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE, work_date TEXT NOT NULL,
+     reason TEXT NOT NULL CHECK (length(reason) BETWEEN 3 AND 200), created_at TEXT NOT NULL, PRIMARY KEY (employee_id, work_date)
+   );
+   CREATE TABLE IF NOT EXISTS session_notes (
+     employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE, work_date TEXT NOT NULL, out_at TEXT NOT NULL,
+     body TEXT NOT NULL CHECK (length(body) BETWEEN 2 AND 200), PRIMARY KEY (employee_id, out_at)
+   );`,
 ];
 
 function addColumn(db, table, name, type) {

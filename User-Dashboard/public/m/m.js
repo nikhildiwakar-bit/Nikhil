@@ -166,13 +166,14 @@ async function pageToday(el) {
   const done = r && r.check_out_at;
   // With a timetable the server says whether a session can be started now; there can be several a day.
   const ses = t.sessions || null; const next = ses?.find((s) => s.state === 'now' || s.state === 'next');
-  const action = t.month_locked && !t.open ? null : trip ? null : t.open ? 'check-out' : ses ? (t.can_check_in ? 'check-in' : null) : done || r ? null : 'check-in';
-  const ext = !t.month_locked && t.external.can && t.allow_self_checkin; const awayNow = t.external.now; // external duty: any place
+  const action = (t.month_locked && !t.open) || t.absence ? null : trip ? null : t.open ? 'check-out' : ses ? (t.can_check_in ? 'check-in' : null) : done || r ? null : 'check-in';
+  const ext = !t.month_locked && !t.absence && t.external.can && t.allow_self_checkin; const awayNow = t.external.now; // external duty: any place
   const locNames = t.locations.map((l) => l.name).join(', ');
 
   const statusText = trip ? html`<strong>On event duty</strong><span>${trip.event_name}${trip.venue ? `, ${trip.venue}` : ''} · since ${fmtDate(trip.start_date)}</span>`
     : t.month_locked && !t.open ? html`<strong>${fmtMonth(t.today.slice(0, 7))} is locked</strong><span>Check-in opens again next month.</span>`
     : t.open ? html`<strong>Checked in at ${fmtTime(r.check_in_at)}</strong><span>${awayNow ? `External: ${awayNow} · ` : ''}<span data-elapsed></span> so far${r.late_minutes ? ` · ${fmtMinutes(r.late_minutes)} late` : ''}</span>`
+    : t.absence ? html`<strong>Not coming today</strong><span>${t.absence}</span>`
     : ses && next && !(r && r.corrected) ? html`<strong>${next.state === 'now' ? 'Session has started' : `Next session at ${next.start_time}`}</strong><span>${next.location_name}${next.state === 'now' ? `, since ${next.start_time}` : ''}${t.opens_at ? `. Check-in opens at ${t.opens_at}.` : ''}</span>`
     : ses && !ses.length && !r ? html`<strong>No session today</strong><span>Teaching an extra one? You can still check in at your ground.</span>`
     : ses && !r ? html`<strong>No check-in today</strong><span>Your sessions are over. Ask your admin if this is wrong.</span>`
@@ -192,6 +193,7 @@ async function pageToday(el) {
       ${action || ext ? t.allow_self_checkin ? html`<button class="t-punch t-punch--${action || 'check-in'}" data-punch type="button" ${action ? '' : 'hidden'}>${action === 'check-out' ? 'Check out' : 'Check in'}</button>` : html`<p class="t-note">Self check-in is turned off. An admin records attendance.</p>` : ''}
       ${action || ext ? html`<div class="t-geo" data-geo ${action ? '' : 'hidden'}><i aria-hidden="true"></i><div><strong data-geo-title>Finding your location…</strong><span data-geo-sub>${t.require_location ? `You must be at ${locNames || 'your ground'}.` : 'Location is recorded but not required.'}</span></div>
         <button data-refresh type="button">Refresh</button></div>` : ''}
+      ${t.absence && !t.open && !trip ? html`<button class="t-quiet" data-can type="button">I can come, undo this</button>` : t.can_say_absent && !t.absence ? html`<button class="t-quiet" data-cannot type="button">I cannot come today</button>` : ''}
     </section>
     <div data-news aria-live="polite">${newsList(t.news)}</div>`);
 
@@ -215,8 +217,10 @@ async function pageToday(el) {
   const external = () => !!awayNow || $('[name=att-mode]:checked', el)?.value === 'external';
   if (t.opens_at) app.timers.push(setInterval(() => { if (clock.textContent >= t.opens_at && !external() && !document.querySelector('.modal-backdrop')) route(); }, 15000));
   el.addEventListener('click', async (e) => {
-    const en = e.target.closest('[data-trip-end]');
+    const en = e.target.closest('[data-trip-end]'); const can = e.target.closest('[data-can]');
+    if (e.target.closest('[data-cannot]')) return cannotCome();
     try {
+      if (can) { await busy(can, 'Saving…', () => api.del('/attendance/absence')); toast('You are coming today.'); route(); }
       if (en) { const selfie = await takeSelfie('check out'); if (!selfie) return; await busy(en, 'Saving…', () => api.post('/trips/end', { selfie })); toast('Checked out. Event duty ended.'); route(); }
     } catch (err) { toast(err.message, 'error'); }
   });
@@ -264,6 +268,7 @@ async function pageToday(el) {
     const label = action === 'check-out' ? 'Checking out…' : 'Checking in…';
     const away = external(); const place = away && !awayNow ? $('#ext-place', el).value.trim() : '';
     if (away && !awayNow && place.length < 3) { $('[data-place-err]', el).textContent = 'Type the tournament or place, at least 3 letters.'; $('#ext-place', el).focus(); return; }
+    if (action === 'check-out' && t.unmarked_students && !(await studentsFirst(t.unmarked_students))) return;
     const selfie = await takeSelfie(action === 'check-out' ? 'check out' : 'check in'); if (!selfie) return;
     try {
       const res = await busy(punch, label, async () => {
@@ -278,9 +283,9 @@ async function pageToday(el) {
         }
         return api.post(`/attendance/${action || 'check-in'}`, away && !awayNow ? { ...body, selfie, mode: 'external', place } : { ...body, selfie });
       });
-      resultSheet(true, action === 'check-out' ? 'Checked out' : 'Checked in',
-        res.external ? `${fmtTime(res.check_in_at)} · External: ${res.external}` : action === 'check-in' ? `${fmtTime(res.check_in_at)}${res.late_minutes ? ` · ${fmtMinutes(res.late_minutes)} late` : ' · on time'}${res.check_in_distance_m != null ? ` · ${fmtDist(res.check_in_distance_m)} from the centre` : ''}`
-          : `${fmtTime(res.check_out_at)} · worked ${fmtMinutes(res.worked_minutes)} · ${STATUS_LABEL[res.status]}`);
+      if (action === 'check-out') noteSheet(`${fmtTime(res.check_out_at)} · worked ${fmtMinutes(res.worked_minutes)} · ${STATUS_LABEL[res.status]}`);
+      else resultSheet(true, 'Checked in',
+        res.external ? `${fmtTime(res.check_in_at)} · External: ${res.external}` : `${fmtTime(res.check_in_at)}${res.late_minutes ? ` · ${fmtMinutes(res.late_minutes)} late` : ' · on time'}${res.check_in_distance_m != null ? ` · ${fmtDist(res.check_in_distance_m)} from the centre` : ''}`);
       route();
     } catch (err) { resultSheet(false, action === 'check-out' ? 'Could not check out' : 'Could not check in', err.message); }
   });
@@ -299,6 +304,32 @@ function resultSheet(ok, title, text) {
   const close = m.el.querySelector('.modal__foot [data-close]');
   if (close) { close.textContent = 'Done'; close.classList.add('btn--primary'); }
   if (ok && navigator.vibrate) navigator.vibrate(60);
+}
+
+// Checked out: the result, and one optional line about the session.
+function noteSheet(text) {
+  const m = modal({ title: 'Checked out', submitLabel: 'Save', closeLabel: 'Skip', busyLabel: 'Saving…', body: html`<div class="m-result m-result--ok"><span class="m-result__icon" aria-hidden="true">✓</span><p>${text}</p></div>
+      ${field({ name: 'note', label: 'What did you teach today?', maxLength: 200, placeholder: 'Forehand throws and a short match' })}`,
+    onSubmit: async (form) => { const { note } = formValues(form); if (!note.trim()) throw Object.assign(new Error('Write one line, or tap Skip.'), { fields: { note: 'Write one line, or tap Skip.' } }); await api.put('/attendance/session-note', { note }); toast('Saved.'); } });
+  m.el.classList.add('m-sheet');
+  if (navigator.vibrate) navigator.vibrate(60);
+}
+
+// Some students have no P or A yet. true: check out anyway. Otherwise the coach goes to the list or stays here.
+function studentsFirst(n) {
+  return new Promise((resolve) => {
+    let go = false;
+    const m = modal({ title: 'Student attendance is not done', closeLabel: 'Cancel', body: html`<p>${n} student${n === 1 ? ' has' : 's have'} no P or A for today.</p><div class="m-actions"><button class="btn btn--primary btn--block" type="button" data-mark-now>Mark students now</button><button class="btn btn--block" type="button" data-anyway>Check out without it</button></div>` });
+    m.el.classList.add('m-sheet');
+    const gone = new MutationObserver(() => { if (m.el.isConnected) return; gone.disconnect(); resolve(go); }); gone.observe(document.body, { childList: true });
+    m.el.addEventListener('click', (e) => { if (e.target.closest('[data-mark-now]')) { m.close(true); location.hash = 'students'; } if (e.target.closest('[data-anyway]')) { go = true; m.close(true); } });
+  });
+}
+
+function cannotCome() {
+  const m = modal({ title: 'I cannot come today', submitLabel: 'Tell the admins', busyLabel: 'Sending…', body: field({ name: 'reason', label: 'Reason', required: true, maxLength: 200, placeholder: 'I have a fever' }),
+    onSubmit: async (form) => { const r = await api.post('/attendance/absence', formValues(form)); toast(r.told ? 'Your admins were notified.' : 'Saved. Your admins will see it on their dashboard.'); route(); } });
+  m.el.classList.add('m-sheet');
 }
 
 // ---------- My events, my timetable (opened from Me) ----------

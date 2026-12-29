@@ -2,7 +2,7 @@
 const { tx, nowIso } = require('../db');
 const { validate, HttpError } = require('../validate');
 const rules = require('../rules');
-const { localToUtcMs, hhmmToMin, isValidDate, addDays } = require('../time');
+const { localToUtcMs, hhmmToMin, isValidDate, isoWeekday, addDays } = require('../time');
 const { buildDays, todayLocal, shiftFor, graceFor } = require('../services/roster');
 const geo = require('../geo');
 const trips = require('../services/trips');
@@ -13,6 +13,9 @@ const MAX_OPEN_HOURS = 20; // an open session older than this can only be closed
 
 const selfies = require('../services/selfies');
 const news = require('../services/news');
+const dayNotes = require('../services/daynotes');
+const { orgInfo } = require('../services/roster');
+const { sendToUser } = require('../services/reminders');
 module.exports = function attendanceRoutes(api, ctx) {
   const { db, can } = ctx;
 
@@ -105,7 +108,7 @@ module.exports = function attendanceRoutes(api, ctx) {
       db.prepare(`INSERT INTO attendance_visits (attendance_id, location_id, start_time, end_time, check_in_at, status, late_minutes, check_in_lat, check_in_lng, check_in_accuracy_m, check_in_distance_m) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(rec.id, slot?.location_id ?? where.location_id ?? null, visit.start_time, visit.end_time, at, ev.status, ev.late_minutes, where.lat ?? null, where.lng ?? null, where.accuracy ?? null, where.distance ?? null);
       syncDay(rec, slots, nowMs, tz);
-      selfies.save(ctx, req, 'check_in', today);
+      selfies.save(ctx, req, 'check_in', today); dayNotes.clearAbsence(db, e.id, today);
       ctx.audit(req, 'check_in', 'attendance', rec.id, null, { employee_id: e.id, work_date: today, check_in_at: at, late_minutes: ev.late_minutes, session: slot ? `${slot.start_time} to ${slot.end_time}` : 'extra',
         location: where.location_name || slot?.location_name || null, distance_m: where.distance ?? null, accuracy_m: where.accuracy ?? null });
       return { ...day(), check_in_at: at, late_minutes: ev.late_minutes, check_in_distance_m: where.distance ?? null };
@@ -134,7 +137,7 @@ module.exports = function attendanceRoutes(api, ctx) {
       db.prepare(`INSERT INTO attendance_visits (attendance_id, external, check_in_at, status, check_in_lat, check_in_lng, check_in_accuracy_m) VALUES (?, ?, ?, 'present', ?, ?, ?)`)
         .run(rec.id, place, at, where.lat ?? null, where.lng ?? null, where.accuracy ?? null);
       syncDay(rec, slotsFor(e, today) || [], nowMs, org.timezone);
-      selfies.save(ctx, req, 'check_in', today);
+      selfies.save(ctx, req, 'check_in', today); dayNotes.clearAbsence(db, e.id, today);
       ctx.audit(req, 'check_in', 'attendance', rec.id, null, { employee_id: e.id, work_date: today, check_in_at: at, external: place, latitude: where.lat ?? null, longitude: where.lng ?? null, accuracy_m: where.accuracy ?? null });
       return { ...day(), check_in_at: at, late_minutes: 0, check_in_distance_m: null, external: place };
     });
@@ -160,6 +163,50 @@ module.exports = function attendanceRoutes(api, ctx) {
       return { ...db.prepare('SELECT * FROM attendance WHERE id = ?').get(open.id), check_in_at: v.check_in_at, status: ev.status, worked_minutes: ev.worked_minutes };
     });
   }
+
+  // The session or shift a coach can still say "I cannot come" to today; null when there is none.
+  function stillToCome(e, today) {
+    const org = ctx.org();
+    if (openSession(e.id) || trips.openTrip(db, e.id) || isLocked(db, today) || today < e.joining_date || e.status === 'inactive') return null;
+    const rec = db.prepare('SELECT * FROM attendance WHERE employee_id = ? AND work_date = ?').get(e.id, today); const slots = slotsFor(e, today);
+    if (slots) { const p = sessionPlan(e, slots, today, rec, ctx.now(), org.timezone); return p.blocked ? null : p.waiting.find((s) => !s.optional) || null; }
+    const shift = shiftFor(db, e, org);
+    return !rec && shift && orgInfo(ctx).workingDays.includes(isoWeekday(today)) ? shift : null;
+  }
+
+  api.post('/attendance/absence', can('attendance.self'), async (req, res, next) => {
+    try {
+      const e = myEmployee(req); const today = todayLocal(ctx);
+      const { reason } = validate(req.body, { reason: { type: 'string', required: true, min: 3, max: 200, label: 'Reason' } });
+      const s = stillToCome(e, today);
+      if (!s) throw new HttpError(409, 'You have no session left today.');
+      if (dayNotes.absenceOn(db, e.id, today)) throw new HttpError(409, 'Your admins already know that you cannot come today.');
+      tx(db, () => {
+        db.prepare('INSERT INTO day_absences (employee_id, work_date, reason, created_at) VALUES (?, ?, ?, ?)').run(e.id, today, reason, new Date(ctx.now()).toISOString());
+        ctx.audit(req, 'cannot_come', 'attendance', null, null, { employee_id: e.id, work_date: today });
+      });
+      // The reason can be private, so the notification does not show it.
+      const admins = db.prepare(`SELECT u.id FROM users u WHERE u.active = 1 AND u.id <> ? AND (u.role = 'super_admin' OR EXISTS (SELECT 1 FROM role_permissions p WHERE p.role = u.role AND p.permission = 'attendance.view_all'))`).all(req.user.id);
+      const told = await Promise.all(admins.map((u) => sendToUser(ctx, u.id, { ttl: 43200, kind: `absence-${e.id}-${today}`, url: `/#/attendance?from=${today}&to=${today}&status=absent`, title: `${e.full_name} cannot come today`, body: `Session ${s.start_time} to ${s.end_time}${s.location_name ? `, ${s.location_name}` : ''}. Tap to read the reason.` }).catch(() => 0)));
+      res.status(201).json({ ok: true, told: told.filter(Boolean).length });
+    } catch (err) { next(err); }
+  });
+  api.delete('/attendance/absence', can('attendance.self'), (req, res) => {
+    const e = myEmployee(req); const today = todayLocal(ctx); assertOpen(db, today);
+    if (dayNotes.clearAbsence(db, e.id, today)) ctx.audit(req, 'can_come', 'attendance', null, null, { employee_id: e.id, work_date: today });
+    res.json({ ok: true });
+  });
+
+  // One line about the session just finished. Sent again it replaces the line; empty takes it away.
+  api.put('/attendance/session-note', can('attendance.self'), (req, res) => {
+    const e = myEmployee(req); const { note } = validate(req.body, { note: { type: 'string', min: 2, max: 200, label: 'What did you teach' } });
+    const last = dayNotes.lastSession(db, e.id, new Date(ctx.now() - 12 * 3600000).toISOString());
+    if (!last) throw new HttpError(409, 'Check out first, then write what you taught.');
+    assertOpen(db, last.work_date);
+    if (note) db.prepare('INSERT INTO session_notes (employee_id, work_date, out_at, body) VALUES (?, ?, ?, ?) ON CONFLICT(employee_id, out_at) DO UPDATE SET body = excluded.body').run(e.id, last.work_date, last.out_at, note);
+    else db.prepare('DELETE FROM session_notes WHERE employee_id = ? AND out_at = ?').run(e.id, last.out_at);
+    res.json({ ok: true });
+  });
 
   // ---------- Self check-in / check-out (server clock only) ----------
   api.get('/attendance/me/today', can('attendance.self'), (req, res) => {
@@ -191,7 +238,8 @@ module.exports = function attendanceRoutes(api, ctx) {
       allow_self_checkin: !!org.allow_self_checkin, require_location: !!org.require_location, max_accuracy_m: org.max_accuracy_m,
       locations: locs, trip: trips.openTrip(db, e.id) || null, events_to_start: trips.startableEvents(db, e.id, today),
       events_upcoming: trips.upcomingEvents(db, e.id, today), employee: { code: e.code, full_name: e.full_name }, server_time: new Date(ctx.now()).toISOString(), month_locked: isLocked(db, today),
-      new_lock: news.newLock(ctx, e.id), news: news.newsFor(ctx, e.id, req.perms, today), new_observations: req.perms.has('observations.own') ? ctx.newObservations(e.id) : [], events_to_fill: ctx.eventsToFill(e.id), duties: ctx.dutiesOf(e.id).filter((d) => !d.done_at), external, ...session });
+      new_lock: news.newLock(ctx, e.id), news: news.newsFor(ctx, e.id, req.perms, today), new_observations: req.perms.has('observations.own') ? ctx.newObservations(e.id) : [], absence: dayNotes.absenceOn(db, e.id, today)?.reason || null, can_say_absent: !!stillToCome(e, today), unmarked_students: open && req.perms.has('students.own') ? dayNotes.unmarked(db, e.id, open.work_date) : 0,
+      events_to_fill: ctx.eventsToFill(e.id), duties: ctx.dutiesOf(e.id).filter((d) => !d.done_at), external, ...session });
   });
 
   api.post('/attendance/check-in', can('attendance.self'), selfies.needSelfie, (req, res) => {
@@ -227,7 +275,7 @@ module.exports = function attendanceRoutes(api, ctx) {
         .run(e.id, workDate, shift ? shift.id : null, at, ev.status, ev.late_minutes,
           where.location_id ?? null, where.lat ?? null, where.lng ?? null, where.accuracy ?? null, where.distance ?? null, nowIso(), nowIso());
       const row = db.prepare('SELECT * FROM attendance WHERE id = ?').get(r.lastInsertRowid);
-      selfies.save(ctx, req, 'check_in', workDate);
+      selfies.save(ctx, req, 'check_in', workDate); dayNotes.clearAbsence(db, e.id, workDate);
       ctx.audit(req, 'check_in', 'attendance', row.id, null, { employee_id: e.id, work_date: workDate, check_in_at: at, late_minutes: ev.late_minutes,
         location: where.location_name || null, distance_m: where.distance ?? null, accuracy_m: where.accuracy ?? null });
       return row;
@@ -295,7 +343,7 @@ module.exports = function attendanceRoutes(api, ctx) {
       rows = rows.filter((r) => r.full_name.toLowerCase().includes(q) || r.code.toLowerCase().includes(q));
     }
     rows.sort((a, b) => (b.date.localeCompare(a.date)) || a.code.localeCompare(b.code));
-    res.json({ from, to, rows: selfies.attach(db, rows, from, to) });
+    res.json({ from, to, rows: dayNotes.attach(db, selfies.attach(db, rows, from, to), from, to) });
   });
 
   // One selfie: for admins who see attendance, and for the coach in it.

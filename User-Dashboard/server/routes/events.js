@@ -7,6 +7,7 @@ const { needSelfie, save: saveSelfie } = require('../services/selfies');
 const { addDays } = require('../time');
 const { assertOpen } = require('../services/locks');
 const plans = require('../services/eventplan');
+const dayNotes = require('../services/daynotes');
 
 module.exports = function eventRoutes(api, ctx) {
   const { db, can } = ctx;
@@ -141,7 +142,7 @@ module.exports = function eventRoutes(api, ctx) {
       const r = db.prepare("INSERT INTO event_trips (event_id, employee_id, start_date, start_at, source, created_at) VALUES (?, ?, ?, ?, 'self', ?)")
         .run(ev.id, empId, today, new Date(ctx.now()).toISOString(), nowIso());
       db.prepare("INSERT INTO event_replies (event_id, employee_id, going, at) VALUES (?, ?, 1, ?) ON CONFLICT (event_id, employee_id) DO UPDATE SET going = 1").run(ev.id, empId, new Date(ctx.now()).toISOString());
-      saveSelfie(ctx, req, 'event_start', today);
+      dayNotes.clearAbsence(db, empId, today); saveSelfie(ctx, req, 'event_start', today);
       ctx.audit(req, 'event_start', 'event_trip', Number(r.lastInsertRowid), null, { employee_id: empId, event_id: ev.id, start_date: today });
       return Number(r.lastInsertRowid);
     });

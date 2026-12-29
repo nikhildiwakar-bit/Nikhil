@@ -158,3 +158,4 @@ button.m-chip { font: inherit; font-size: 13.5px; cursor: pointer; }
 .m-duty.is-opened { box-shadow: inset 3px 0 var(--logo-amber); padding-left: 12px; }
 .t-logo { padding: calc(16px + env(safe-area-inset-top)) 2px 0; } .t-logo .logo-plate { max-width: 230px; } .t-logo + .t-top { padding-top: 14px; }
 .t-board + [data-news] { margin-top: 14px; }
+.t-quiet { display: block; width: 100%; min-height: 48px; margin-top: 4px; border: 0; background: none; color: #dbe3f8; font: inherit; font-size: 15px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; } .t-quiet:focus-visible { outline: 2px solid #fff; outline-offset: -4px; border-radius: 6px; }

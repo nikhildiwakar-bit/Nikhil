@@ -4,6 +4,7 @@
 // 5 minutes before the end, and once 10 minutes after the end if still checked in.
 const { shiftFor, graceFor, orgInfo, todayLocal } = require('./roster');
 const tt = require('./timetable');
+const { absenceOn, unmarked } = require('./daynotes');
 const { addDays, isoWeekday, hhmmToMin, localToUtcMs } = require('../time');
 
 const MIN = 60000;
@@ -34,15 +35,16 @@ function dueReminders(ctx) {
       const visit = db.prepare('SELECT * FROM attendance_visits WHERE attendance_id = ? AND check_out_at IS NULL').get(open.id);
       const s = visit ? (visit.end_time && visit) : open.shift_id ? db.prepare('SELECT * FROM shifts WHERE id = ?').get(open.shift_id) : tt.dayShift(tt.slotsOn(plan, open.work_date), 10);
       if (!s) continue;
+      const left = unmarked(db, e.id, open.work_date);
       const slot = visit ? visit.start_time : ''; const what = visit ? 'session' : 'shift';
       const end = localToUtcMs(open.work_date, hhmmToMin(s.end_time) + (s.end_time <= s.start_time ? 1440 : 0), tz);
-      add(e, open.work_date, 'out_soon', end - LEAD * MIN, end, 'Check out soon', `Your ${what} ends at ${s.end_time}. Check out before you leave the ground.`, slot);
+      add(e, open.work_date, 'out_soon', end - LEAD * MIN, end, 'Check out soon', `Your ${what} ends at ${s.end_time}. Check out before you leave the ground.${left ? ` ${left} student${left === 1 ? ' has' : 's have'} no P or A yet.` : ''}`, slot);
       add(e, open.work_date, 'out_forgot', end + FORGOT_OUT * MIN, end + (FORGOT_OUT + LATE_WINDOW) * MIN, 'You have not checked out', `Your ${what} ended at ${s.end_time}. Check out now if you are still at the ground.`, slot);
       continue;
     }
     const todays = tt.slotsOn(plan, today);
     if (todays) {
-      if (today < e.joining_date || db.prepare('SELECT 1 FROM event_trips WHERE employee_id = ? AND start_date <= ? AND end_date >= ?').get(e.id, today, today)) continue;
+      if (today < e.joining_date || absenceOn(db, e.id, today) || db.prepare('SELECT 1 FROM event_trips WHERE employee_id = ? AND start_date <= ? AND end_date >= ?').get(e.id, today, today)) continue;
       const rec = db.prepare('SELECT * FROM attendance WHERE employee_id = ? AND work_date = ?').get(e.id, today);
       const visits = rec ? tt.visitsOf(db, rec.id) : [];
       if (rec && (rec.corrected || !visits.length)) continue; // on leave, or recorded by an admin
@@ -59,7 +61,7 @@ function dueReminders(ctx) {
     if (!s) continue;
     // Yesterday covers a shift just before midnight, tomorrow one just after it.
     for (const date of [addDays(today, -1), today, addDays(today, 1)]) {
-      if (!workingDays.includes(isoWeekday(date)) || date < e.joining_date) continue;
+      if (!workingDays.includes(isoWeekday(date)) || date < e.joining_date || absenceOn(db, e.id, date)) continue;
       if (db.prepare('SELECT 1 FROM attendance WHERE employee_id = ? AND work_date = ?').get(e.id, date)) continue; // done, on leave or corrected
       if (db.prepare('SELECT 1 FROM event_trips WHERE employee_id = ? AND start_date <= ? AND end_date >= ?').get(e.id, date, date)) continue;
       const start = localToUtcMs(date, hhmmToMin(s.start_time), tz);
