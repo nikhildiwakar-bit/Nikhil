@@ -63,3 +63,15 @@ test('haversine distance and geofence decision', () => {
   assert.equal(geo.checkGeofence({ lat: 21.17024, lng: 72.831062, accuracy: 5 }, [], 100).ok, false);
   assert.match(geo.readPosition({}).error, /location is needed/);
 });
+
+test('reports list every coach: no session, not in yet, absent once the day is over', async () => {
+  const { makeSystem } = require('./helpers'); const s = await makeSystem(); const a = await s.addEmployee('C1'); const b = await s.addEmployee('C2'); await s.addEmployee('C3', null, { joining_date: '2026-12-20' });
+  const slot = (id, day) => s.db.prepare("INSERT INTO timetable (employee_id, weekday, location_id, start_time, end_time, valid_from, created_at) VALUES (?, ?, ?, '16:30', '18:30', '2026-12-01', 'x')").run(id, day, s.office);
+  slot(a.id, 1); slot(b.id, 2); // 14-Dec-2026 is a Monday
+  const report = async (type) => (await s.admin.get(`/api/reports/${type}`).expect(200)).body; const states = (r) => r.rows.map((x) => [x.code, x.status]);
+  s.at('2026-12-14T06:00:00Z'); let r = await report('daily'); assert.deepEqual(states(r), [['C1', 'waiting'], ['C2', 'no_session']]); assert.deepEqual([r.summary.absent, r.summary.attendance_pct], [0, null]);
+  s.at('2026-12-14T13:01:00Z'); r = await report('daily'); assert.deepEqual(states(r), [['C1', 'absent'], ['C2', 'no_session']]); assert.deepEqual([r.summary.absent, r.summary.attendance_pct], [1, 0]);
+  assert.deepEqual(states((await s.admin.get(`/api/reports/daily?location_id=${s.office}`).expect(200)).body), [['C1', 'absent']]); assert.equal((await s.admin.get('/api/reports/daily?date=2026-12-16').expect(200)).body.rows.length, 0);
+  for (const type of ['weekly', 'hours']) { const rows = (await report(type)).rows; assert.ok(rows.some((x) => x.code === 'C2'), type); }
+  await s.admin.get('/api/reports/daily/export?format=pdf').expect(200);
+});

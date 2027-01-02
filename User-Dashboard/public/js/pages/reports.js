@@ -7,7 +7,7 @@ function cell(col, row) {
   const v = row[col.key];
   switch (col.type) {
     case 'date': return fmtDate(v);
-    case 'time': return col.key === 'check_out_at' && row.open ? html`<span class="text-green">Checked in</span>` : fmtTime(v);
+    case 'time': return col.key === 'check_out_at' && row.open ? html`<span class="text-green">Checked in</span>` : col.key === 'check_out_at' && row.no_checkout && !v ? html`<span class="text-amber">No check-out</span>` : fmtTime(v);
     case 'minutes': return fmtMinutes(v);
     case 'pct': return fmtPct(v);
     case 'status': return badge(v);
@@ -31,7 +31,7 @@ export async function render(el, c) {
         : field({ name: 'department_id', label: 'Department', type: 'select', value: q.department_id, placeholder: 'All departments', options: departments.map((d) => ({ value: d.id, label: d.name })) })}
       ${q.type === 'employee' ? '' : field({ name: 'location_id', label: 'Location', type: 'select', value: q.location_id, placeholder: 'All locations', options: locations.map((l) => ({ value: l.id, label: l.name })) })}
       <button class="btn btn--primary" type="submit">Run report</button>
-      ${c.can('reports.export') ? html`<span class="toolbar-spacer"></span><button type="button" class="btn" data-export="xlsx">Export Excel</button><button type="button" class="btn" data-export="pdf">Export PDF</button>` : ''}
+      ${c.can('reports.export') ? html`<span class="toolbar-spacer"></span><span class="exports"><button type="button" class="btn" data-export="xlsx">Export Excel</button> <button type="button" class="btn" data-export="pdf">Export PDF</button></span>` : ''}
     </form>
     <div data-result class="stack"></div>`);
 
@@ -57,9 +57,10 @@ export async function render(el, c) {
     const searchKeys = ['code', 'full_name', 'department_name'].filter((k) => r.columns.some((col) => col.key === k));
     dataTable($('[data-table]', result), {
       rows: r.rows, noun: 'row', searchKeys, searchPlaceholder: 'Search in this report…',
-      filters: r.columns.some((col) => col.key === 'status') ? [{ key: 'status', label: 'Status', options: [['present', 'Present'], ['half_day', 'Half day'], ['absent', 'Absent'], ['on_event', 'On event duty']].map(([value, label]) => ({ value, label })) }] : [],
+      filters: r.columns.some((col) => col.key === 'status') ? [{ key: 'status', label: 'Status', options: [['present', 'Present'], ['half_day', 'Half day'], ['absent', 'Absent'], ['on_event', 'On event duty'], ['waiting', 'Not in yet'], ['no_session', 'No session']].map(([value, label]) => ({ value, label })) }] : [],
       emptyTitle: 'No data for this period', emptyText: 'Try another date range or department.',
-      columns: r.columns.map((col) => ({ key: col.key, label: col.label, render: (row) => cell(col, row), className: ['int', 'pct', 'minutes'].includes(col.type) ? 'num' : '' })),
+      // External duty and distance take room only when a row has one.
+      columns: r.columns.filter((col) => !['external', 'check_in_distance_m'].includes(col.key) || r.rows.some((x) => x[col.key] != null)).map((col) => ({ key: col.key, label: col.label, render: (row) => cell(col, row), className: ['int', 'pct', 'minutes'].includes(col.type) ? 'num' : '' })),
     });
   }
 

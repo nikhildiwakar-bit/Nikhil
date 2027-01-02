@@ -17,7 +17,7 @@ function correctionDialog(row, onSaved) {
       ${field({ name: 'mode', label: 'Correction', type: 'radio', required: true, value: row.check_in_at ? 'times' : 'times', options: [{ value: 'times', label: 'Set check-in / check-out times' }, { value: 'absent', label: 'Mark absent' }] })}
       <div class="grid-2" data-times>
         ${field({ name: 'check_in', label: 'Check-in', type: 'datetime-local', required: true, value: toLocalInput(row.check_in_at) || `${row.date}T09:00` })}
-        ${field({ name: 'check_out', label: 'Check-out', type: 'datetime-local', value: toLocalInput(row.check_out_at), hint: 'Leave empty to keep the session open.' })}
+        ${field({ name: 'check_out', label: 'Check-out', type: 'datetime-local', value: toLocalInput(row.check_out_at), hint: row.date < todayOrg() ? '' : 'Leave empty to keep the session open.', required: row.date < todayOrg() })}
       </div>
       <div data-ext>${field({ name: 'external', label: 'External tournament or place', value: row.external || '', maxLength: 80, hint: 'Leave empty for a regular day.' })}</div>
       <p class="muted small">Times are in the organization's timezone. Status, late and early minutes are recalculated from the shift rules.</p>
@@ -48,7 +48,7 @@ function correctionDialog(row, onSaved) {
 
 // Each session of a timetable day; only when there is more to say than the in and out columns.
 const sessionLines = (r) => { const l = (r.sessions || []).filter((s) => s.state === 'in' || s.state === 'done' || s.state === 'missed');
-  return l.length > 1 || l.some((s) => s.state === 'missed') ? html`<div class="sess">${l.map((s) => html`<span class="${s.state === 'missed' ? 'text-red' : 'muted'}">${s.location_name || 'Extra session'}: ${s.state === 'missed' ? `missed ${s.start_time} to ${s.end_time}` : `${fmtTime(s.check_in_at)} to ${s.state === 'in' ? 'now' : fmtTime(s.check_out_at)}`}</span>`)}</div>` : ''; };
+  return l.length > 1 || l.some((s) => s.state === 'missed') ? html`<div class="sess">${l.map((s) => html`<span class="${s.state === 'missed' ? 'text-red' : 'muted'}">${s.location_name || 'Extra session'}: ${s.state === 'missed' ? `missed ${s.start_time} to ${s.end_time}` : `${fmtTime(s.check_in_at)}${s.no_checkout ? ', no check-out' : ` to ${s.state === 'in' ? 'now' : fmtTime(s.check_out_at)}`}`}</span>`)}</div>` : ''; };
 
 const KIND = { check_in: 'Check-in', check_out: 'Check-out', event_start: 'Check-in for the event', event_end: 'Check-out from the event' };
 // Under the time they belong to, so the table needs no extra column.
@@ -67,7 +67,7 @@ export async function render(el, c) {
       <div class="range-bar__quick"><button type="button" class="btn btn--sm" data-quick="today">Today</button><button type="button" class="btn btn--sm" data-quick="yesterday">Yesterday</button><button type="button" class="btn btn--sm" data-quick="week">Last 7 days</button></div>
       <button class="btn btn--primary" type="submit">Show</button>
     </form>
-    <p class="muted small">Working days with no record are shown as <strong>Absent</strong>. ${c.can('attendance.correct') ? 'Use Correct to fix a record; every correction needs a reason and is logged.' : ''}</p>
+    <p class="muted small">A session nobody came to is shown as <strong>Absent</strong> once it is over. Coaches without a session on a day are not listed. ${c.can('attendance.correct') ? 'Use Correct to fix a record; every correction needs a reason and is logged.' : ''}</p>
     <section class="card" data-table></section>`);
   const tableEl = $('[data-table]', el);
   const load = () => api.get(`/attendance${qs({ from, to })}`);
@@ -76,8 +76,8 @@ export async function render(el, c) {
     rows: data.rows, noun: 'record', searchKeys: ['code', 'full_name'], searchPlaceholder: 'Search by ID or name…',
     initialSort: { key: 'date', dir: 'desc' },
     filters: [
-      { key: 'status', label: 'Status', options: [{ value: 'came_in', label: 'Checked in (full or half day)' }, ...['present', 'half_day', 'absent', 'on_event'].map((v) => ({ value: v, label: STATUS_LABEL[v] }))], value: q.status || '',
-        match: (r, v) => (v === 'came_in' ? r.status === 'present' || r.status === 'half_day' : r.status === v) },
+      { key: 'status', label: 'Status', options: [{ value: 'came_in', label: 'Checked in (full or half day)' }, { value: 'not_in', label: 'Not in (absent or not yet)' }, { value: 'cannot', label: 'Said they cannot come' }, { value: 'no_checkout', label: 'No check-out' }, ...['present', 'half_day', 'absent', 'waiting', 'on_event'].map((v) => ({ value: v, label: STATUS_LABEL[v] }))], value: q.status || '',
+        match: (r, v) => (v === 'came_in' ? r.status === 'present' || r.status === 'half_day' : v === 'cannot' ? !!r.absence : v === 'no_checkout' ? !!r.no_checkout : v === 'not_in' ? r.status === 'absent' || r.status === 'waiting' : r.status === v) },
       { key: 'location_id', label: 'Location', options: locations.map((l) => ({ value: l.id, label: l.name })), value: q.location_id || '', match: (r, v) => (r.location_ids || [r.location_id]).some((x) => String(x) === v) },
       { key: 'department_id', label: 'Department', options: departments.map((d) => ({ value: d.id, label: d.name })), value: q.department_id || '' },
       { key: 'external', label: 'Type', options: [{ value: 'external', label: 'External' }, { value: 'regular', label: 'Regular' }], value: q.type || '', match: (r, v) => (v === 'external' ? !!r.external : !r.external && !!r.check_in_at) },
@@ -90,7 +90,7 @@ export async function render(el, c) {
       { key: 'full_name', label: 'Name', render: (r) => html`<span class="who">${avatar({ ...r, id: r.employee_id })}<span><a class="strong" href="#/employees/${r.employee_id}">${r.full_name}</a><br><span class="muted small">${r.code}</span></span></span>` },
       { key: 'status', label: 'Status', className: 'att-status', render: (r) => html`${badge(r.status)}${r.corrected ? html` <span class="tag" title="Corrected by an admin">corrected</span>` : ''}${r.external ? html` <span class="tag">External</span>` : ''}${sessionLines(r)}${r.absence ? html`<div class="day-note"><b>Cannot come:</b> ${r.absence}</div>` : ''}${r.notes.map((n) => html`<div class="day-note"><b>Taught:</b> ${n}</div>`)}` },
       { key: 'check_in_at', label: 'Check-in', render: (r) => html`<strong>${fmtTime(r.check_in_at)}</strong>${where(r, 'in')}${selfieCell(r, ['check_in', 'event_start'])}` },
-      { key: 'check_out_at', label: 'Check-out', render: (r) => html`<strong class="${r.open ? 'text-green' : ''}">${r.open ? 'Still in' : fmtTime(r.check_out_at)}</strong>${where(r, 'out')}${selfieCell(r, ['check_out', 'event_end'])}` },
+      { key: 'check_out_at', label: 'Check-out', render: (r) => html`<strong class="${r.open ? 'text-green' : r.no_checkout && !r.check_out_at ? 'text-amber' : ''}">${r.open ? 'Still in' : r.no_checkout && !r.check_out_at ? 'No check-out' : fmtTime(r.check_out_at)}</strong>${where(r, 'out')}${selfieCell(r, ['check_out', 'event_end'])}` },
       { key: 'late_minutes', label: 'Late or early', render: (r) => (r.late_minutes || r.early_minutes ? html`${r.late_minutes ? html`<span class="text-amber nowrap">${r.late_minutes} min late</span>` : ''}${r.late_minutes && r.early_minutes ? html`<br>` : ''}${r.early_minutes ? html`<span class="nowrap">left ${r.early_minutes} min early</span>` : ''}` : '—') },
       { key: 'worked_minutes', label: 'Worked', render: (r) => fmtMinutes(r.worked_minutes) },
       ...(c.can('attendance.correct') ? [{ key: '_a', label: 'Actions', sortable: false, render: (r) => html`<button class="btn btn--sm" data-correct="${r.employee_id}|${r.date}">Correct</button>` }] : []),

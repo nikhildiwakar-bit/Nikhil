@@ -54,7 +54,7 @@ export async function render(el, c) {
         { key: 'date', label: 'Date', render: (r) => fmtDate(r.date) },
         { key: 'status', label: 'Status', render: (r) => html`${badge(r.status)}${r.corrected ? html` <span class="tag" title="Corrected by an admin">corrected</span>` : ''}` },
         { key: 'check_in_at', label: 'Check-in', render: (r) => fmtTime(r.check_in_at) },
-        { key: 'check_out_at', label: 'Check-out', render: (r) => (r.open ? html`<span class="text-green">Checked in</span>` : fmtTime(r.check_out_at)) },
+        { key: 'check_out_at', label: 'Check-out', render: (r) => (r.open ? html`<span class="text-green">Checked in</span>` : r.no_checkout && !r.check_out_at ? html`<span class="text-amber">No check-out</span>` : fmtTime(r.check_out_at)) },
         { key: 'check_in_location_name', label: 'Checked in at', render: (r) => (r.check_in_location_name ? html`${r.check_in_location_name}${r.check_in_distance_m != null ? html`<br><span class="muted small">${r.check_in_distance_m} m away</span>` : ''}` : '—') },
         { key: 'late_minutes', label: 'Late', render: (r) => (r.late_minutes ? `${r.late_minutes} min` : '—') },
         { key: 'worked_minutes', label: 'Worked', render: (r) => fmtMinutes(r.worked_minutes) },

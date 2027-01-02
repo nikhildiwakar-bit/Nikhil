@@ -34,21 +34,21 @@ function payFor(ctx, { month, employeeId = null }) {
     const rate = rateOn(rates.get(a.employee_id), a.work_date);
     const add = (l) => {
       if (!lines.has(a.employee_id)) lines.set(a.employee_id, []);
-      lines.get(a.employee_id).push({ date: a.work_date, corrected: !!a.corrected, rate_paise: rate, ...l, open: !l.check_out_at, amount_paise: l.check_out_at ? amountFor(l.minutes, rate) : null });
+      lines.get(a.employee_id).push({ date: a.work_date, corrected: !!a.corrected, rate_paise: rate, ...l, open: !l.check_out_at, no_checkout: !l.check_out_at && (!!l.no_checkout || ctx.now() - Date.parse(l.check_in_at) > 20 * 3600000), amount_paise: l.check_out_at ? amountFor(l.minutes, rate) : null });
     };
     const at = (hhmm) => localToUtcMs(a.work_date, hhmmToMin(hhmm), tz);
     const visits = tt.visitsOf(db, a.id);
     for (const v of visits) {
-      const [i, o] = [Date.parse(v.check_in_at), v.check_out_at && Date.parse(v.check_out_at)];
+      const [i, o] = [Date.parse(v.check_in_at), !v.no_checkout && v.check_out_at && Date.parse(v.check_out_at)];
       add({ kind: v.external ? 'external' : v.start_time ? 'regular' : 'extra', place: v.external || v.location_name || '', planned: v.start_time ? `${v.start_time} to ${v.end_time}` : null, status: v.status,
-        check_in_at: v.check_in_at, check_out_at: v.check_out_at, minutes: !o ? 0 : v.start_time ? span(i, o, at(v.start_time), at(v.end_time)) : span(i, o) });
+        check_in_at: v.check_in_at, check_out_at: o ? v.check_out_at : null, no_checkout: v.no_checkout, minutes: !o ? 0 : v.start_time ? span(i, o, at(v.start_time), at(v.end_time)) : span(i, o) });
     }
     if (visits.length) continue;
     // A day an admin typed in, or a coach on a plain shift.
     const slots = a.shift_id ? [] : tt.slotsOn(plans.get(a.employee_id), a.work_date) || [];
-    const [i, o] = [Date.parse(a.check_in_at), a.check_out_at && Date.parse(a.check_out_at)];
+    const [i, o] = [Date.parse(a.check_in_at), !a.no_checkout && a.check_out_at && Date.parse(a.check_out_at)];
     add({ kind: 'regular', place: slots.length ? [...new Set(slots.map((s) => s.location_name))].join(' + ') : a.location_name || '', planned: slots.map((s) => `${s.start_time} to ${s.end_time}`).join(', ') || null, status: a.status,
-      check_in_at: a.check_in_at, check_out_at: a.check_out_at, minutes: !o ? 0 : slots.length ? slots.reduce((n, s) => n + span(i, o, at(s.start_time), at(s.end_time)), 0) : a.worked_minutes });
+      check_in_at: a.check_in_at, check_out_at: o ? a.check_out_at : null, no_checkout: a.no_checkout, minutes: !o ? 0 : slots.length ? slots.reduce((n, s) => n + span(i, o, at(s.start_time), at(s.end_time)), 0) : a.worked_minutes });
   }
   const people = db.prepare(`SELECT id, code, full_name, status FROM employees ${employeeId ? 'WHERE id = ?' : ''} ORDER BY full_name COLLATE NOCASE`).all(...one);
   return people.filter((e) => employeeId || e.status !== 'inactive' || lines.has(e.id)).map((e) => {

@@ -460,3 +460,5 @@ section[id^="ev-"] .badge { margin-left: 4px; } .ev-ret__sum { text-align: right
   .page--in, .m-page { animation: page-in .18s ease-out; } .modal { animation: page-in .16s ease-out; } .punch__pic span { animation: pop .3s .1s ease-out backwards; }
   @keyframes page-in { from { opacity: 0; transform: translateY(6px); } } @keyframes pop { from { transform: scale(0); } 70% { transform: scale(1.15); } }
 }
+
+.exports { display: inline-flex; flex-wrap: wrap; gap: 8px; }

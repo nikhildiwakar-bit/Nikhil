@@ -35,7 +35,7 @@ test('reminders: 5 minutes before and when forgotten, once each', async () => {
   assert.deepEqual(await s.pass(D, '17:55'), ['out_soon']);
   assert.deepEqual(await s.pass(D, '18:10'), ['out_forgot']);
   assert.deepEqual(await s.pass(D, '18:11'), []);
-  assert.deepEqual(await s.pass('2026-12-15', '08:55'), []); // still checked in from yesterday
+  assert.deepEqual(await s.pass('2026-12-15', '08:55'), ['in_soon']); // yesterday's forgotten check-out does not stop today
 });
 
 test('reminders: none once checked in or out', async () => {

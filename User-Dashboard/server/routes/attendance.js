@@ -13,6 +13,7 @@ const MAX_OPEN_HOURS = 20; // an open session older than this can only be closed
 
 const selfies = require('../services/selfies');
 const news = require('../services/news');
+const left = require('../services/open');
 const dayNotes = require('../services/daynotes');
 const { orgInfo } = require('../services/roster');
 const { sendToUser } = require('../services/reminders');
@@ -53,13 +54,13 @@ module.exports = function attendanceRoutes(api, ctx) {
     return { location_id: g.location.id, location_name: g.location.name, lat: pos.lat, lng: pos.lng, accuracy: pos.accuracy, distance: g.distance_m };
   }
 
-  const openSession = (employeeId) =>
-    db.prepare('SELECT * FROM attendance WHERE employee_id = ? AND check_in_at IS NOT NULL AND check_out_at IS NULL').get(employeeId);
+  const openSession = (employeeId) => left.openSession(db, employeeId);
+  const stillIn = (employeeId) => { const o = openSession(employeeId); return o && !left.isOver(db, o, ctx.now(), ctx.tz()); };
 
   // ---------- Timetable days: one visit per session ----------
   const slotsFor = (e, date) => tt.slotsOn(tt.load(db, e.id).get(e.id), date);
   const grounds = (list) => [...new Map(list.map((s) => [s.location_id, s.location_id])).keys()].map((id) => db.prepare('SELECT * FROM locations WHERE id = ? AND active = 1').get(id)).filter(Boolean);
-  const openVisit = (rec) => (rec ? db.prepare('SELECT * FROM attendance_visits WHERE attendance_id = ? AND check_out_at IS NULL').get(rec.id) : null);
+  const openVisit = (rec) => left.openVisit(db, rec);
 
   // Keeps the day's attendance row in step with its visits.
   function syncDay(rec, slots, nowMs, tz) {
@@ -73,13 +74,24 @@ module.exports = function attendanceRoutes(api, ctx) {
         last.check_out_at ? last.location_id : null, last.check_out_lat, last.check_out_lng, last.check_out_accuracy_m, last.check_out_distance_m, nowIso(), rec.id);
   }
 
+  // A day an admin corrected, seen as the sessions its times cover, so a later session of that day can still start.
+  function settled(e, org, rec, slots, tz) {
+    const [i, o] = [Date.parse(rec.check_in_at), Date.parse(rec.check_out_at)]; const ms = (t) => localToUtcMs(rec.work_date, hhmmToMin(t), tz);
+    const in_ = slots.filter((s) => ms(s.start_time) < o && ms(s.end_time) > i);
+    const list = in_.map((s, n) => ({ location_id: s.location_id, start_time: s.start_time, end_time: s.end_time, inMs: n ? Math.max(i, ms(s.start_time)) : i, outMs: n < in_.length - 1 ? Math.min(o, ms(s.end_time)) : o }));
+    if (!list.length) list.push({ location_id: null, start_time: null, end_time: null, inMs: i, outMs: o });
+    return list.map(({ inMs, outMs, ...v }) => ({ ...v, external: null, no_checkout: 0, check_in_at: new Date(inMs).toISOString(), check_out_at: new Date(outMs).toISOString(), ...tt.evaluateVisit({ inMs, outMs, visit: v, grace: graceFor(db, e, org), workDate: rec.work_date, tz }) }));
+  }
+  const isSettled = (rec, visits) => !!rec && !!rec.corrected && !visits.length && !!rec.check_in_at && !!rec.check_out_at;
+
   // What this coach can do now. grounds: where; from: when check-in opens, if it is still too early.
   function sessionPlan(e, slots, today, rec, nowMs, tz) {
-    const visits = rec ? tt.visitsOf(db, rec.id) : [];
+    const stored = rec ? tt.visitsOf(db, rec.id) : []; const again = isSettled(rec, stored);
+    const visits = again ? settled(e, ctx.org(), rec, slots, tz) : stored;
     const sessions = tt.sessionsFor(slots, visits, today, nowMs, tz);
     const waiting = sessions.filter((s) => s.state === 'now' || s.state === 'next');
     const ready = waiting.filter((s) => s.open);
-    const blocked = !!rec && (!!rec.corrected || !visits.length);
+    const blocked = !!rec && !again && (!!rec.corrected || !visits.length);
     const extra = !slots.length && !visits.some((v) => !v.external);
     return { sessions, waiting, ready, blocked, extra, can: !blocked && (ready.length > 0 || extra), grounds: grounds(extra ? tt.validOn(tt.load(db, e.id).get(e.id), today) : ready.length ? ready : waiting) };
   }
@@ -96,9 +108,15 @@ module.exports = function attendanceRoutes(api, ctx) {
     const where = locate(req, e, org, 'check_in', p.grounds);
     const slot = p.extra ? null : p.ready.find((s) => s.location_id === where.location_id) || p.ready[0];
     return tx(db, () => {
+      left.closeForgotten(ctx, req, e.id);
       if (openSession(e.id)) throw new HttpError(409, 'You are already checked in. Check out first.');
       const at = new Date(nowMs).toISOString();
       let rec = day();
+      if (isSettled(rec, rec ? tt.visitsOf(db, rec.id) : [])) {
+        for (const v of settled(e, org, rec, slots, tz)) db.prepare('INSERT INTO attendance_visits (attendance_id, location_id, start_time, end_time, check_in_at, check_out_at, status, late_minutes, early_minutes, worked_minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(rec.id, v.location_id, v.start_time, v.end_time, v.check_in_at, v.check_out_at, v.status, v.late_minutes, v.early_minutes, v.worked_minutes);
+        db.prepare('UPDATE attendance SET corrected = 0 WHERE id = ?').run(rec.id);
+      }
       if (!rec) {
         db.prepare(`INSERT INTO attendance (employee_id, work_date, check_in_at, status, source, created_at, updated_at) VALUES (?, ?, ?, 'present', 'self', ?, ?)`).run(e.id, today, at, nowIso(), nowIso());
         rec = day();
@@ -111,7 +129,7 @@ module.exports = function attendanceRoutes(api, ctx) {
       selfies.save(ctx, req, 'check_in', today); dayNotes.clearAbsence(db, e.id, today);
       ctx.audit(req, 'check_in', 'attendance', rec.id, null, { employee_id: e.id, work_date: today, check_in_at: at, late_minutes: ev.late_minutes, session: slot ? `${slot.start_time} to ${slot.end_time}` : 'extra',
         location: where.location_name || slot?.location_name || null, distance_m: where.distance ?? null, accuracy_m: where.accuracy ?? null });
-      return { ...day(), check_in_at: at, late_minutes: ev.late_minutes, check_in_distance_m: where.distance ?? null };
+      return { ...day(), check_in_at: at, late_minutes: ev.late_minutes, check_in_distance_m: where.distance ?? null, check_in_location_id: slot?.location_id ?? where.location_id ?? null };
     });
   }
 
@@ -130,6 +148,7 @@ module.exports = function attendanceRoutes(api, ctx) {
     const no = externalBlocked(day()); if (no) throw new HttpError(409, no);
     const where = anywhere(req, org);
     return tx(db, () => {
+      left.closeForgotten(ctx, req, e.id);
       if (openSession(e.id)) throw new HttpError(409, 'You are already checked in. Check out first.');
       const at = new Date(nowMs).toISOString();
       if (!day()) db.prepare(`INSERT INTO attendance (employee_id, work_date, check_in_at, status, source, created_at, updated_at) VALUES (?, ?, ?, 'present', 'self', ?, ?)`).run(e.id, today, at, nowIso(), nowIso());
@@ -167,7 +186,7 @@ module.exports = function attendanceRoutes(api, ctx) {
   // The session or shift a coach can still say "I cannot come" to today; null when there is none.
   function stillToCome(e, today) {
     const org = ctx.org();
-    if (openSession(e.id) || trips.openTrip(db, e.id) || isLocked(db, today) || today < e.joining_date || e.status === 'inactive') return null;
+    if (stillIn(e.id) || trips.openTrip(db, e.id) || isLocked(db, today) || today < e.joining_date || e.status === 'inactive') return null;
     const rec = db.prepare('SELECT * FROM attendance WHERE employee_id = ? AND work_date = ?').get(e.id, today); const slots = slotsFor(e, today);
     if (slots) { const p = sessionPlan(e, slots, today, rec, ctx.now(), org.timezone); return p.blocked ? null : p.waiting.find((s) => !s.optional) || null; }
     const shift = shiftFor(db, e, org);
@@ -187,7 +206,7 @@ module.exports = function attendanceRoutes(api, ctx) {
       });
       // The reason can be private, so the notification does not show it.
       const admins = db.prepare(`SELECT u.id FROM users u WHERE u.active = 1 AND u.id <> ? AND (u.role = 'super_admin' OR EXISTS (SELECT 1 FROM role_permissions p WHERE p.role = u.role AND p.permission = 'attendance.view_all'))`).all(req.user.id);
-      const told = await Promise.all(admins.map((u) => sendToUser(ctx, u.id, { ttl: 43200, kind: `absence-${e.id}-${today}`, url: `/#/attendance?from=${today}&to=${today}&status=absent`, title: `${e.full_name} cannot come today`, body: `Session ${s.start_time} to ${s.end_time}${s.location_name ? `, ${s.location_name}` : ''}. Tap to read the reason.` }).catch(() => 0)));
+      const told = await Promise.all(admins.map((u) => sendToUser(ctx, u.id, { ttl: 43200, kind: `absence-${e.id}-${today}`, url: `/#/attendance?from=${today}&to=${today}&status=cannot`, title: `${e.full_name} cannot come today`, body: `Session ${s.start_time} to ${s.end_time}${s.location_name ? `, ${s.location_name}` : ''}. Tap to read the reason.` }).catch(() => 0)));
       res.status(201).json({ ok: true, told: told.filter(Boolean).length });
     } catch (err) { next(err); }
   });
@@ -215,7 +234,9 @@ module.exports = function attendanceRoutes(api, ctx) {
     const org = ctx.org();
     const shift = shiftFor(db, e, org);
     const today = todayLocal(ctx);
-    const open = openSession(e.id);
+    // A check-in that was never closed. Once it is old, or when the coach asks for the next session, Home shows the next one.
+    const last = openSession(e.id); const over = !!last && left.isOver(db, last, ctx.now(), org.timezone);
+    const open = over && (req.query.next === '1' || left.isOld(db, last, ctx.now(), org.timezone)) ? undefined : last;
     const rec = open || db.prepare('SELECT * FROM attendance WHERE employee_id = ? AND work_date = ?').get(e.id, today);
     const locs = allowedLocations(e).map((l) => ({ id: l.id, name: l.name, address: l.address, latitude: l.latitude, longitude: l.longitude, radius_m: l.radius_m }));
     const recLoc = rec && rec.check_in_location_id ? db.prepare('SELECT name FROM locations WHERE id = ?').get(rec.check_in_location_id) : null;
@@ -234,7 +255,8 @@ module.exports = function attendanceRoutes(api, ctx) {
         week: tt.validOn(tt.load(db, e.id).get(e.id), today).map(({ weekday, location_name, start_time, end_time, latitude, longitude, radius_m }) => ({ weekday, location_name, start_time, end_time, latitude, longitude, radius_m })) };
       if (visit) session.record = { ...rec, check_in_at: visit.check_in_at, late_minutes: visit.late_minutes };
     }
-    res.json({ linked: true, today, shift, record: rec ? { ...rec, check_in_location_name: recLoc ? recLoc.name : null } : null, open: !!open,
+    const nextReady = over && !!slotsFor(e, today) && sessionPlan(e, slotsFor(e, today), today, db.prepare('SELECT * FROM attendance WHERE employee_id = ? AND work_date = ?').get(e.id, today), ctx.now(), org.timezone).ready.length > 0;
+    res.json({ linked: true, today, forgot: over ? { date: last.work_date, next: !!open && nextReady } : null, shift, record: rec ? { ...rec, check_in_location_name: recLoc ? recLoc.name : null } : null, open: !!open,
       allow_self_checkin: !!org.allow_self_checkin, require_location: !!org.require_location, max_accuracy_m: org.max_accuracy_m,
       locations: locs, trip: trips.openTrip(db, e.id) || null, events_to_start: trips.startableEvents(db, e.id, today),
       events_upcoming: trips.upcomingEvents(db, e.id, today), employee: { code: e.code, full_name: e.full_name }, server_time: new Date(ctx.now()).toISOString(), month_locked: isLocked(db, today),
@@ -253,7 +275,7 @@ module.exports = function attendanceRoutes(api, ctx) {
     const shift = shiftFor(db, e, org);
     const workDate = rules.workDateFor(nowMs, shift, tz);
     if (workDate < e.joining_date) throw new HttpError(409, 'You cannot check in before your joining date.');
-    if (openSession(e.id)) throw new HttpError(409, 'You are already checked in. Check out first.');
+    if (stillIn(e.id)) throw new HttpError(409, 'You are already checked in. Check out first.');
     const away = trips.openTrip(db, e.id);
     if (away) throw new HttpError(409, `You are on event duty (${away.event_name}). Check out when you return.`);
     const slots = slotsFor(e, todayLocal(ctx));
@@ -262,6 +284,7 @@ module.exports = function attendanceRoutes(api, ctx) {
     if (slots) return res.status(201).json(sessionCheckIn(req, e, org, slots, todayLocal(ctx), nowMs));
     const where = locate(req, e, org, 'check_in');
     const rec = tx(db, () => {
+      left.closeForgotten(ctx, req, e.id);
       if (openSession(e.id)) throw new HttpError(409, 'You are already checked in. Check out first.');
       const existing = db.prepare('SELECT * FROM attendance WHERE employee_id = ? AND work_date = ?').get(e.id, workDate);
       if (existing) {
@@ -295,7 +318,8 @@ module.exports = function attendanceRoutes(api, ctx) {
     if (marks?.must) throw new HttpError(409, marks.more ? 'Mark P or A for the students of this session first. Then you can check out.' : `Mark P or A for ${marks.left} more student${marks.left === 1 ? '' : 's'} first. Then you can check out.`);
     const visit = openVisit(current);
     if (visit) return res.json(sessionCheckOut(req, e, org, current, visit, nowMs));
-    const where = locate(req, e, org, 'check_out');
+    const slotGrounds = grounds(slotsFor(e, current.work_date) || []);
+    const where = locate(req, e, org, 'check_out', slotGrounds.length ? slotGrounds : undefined);
     const rec = tx(db, () => {
       const open = openSession(e.id);
       if (!open) throw new HttpError(409, 'You are not checked in. Check-out must follow a check-in.');
@@ -402,6 +426,7 @@ module.exports = function attendanceRoutes(api, ctx) {
         if (rules.workDateFor(inMs, shift, tz) !== v.work_date) throw fieldErr({ check_in: `Check-in must fall on ${v.work_date} (or inside that date's overnight shift).` });
         const ev = rules.evaluate({ checkInMs: inMs, checkOutMs: outMs, shift, workDate: v.work_date, tz });
         fields = { check_in_at: new Date(inMs).toISOString(), check_out_at: outMs != null ? new Date(outMs).toISOString() : null, ...ev };
+        if (outMs == null && v.work_date < today) throw fieldErr({ check_out: 'This day is over, so a check-out is needed.' });
         if (outMs == null) {
           const other = openSession(e.id);
           if (other && (!before || other.id !== before.id)) throw new HttpError(409, `This coach already has an open check-in on ${other.work_date}. Close it first.`);
@@ -409,7 +434,7 @@ module.exports = function attendanceRoutes(api, ctx) {
       }
       let id;
       if (before) {
-        db.prepare(`UPDATE attendance SET check_in_at=?, check_out_at=?, status=?, late_minutes=?, early_minutes=?, worked_minutes=?, shift_id=?, source='correction', corrected=1, updated_at=? WHERE id=?`)
+        db.prepare(`UPDATE attendance SET no_checkout=0, check_in_at=?, check_out_at=?, status=?, late_minutes=?, early_minutes=?, worked_minutes=?, shift_id=?, source='correction', corrected=1, updated_at=? WHERE id=?`)
           .run(fields.check_in_at, fields.check_out_at, fields.status, fields.late_minutes, fields.early_minutes, fields.worked_minutes, away ? null : before.shift_id, nowIso(), before.id);
         db.prepare('DELETE FROM attendance_visits WHERE attendance_id = ?').run(before.id);
         id = before.id;

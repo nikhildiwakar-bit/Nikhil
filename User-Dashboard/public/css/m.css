@@ -176,3 +176,6 @@ button.m-chip { font: inherit; font-size: 13.5px; cursor: pointer; }
 .crop { position: relative; width: 100%; max-width: 320px; margin: 0 auto; aspect-ratio: 1; border-radius: var(--radius); overflow: hidden; } .crop canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; } .crop canvas:active { cursor: grabbing; }
 .crop span { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 400px rgba(10,14,30,.55); outline: 2px solid #fff; outline-offset: -2px; pointer-events: none; } .crop canvas:focus-visible { outline: none; } .crop:has(canvas:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
 .crop__zoom { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; font-weight: 500; } body.mobile .crop__zoom input { min-height: 32px; padding: 0; accent-color: var(--primary); }
+
+.t-forgot { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--logo-amber); border-left-width: 5px; border-radius: 8px; background: var(--surface); font-size: 15px; } .t-forgot strong { display: block; }
+a.t-away:hover { text-decoration: none; }

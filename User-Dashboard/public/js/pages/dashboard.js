@@ -80,7 +80,7 @@ function waiting(d, c) {
   const overdue = (d.posts || []).filter((p) => p.overdue).length;
   const cannot = d.roster.filter((r) => r.state === 'cannot').length;
   const items = [
-    cannot && [cannot, `${cannot === 1 ? 'coach' : 'coaches'} cannot come today`, `#/attendance${qs({ from: d.today, to: d.today, status: 'absent' })}`],
+    cannot && [cannot, `${cannot === 1 ? 'coach' : 'coaches'} cannot come today`, `#/attendance${qs({ from: d.today, to: d.today, status: 'cannot' })}`],
     c.can('audit.view') && d.refused_24h && [d.refused_24h, `refused ${d.refused_24h === 1 ? 'check-in' : 'check-ins'} in the last 24 hours`, '#/audit?q=refused'],
     overdue && [overdue, `${overdue === 1 ? 'post is' : 'posts are'} past the planned date`, '#/social?status=overdue'],
     d.event_todo?.overdue.length && [d.event_todo.overdue.length, `event${d.event_todo.overdue.length === 1 ? ' has' : 's have'} money past its deadline`, d.event_todo.overdue.length === 1 ? `#/events/${d.event_todo.overdue[0]}?show=returns` : '#/events?money=overdue'],
@@ -110,7 +110,7 @@ export async function render(el, c) {
     ${locations.length ? '' : html`<p class="notice">No check-in location yet. ${c.can('locations.manage') ? html`<a href="#/locations">Add your ground</a> so coaches can check in from their phones.` : 'Ask a Super Admin to add one.'}</p>`}
     <div class="stats">
       ${stat({ label: 'Checked in', value: k.present, hint: `${k.checked_in_now} at the ground now`, href: day({ status: 'came_in' }) })}
-      ${stat({ label: 'Not in', value: k.absent, tone: k.absent ? 'red' : '', href: day({ status: 'absent' }) })}
+      ${stat({ label: 'Not in', value: k.absent, tone: k.absent ? 'red' : '', href: day({ status: 'not_in' }) })}
       ${stat({ label: 'Late', value: k.late, tone: k.late ? 'amber' : '', href: day({ late: 1 }) })}
       ${stat({ label: 'At events', value: k.on_event, href: day({ status: 'on_event' }) })}
       ${stat({ label: 'Attendance this month', value: fmtPct(k.month_attendance_pct), href: `#/reports${qs({ type: 'monthly', location_id: locationId })}` })}

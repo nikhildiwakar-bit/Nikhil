@@ -19,13 +19,13 @@ module.exports = function dashboardRoutes(api, ctx) {
     const totalEmployees = locationId
       ? db.prepare(`SELECT COUNT(*) c FROM employees WHERE status <> 'inactive' AND ${AT}`).get(locationId, locationId).c
       : db.prepare("SELECT COUNT(*) c FROM employees WHERE status <> 'inactive'").get().c;
-    const todayRows = buildDays(ctx, { from: today, to: today, locationId });
+    const todayRows = buildDays(ctx, { from: today, to: today, locationId, rawToday: true });
     const t = summarise(todayRows);
     const checkedIn = todayRows.filter((r) => r.open).length;
 
     // Last 14 days, working days only.
     const from = addDays(today, -13);
-    const month30 = buildDays(ctx, { from: addDays(today, -30), to: today, locationId });
+    const month30 = buildDays(ctx, { from: addDays(today, -30), to: today, locationId, rawToday: true });
     const range = month30.filter((r) => r.date >= from);
     // The graph: the last 30 finished days that had practice. Today is left out, it is not over yet.
     const graph = [];

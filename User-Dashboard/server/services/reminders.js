@@ -2,6 +2,7 @@
 // Phone reminders for check-in and check-out, sent as web push so they arrive with the app closed.
 // Four per shift at most: 5 minutes before start, once after the grace period if still not in,
 // 5 minutes before the end, and once 10 minutes after the end if still checked in.
+const { openSession, isOld } = require('./open');
 const { shiftFor, graceFor, orgInfo, todayLocal } = require('./roster');
 const tt = require('./timetable');
 const { absenceOn, marking } = require('./daynotes');
@@ -30,8 +31,8 @@ function dueReminders(ctx) {
 
   for (const e of people) {
     const plan = tt.load(db, e.id).get(e.id);
-    const open = db.prepare('SELECT * FROM attendance WHERE employee_id = ? AND check_in_at IS NOT NULL AND check_out_at IS NULL').get(e.id);
-    if (open) {
+    const open = openSession(db, e.id);
+    if (open && !isOld(db, open, now, tz)) {
       const visit = db.prepare('SELECT * FROM attendance_visits WHERE attendance_id = ? AND check_out_at IS NULL').get(open.id);
       const s = visit ? (visit.end_time && visit) : open.shift_id ? db.prepare('SELECT * FROM shifts WHERE id = ?').get(open.shift_id) : tt.dayShift(tt.slotsOn(plan, open.work_date), 10);
       if (!s) continue;

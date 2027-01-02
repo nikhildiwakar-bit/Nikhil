@@ -211,7 +211,7 @@ module.exports = function studentRoutes(api, ctx) {
       const changes = [];
       for (const m of marks) {
         const was = get.get(m.student_id, date)?.status ?? null;
-        if (was === m.status) continue;
+        if (was === m.status) { if (was) db.prepare('UPDATE student_marks SET marked_at = ? WHERE student_id = ? AND mark_date = ?').run(new Date(ctx.now()).toISOString(), m.student_id, date); continue; }
         if (m.status) put.run(m.student_id, date, m.status, coach, req.user.id, new Date(ctx.now()).toISOString()); else del.run(m.student_id, date);
         if (was || date !== todayLocal(ctx)) changes.push({ student_id: m.student_id, from: was, to: m.status });
       }

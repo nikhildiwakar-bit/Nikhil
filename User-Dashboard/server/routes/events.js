@@ -1,4 +1,5 @@
 'use strict';
+const open = require('../services/open');
 const { tx, nowIso } = require('../db');
 const { validate, HttpError } = require('../validate');
 const { todayLocal } = require('../services/roster');
@@ -135,10 +136,12 @@ module.exports = function eventRoutes(api, ctx) {
     assertOpen(db, today);
     if (today > ev.end_date) throw new HttpError(409, 'This event has ended. Ask the admin to record your duty.');
     if (openTrip(db, empId)) throw new HttpError(409, 'You are already on event duty. Check out first.');
-    if (db.prepare('SELECT 1 FROM attendance WHERE employee_id = ? AND check_in_at IS NOT NULL AND check_out_at IS NULL').get(empId)) {
+    const inside = open.openSession(db, empId);
+    if (inside && !open.isOver(db, inside, ctx.now(), ctx.tz())) {
       throw new HttpError(409, 'You are checked in for a session. Check out first.');
     }
     const id = tx(db, () => {
+      open.closeForgotten(ctx, req, empId);
       const r = db.prepare("INSERT INTO event_trips (event_id, employee_id, start_date, start_at, source, created_at) VALUES (?, ?, ?, ?, 'self', ?)")
         .run(ev.id, empId, today, new Date(ctx.now()).toISOString(), nowIso());
       db.prepare("INSERT INTO event_replies (event_id, employee_id, going, at) VALUES (?, ?, 1, ?) ON CONFLICT (event_id, employee_id) DO UPDATE SET going = 1").run(ev.id, empId, new Date(ctx.now()).toISOString());

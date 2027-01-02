@@ -9,16 +9,18 @@ const unmarked = (db, employeeId, date) => db.prepare(`SELECT COUNT(*) c FROM st
   AND NOT EXISTS (SELECT 1 FROM student_marks m WHERE m.student_id = s.id AND m.mark_date = ?)`).get(employeeId, date).c;
 
 // What is left to mark for the session a coach is in, and whether they may check out without it. Planned sessions need it;
-// external duty and extra sessions do not. With another session still to come today (often another school), the students
-// of this one are enough: at least one mark since check-in. At the last session everyone needs a P or an A.
+// external duty and extra sessions do not. With another session still to come today, or for a coach who
+// teaches at more than one ground, the students of this session are enough: at least one mark since check-in. Nobody has to
+// mark A for a child of the other school. Otherwise everyone needs a P or an A.
 function marking(db, employeeId, open, nowMs, tz) {
   const visit = db.prepare('SELECT * FROM attendance_visits WHERE attendance_id = ? AND check_out_at IS NULL').get(open.id);
   if (visit?.external) return { needed: false, total: 0, left: 0, must: false, more: false };
   const total = db.prepare('SELECT COUNT(*) c FROM students WHERE employee_id = ? AND removed_at IS NULL').get(employeeId).c; const left = unmarked(db, employeeId, open.work_date);
   let must = left > 0 && !(visit && !visit.start_time); let more = false;
   if (must && visit) {
-    const slots = tt.slotsOn(tt.load(db, employeeId).get(employeeId), open.work_date);
-    more = tt.sessionsFor(slots || [], tt.visitsOf(db, open.id), open.work_date, nowMs, tz).some((s) => !s.optional && (s.state === 'now' || s.state === 'next'));
+    const plan = tt.load(db, employeeId).get(employeeId); const slots = tt.slotsOn(plan, open.work_date);
+    more = new Set(tt.validOn(plan, open.work_date).map((s) => s.location_id)).size > 1
+      || tt.sessionsFor(slots || [], tt.visitsOf(db, open.id), open.work_date, nowMs, tz).some((s) => !s.optional && (s.state === 'now' || s.state === 'next'));
     if (more) must = !db.prepare('SELECT 1 FROM student_marks WHERE employee_id = ? AND mark_date = ? AND marked_at >= ?').get(employeeId, open.work_date, visit.check_in_at);
   }
   return { needed: true, total, left, must, more };

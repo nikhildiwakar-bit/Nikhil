@@ -117,7 +117,7 @@ test('reports: monthly summary, absences computed, exports are real xlsx and pdf
   s.at('2026-12-14T12:30:00Z'); await emp.post('/api/attendance/check-out').send(HERE).expect(200);
   s.at('2026-12-15T04:00:00Z'); await emp.post('/api/attendance/check-in').send(HERE).expect(201); // late 30
   s.at('2026-12-15T13:00:00Z'); await emp.post('/api/attendance/check-out').send(HERE).expect(200); // 09:30–18:30 = 480 net
-  s.at('2026-12-16T06:00:00Z'); // Wed: no check-in → absent
+  s.at('2026-12-16T12:31:00Z'); // Wed: shift over, no check-in → absent
   const m = (await s.admin.get('/api/reports/weekly?date=2026-12-16').expect(200)).body;
   assert.equal(m.from, '2026-12-14'); assert.equal(m.to, '2026-12-20');
   const row = m.rows.find((r) => r.code === 'E1');

@@ -5,8 +5,6 @@ const { validate, HttpError } = require('../validate');
 const { toLocal } = require('../time');
 const { monthPay, monthName, lockOf, runLockNotices, COACH_USERS } = require('../services/locks');
 
-const OPEN_HOURS = 20; // a newer open check-in can still be checked out by the coach
-
 module.exports = function lockRoutes(api, ctx) {
   const { db, can } = ctx;
   const manage = can('pay.manage');
@@ -19,8 +17,8 @@ module.exports = function lockRoutes(api, ctx) {
     return m;
   };
   const stillIn = (month) => db.prepare(`SELECT e.full_name FROM attendance a JOIN employees e ON e.id = a.employee_id
-    WHERE a.work_date LIKE ? AND a.check_in_at IS NOT NULL AND a.check_out_at IS NULL AND a.check_in_at > ? ORDER BY e.full_name`)
-    .all(`${month}-%`, new Date(ctx.now() - OPEN_HOURS * 3600000).toISOString()).map((r) => r.full_name);
+    WHERE a.work_date LIKE ? AND a.check_in_at IS NOT NULL AND a.check_out_at IS NULL ORDER BY e.full_name`)
+    .all(`${month}-%`).map((r) => r.full_name);
 
   api.get('/months', manage, (req, res) => {
     const now = thisMonth();
@@ -42,7 +40,7 @@ module.exports = function lockRoutes(api, ctx) {
       tx(db, () => {
         if (lockOf(db, month)) throw new HttpError(409, `${monthName(month)} is already locked.`);
         const inside = stillIn(month);
-        if (inside.length) throw new HttpError(409, `${inside.join(', ')} ${inside.length === 1 ? 'is' : 'are'} still checked in. Lock the month after check-out.`);
+        if (inside.length) throw new HttpError(409, `${inside.join(', ')} ${inside.length === 1 ? 'is' : 'are'} still checked in. Lock the month after check-out, or correct the day under Attendance.`);
         const { coaches } = monthPay(ctx, { month });
         db.prepare('INSERT INTO month_locks (month, locked_at, locked_by, pay_json) VALUES (?, ?, ?, ?)').run(month, new Date(ctx.now()).toISOString(), req.user.id, JSON.stringify(coaches));
         ctx.audit(req, 'lock', 'month_lock', null, null, { month });

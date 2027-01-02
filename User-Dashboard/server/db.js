@@ -538,6 +538,8 @@ const MIGRATIONS = [
      employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE, work_date TEXT NOT NULL, out_at TEXT NOT NULL,
      body TEXT NOT NULL CHECK (length(body) BETWEEN 2 AND 200), PRIMARY KEY (employee_id, out_at)
    );`,
+  // 26: a session nobody checked out of, and the day from which a missed session counts as absent on the live app.
+  (db) => { addColumn(db, 'attendance_visits', 'no_checkout', 'INTEGER NOT NULL DEFAULT 0'); addColumn(db, 'attendance', 'no_checkout', 'INTEGER NOT NULL DEFAULT 0'); addColumn(db, 'organization', 'live_from', 'TEXT'); },
 ];
 
 function addColumn(db, table, name, type) {

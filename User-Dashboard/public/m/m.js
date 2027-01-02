@@ -162,8 +162,8 @@ document.addEventListener('click', (e) => { const a = e.target.closest('a[href^=
 const NEWS_ICON = { observation: 'observe', duty: 'duty', event: 'event', lock: 'lock' };
 const newsList = (l) => (l.length ? html`<ul class="t-news">${l.slice(0, 3).map((n) => html`<li><a href="#${n.url}">${icon(NEWS_ICON[n.kind], 20)}<span><strong>${n.title}</strong><small>${n.text}</small></span><i aria-hidden="true">›</i></a></li>`)}${l.length > 3 ? html`<li><a class="t-news__more" href="#me">${l.length - 3} more in Me</a></li>` : ''}</ul>` : '');
 
-async function pageToday(el) {
-  const t = await api.get('/attendance/me/today'); setCount(t);
+async function pageToday(el, q = {}) {
+  const t = await api.get(`/attendance/me/today${q.next === '1' ? '?next=1' : ''}`); setCount(t);
   const r = t.record;
   const u = app.me.user;
   const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: state.tz, hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
@@ -180,7 +180,7 @@ async function pageToday(el) {
     : t.month_locked && !t.open ? html`<strong>${fmtMonth(t.today.slice(0, 7))} is locked</strong><span>Check-in opens again next month.</span>`
     : t.open ? html`<strong>Checked in at ${fmtTime(r.check_in_at)}</strong><span>${awayNow ? `External: ${awayNow} · ` : ''}<span data-elapsed></span> so far${r.late_minutes ? ` · ${fmtMinutes(r.late_minutes)} late` : ''}</span>`
     : t.absence ? html`<strong>Not coming today</strong><span>${t.absence}</span>`
-    : ses && next && !(r && r.corrected) ? html`<strong>${next.state === 'now' ? 'Session has started' : `Next session at ${next.start_time}`}</strong><span>${next.location_name}${next.state === 'now' ? `, since ${next.start_time}` : ''}${t.opens_at ? `. Check-in opens at ${t.opens_at}.` : ''}</span>`
+    : ses && next && !(r && r.corrected && !t.can_check_in && !t.opens_at) ? html`<strong>${next.state === 'now' ? 'Session has started' : `Next session at ${next.start_time}`}</strong><span>${next.location_name}${next.state === 'now' ? `, since ${next.start_time}` : ''}${t.opens_at ? `. Check-in opens at ${t.opens_at}.` : ''}</span>`
     : ses && !ses.length && !r ? html`<strong>No session today</strong><span>Teaching an extra one? You can still check in at your ground.</span>`
     : ses && !r ? html`<strong>No check-in today</strong><span>Your sessions are over. Ask your admin if this is wrong.</span>`
     : done ? html`<strong>Day complete</strong><span>${fmtTime(r.check_in_at)} to ${fmtTime(r.check_out_at)} · worked ${fmtMinutes(r.worked_minutes)}${r.late_minutes ? ` · ${fmtMinutes(r.late_minutes)} late` : ''}${r.early_minutes ? ` · left ${fmtMinutes(r.early_minutes)} early` : ''}</span>`
@@ -201,6 +201,8 @@ async function pageToday(el) {
       ${action || ext ? html`<div class="t-geo" data-geo ${action ? '' : 'hidden'}><i aria-hidden="true"></i><div><strong data-geo-title>Finding your location…</strong><span data-geo-sub>${t.require_location ? `You must be at ${locNames || 'your ground'}.` : 'Location is recorded but not required.'}</span></div>
         <button data-refresh type="button">Refresh</button></div>` : ''}
     </section>
+    ${t.forgot?.next ? html`<a class="t-away" href="#today?next=1">${icon('history', 22)}<span><strong>I forgot to check out</strong><small>Go to check-in for your next session</small></span><i aria-hidden="true">›</i></a>` : ''}
+    ${t.forgot && !t.open ? html`<p class="t-forgot" role="status"><strong>No check-out on ${fmtDate(t.forgot.date)}</strong>Ask your admin to add the time. You can still check in for your next session.</p>` : ''}
     ${t.absence && !t.open && !trip ? html`<button class="t-away" data-can type="button">${icon('history', 22)}<span><strong>I can come after all</strong><small>Takes back what you told the admins</small></span><i aria-hidden="true">›</i></button>`
       : t.can_say_absent && !t.absence ? html`<button class="t-away" data-cannot type="button">${icon('absent', 22)}<span><strong>I cannot come today</strong><small>Tell your admins and give the reason</small></span><i aria-hidden="true">›</i></button>` : ''}
     <div data-news aria-live="polite">${newsList(t.news)}</div>`);
@@ -294,6 +296,7 @@ async function pageToday(el) {
       const at = (id) => t.locations.find((l) => l.id === id)?.name || '';
       if (action === 'check-out') noteSheet(punchCard({ selfie, time: fmtTime(res.check_out_at), place: res.external || at(res.check_out_location_id), tag: `Worked ${fmtMinutes(res.worked_minutes)}`, note: res.early_minutes ? `Left ${fmtMinutes(res.early_minutes)} early` : '' }));
       else resultSheet(true, 'Checked in', punchCard({ selfie, time: fmtTime(res.check_in_at), place: res.external || at(res.check_in_location_id), tag: res.external ? 'External' : res.late_minutes ? `${fmtMinutes(res.late_minutes)} late` : 'On time', late: !!res.late_minutes }));
+      if (location.hash.includes('next=1')) history.replaceState(null, '', '#today');
       route();
     } catch (err) { resultSheet(false, action === 'check-out' ? 'Could not check out' : 'Could not check in', err.message); }
   });

@@ -33,7 +33,8 @@ test('go live: closed until the data arrives, new passwords, data kept over a re
   const ok = await login('boss', fresh); assert.equal(ok.status, 200); assert.match(ok.headers.get('set-cookie'), /Secure/); assert.ok(ok.headers.get('strict-transport-security')); const cookie = ok.headers.get('set-cookie').split(';')[0];
   assert.equal((await fetch(`${at}/api/users`, { headers: { cookie } })).status, 403); // must choose a password first
   const change = (n) => post('/api/auth/password', { cookie, 'Content-Type': 'application/json' }, JSON.stringify({ current_password: fresh, new_password: n })); assert.equal((await change(DEFAULT_PASSWORD)).status, 400); assert.equal((await change('brandnew123')).status, 200);
-  const again = await run('scripts/go-live.js', ['send', at], { DB_FILE }).end; assert.equal(again.code, 1); // never overwritten
+  const list = fs.readFileSync(path.join(home, 'live-passwords.txt'), 'utf8'); assert.ok(list.includes(fresh));
+  const again = await run('scripts/go-live.js', ['send', at], { DB_FILE }).end; assert.equal(again.code, 1); assert.match(again.out, /already has its data/); assert.equal(fs.readFileSync(path.join(home, 'live-passwords.txt'), 'utf8'), list); // never overwritten
   live.p.kill('SIGTERM'); assert.equal((await live.end).code, 0); live = run('server/index.js', [], env); await live.sees(/Attendance Management System/); assert.equal((await login('boss', 'brandnew123')).status, 200);
   assert.equal(fs.readdirSync(path.join(vol, 'backups')).length, 1); live.p.kill('SIGTERM'); await live.end;
 });

@@ -43,7 +43,7 @@ const externalName = (v) => `External: ${v.external}`;
 // The day's sessions with what happened in each. state: next, now, missed, in, done.
 function sessionsFor(slots, visits, date, nowMs, tz) {
   const left = visits.slice(); const away = visits.some((v) => v.external); // on external duty the day's sessions are not owed
-  const of = (v) => ({ state: v.check_out_at ? 'done' : 'in', status: v.status, check_in_at: v.check_in_at, check_out_at: v.check_out_at, late_minutes: v.late_minutes, worked_minutes: v.worked_minutes, ...(v.external ? { external: v.external } : {}) });
+  const of = (v) => ({ state: v.check_out_at ? 'done' : 'in', status: v.status, check_in_at: v.check_in_at, check_out_at: v.no_checkout ? null : v.check_out_at, ...(v.no_checkout ? { no_checkout: true } : {}), late_minutes: v.late_minutes, worked_minutes: v.worked_minutes, ...(v.external ? { external: v.external } : {}) });
   const out = (slots || []).map((s) => {
     const i = left.findIndex((v) => v.start_time && v.location_id === s.location_id && v.start_time < s.end_time && v.end_time > s.start_time);
     const base = { location_id: s.location_id, location_name: s.location_name, start_time: s.start_time, end_time: s.end_time };
@@ -71,8 +71,8 @@ function evaluateVisit({ inMs, outMs, visit, grace, workDate, tz }) {
   const shift = visit.start_time ? slotShift(visit, grace) : null;
   const ev = rules.evaluate({ checkInMs: inMs, checkOutMs: outMs, shift, workDate, tz });
   if (shift && outMs != null) {
-    const start = localToUtcMs(workDate, hhmmToMin(visit.start_time), tz);
-    ev.status = rules.evaluate({ checkInMs: Math.min(outMs, Math.max(inMs, start)), checkOutMs: outMs, shift, workDate, tz }).status;
+    const start = localToUtcMs(workDate, hhmmToMin(visit.start_time), tz); const o = Math.min(outMs, localToUtcMs(workDate, hhmmToMin(visit.end_time), tz));
+    ev.status = rules.evaluate({ checkInMs: Math.min(o, Math.max(inMs, start)), checkOutMs: o, shift, workDate, tz }).status;
   }
   return ev;
 }

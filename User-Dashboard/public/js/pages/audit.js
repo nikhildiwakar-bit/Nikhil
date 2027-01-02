@@ -6,11 +6,12 @@ const ENTITY_LABEL = { employee: 'coach', organization: 'settings', event_trip: 
 const entityLabel = (e) => ENTITY_LABEL[e] || e.replace('_', ' ');
 const PAGE = 50;
 
+const shown = (v) => (v === null || v === undefined || v === '' ? 'empty' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 function diff(before, after) {
   const b = before ? JSON.parse(before) : {}; const a = after ? JSON.parse(after) : {};
   const keys = [...new Set([...Object.keys(b), ...Object.keys(a)])].filter((k) => !['created_at', 'updated_at', 'password_hash'].includes(k) && JSON.stringify(b[k]) !== JSON.stringify(a[k]));
   if (!keys.length) return '';
-  return html`<dl class="diff">${keys.map((k) => html`<div><dt>${k}</dt><dd>${before ? html`<del>${JSON.stringify(b[k] ?? null)}</del> → ` : ''}<ins>${JSON.stringify(a[k] ?? null)}</ins></dd></div>`)}</dl>`;
+  return html`<dl class="diff">${keys.map((k) => html`<div><dt>${k}</dt><dd>${before ? html`<del>${shown(b[k])}</del> → ` : ''}<ins>${shown(a[k])}</ins></dd></div>`)}</dl>`;
 }
 
 export async function render(el, c) {

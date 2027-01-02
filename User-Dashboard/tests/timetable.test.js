@@ -53,6 +53,7 @@ test('timetable: a missed session makes a half day; none at all is absent; days 
 
 test('timetable: a change starts today, past days keep the old one; a correction replaces the visits', async () => {
   const s = await setUp();
+  s.db.prepare("UPDATE organization SET live_from = '2026-12-14'").run();
   s.ist('08:00', '2026-12-16'); await s.admin.put(`/api/timetable/${s.c.id}`).send({ slots: [{ weekday: 3, location_id: s.b, start_time: '08:00', end_time: '09:00' }] }).expect(200);
   assert.equal((await s.day('2026-12-15')).status, 'absent');
   s.ist('20:00', '2026-12-22'); assert.equal(await s.day('2026-12-22'), undefined); assert.equal((await s.day('2026-12-16')).status, 'absent');
@@ -150,4 +151,55 @@ test('external duty: a coach on a plain shift; refused on leave and after a corr
   assert.deepEqual([(await day()).status, (await day()).check_out_location_name], ['present', 'External: Pune league']);
   await s.admin.put('/api/attendance/correct').send({ employee_id: id, work_date: '2026-12-14', mode: 'absent', reason: 'Did not travel' }).expect(200);
   assert.equal((await day()).external, null); await session.post('/api/attendance/check-in').send(ext).expect(409);
+});
+
+const correct = (s, date, from, to, code = 200) => s.admin.put('/api/attendance/correct').send({ employee_id: s.c.id, work_date: date, mode: 'times', check_in: `${date}T${from}`, ...(to ? { check_out: `${date}T${to}` } : {}), reason: 'Forgot to check out' }).expect(code);
+const rate = (s) => s.db.prepare("INSERT INTO pay_rates (employee_id, valid_from, rate_paise, set_at) VALUES (?, '2026-12-01', 30000, 'x')").run(s.c.id);
+const pay = async (s, month = '2026-12') => (await s.admin.get(`/api/pay?month=${month}`).expect(200)).body.coaches.find((x) => x.employee_id === s.c.id);
+
+test('a forgotten check-out does not stop the next session the same day, and is not paid', async () => {
+  const s = await setUp(); rate(s); const me = async (q = '') => (await s.c.session.get(`/api/attendance/me/today${q}`).expect(200)).body;
+  await s.go('10:30', 'check-in', A, 201); s.ist('11:20'); assert.equal((await me()).forgot, null); await s.go('11:20', 'check-in', B, 409);
+  s.ist('11:40'); let t = await me(); assert.equal(t.open, true); assert.deepEqual(t.forgot, { date: '2026-12-14', next: false }); // can still check out
+  s.ist('14:30'); t = await me(); assert.equal(t.open, true); assert.equal(t.forgot.next, true); t = await me('?next=1'); assert.equal(t.open, false); assert.equal(t.can_check_in, true); assert.equal(t.locations[0].name, 'School B');
+  await s.go('15:00', 'check-in', B, 201); await s.go('17:00', 'check-out', B, 200);
+  const d = await s.day(); assert.equal(d.no_checkout, true); assert.equal(d.sessions[0].check_out_at, null); assert.equal(d.sessions[1].status, 'present'); assert.equal(d.status, 'present');
+  let p = await pay(s); assert.deepEqual([p.minutes, p.amount_paise, p.open_count], [120, 60000, 1]);
+  await correct(s, '2026-12-14', '10:30', '17:00'); p = await pay(s); assert.deepEqual([p.minutes, p.open_count], [180, 0]); assert.equal((await s.day()).no_checkout, false);
+});
+
+test('a forgotten check-out yesterday does not stop today; a past day needs a check-out', async () => {
+  const s = await setUp(); await s.go('15:00', 'check-in', B, 201);
+  s.ist('08:00', '2026-12-15'); const t = (await s.c.session.get('/api/attendance/me/today').expect(200)).body; assert.equal(t.open, false); assert.equal(t.forgot.date, '2026-12-14');
+  await s.go('15:00', 'check-in', B, 201, '2026-12-15'); await s.go('17:00', 'check-out', B, 200, '2026-12-15');
+  const d = await s.day(); assert.equal(d.no_checkout, true); assert.equal(d.check_out_at, null); assert.equal(d.open, false);
+  assert.match((await correct(s, '2026-12-14', '15:00', null, 400)).body.fields.check_out, /check-out is needed/);
+});
+
+test('after an admin corrects the first session, the second one of the day can still start', async () => {
+  const s = await setUp(); rate(s); await s.go('10:30', 'check-in', A, 201); s.ist('12:00'); await correct(s, '2026-12-14', '10:30', '11:30');
+  await s.go('15:00', 'check-in', B, 201); await s.go('17:00', 'check-out', B, 200);
+  const d = await s.day(); assert.equal(d.status, 'present'); assert.equal(d.sessions.length, 2); assert.equal((await pay(s)).minutes, 180);
+});
+
+test('a month with an open check-in cannot be locked, however old it is', async () => {
+  const s = await setUp(); await s.go('15:00', 'check-in', B, 201); s.ist('10:00', '2027-01-04');
+  assert.match((await s.admin.post('/api/months/2026-12/lock').send({}).expect(409)).body.error, /still checked in/);
+  await correct(s, '2026-12-14', '15:00', '17:00'); await s.admin.post('/api/months/2026-12/lock').send({}).expect(200);
+});
+
+test('no absences before the app was in use, no credit after the session, travel days count as present', async () => {
+  const s = await setUp(); s.ist('20:00', '2026-12-15'); assert.equal(await s.day(), undefined); // nobody has used the app yet
+  const t = await setUp(); await t.go('11:25', 'check-in', A, 201); assert.equal((await t.go('12:20', 'check-out', A, 200)).status, 'absent'); // 5 minutes inside the session
+  const r = await setUp(); await r.go('10:30', 'check-in', A, 201); await r.go('11:30', 'check-out', A, 200);
+  const ev = r.db.prepare("INSERT INTO events (name, kind, venue, start_date, end_date, created_at) VALUES ('Cup', 'tournament', 'Pune', '2026-12-14', '2026-12-15', 'x')").run().lastInsertRowid;
+  r.db.prepare("INSERT INTO event_trips (event_id, employee_id, start_date, end_date, start_at, end_at, source, created_at) VALUES (?, ?, '2026-12-14', '2026-12-15', '2026-12-14T07:00:00Z', '2026-12-15T15:00:00Z', 'self', 'x')").run(ev, r.c.id);
+  r.ist('20:00'); assert.equal((await r.day()).status, 'present');
+});
+
+test('two schools: only the children who were there are marked, and an early mark counts when saved again', async () => {
+  const s = await setUp(); const add = async (n) => { await s.c.session.post('/api/students').send({ full_name: n, gender: 'male' }).expect(201); return s.db.prepare('SELECT id FROM students WHERE full_name = ?').get(n).id; };
+  const one = await add('Asha Patel'); await add('Ravi Shah'); const mark = () => s.c.session.put('/api/students/marks').send({ date: '2026-12-14', marks: [{ student_id: one, status: 'P' }] }).expect(200);
+  s.ist('10:00'); await mark(); await s.go('10:30', 'check-in', A, 201); await s.go('11:30', 'check-out', A, 409); await mark(); await s.go('11:30', 'check-out', A, 200);
+  await s.go('15:00', 'check-in', B, 201); await s.go('17:00', 'check-out', B, 409); await mark(); await s.go('17:00', 'check-out', B, 200); // the last session: nobody is forced to A
 });

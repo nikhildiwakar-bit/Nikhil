@@ -41,7 +41,7 @@ function build(ctx, period, employeeId = null) {
   const paid = new Map(db.prepare(`SELECT p.*, u.display_name AS by_name FROM pay_processed p LEFT JOIN users u ON u.id = p.processed_by WHERE p.month BETWEEN ? AND ?`).all(months[0], months[months.length - 1]).map((r) => [`${r.employee_id}|${r.month}`, r]));
   const from = period.from > start ? period.from : start; const days = new Map();
   for (const r of buildDays(ctx, { from, to: period.to, employeeId })) {
-    if (r.date === today && r.status === 'absent' && !r.record_id) continue; // today is not over
+    if (r.status === 'waiting') continue; // today is not over
     if (!days.has(r.employee_id)) days.set(r.employee_id, []); days.get(r.employee_id).push(r);
   }
   const locked = new Set(db.prepare('SELECT month FROM month_locks').all().map((r) => r.month));

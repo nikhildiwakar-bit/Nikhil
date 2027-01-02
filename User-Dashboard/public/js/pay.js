@@ -5,7 +5,7 @@ import { copyRows } from '/js/students.js';
 const inr = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 export const rupees = (p) => (p == null ? '—' : `₹${inr.format(p / 100)}`);
 export const KIND = { regular: 'Regular', external: 'External', extra: 'Extra session' };
-export const lineTime = (l) => `${fmtTime(l.check_in_at)} to ${l.open ? 'now' : fmtTime(l.check_out_at)}`;
+export const lineTime = (l) => `${fmtTime(l.check_in_at)} ${l.no_checkout ? '· no check-out' : `to ${l.open ? 'now' : fmtTime(l.check_out_at)}`}`;
 export const lineTags = (l) => html`${l.kind !== 'regular' ? html` <span class="tag">${KIND[l.kind]}</span>` : ''}${!l.open && l.status === 'half_day' ? html` <span class="tag tag--amber">Half day</span>` : ''}${l.corrected ? html` <span class="tag">corrected</span>` : ''}`;
 
 const hours = (m) => (m / 60).toFixed(2); const money = (p) => (p == null ? '' : (p / 100).toFixed(2));
