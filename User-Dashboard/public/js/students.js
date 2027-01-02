@@ -1,6 +1,7 @@
 // Student forms and the Google Sheets copy, shared by the phone app and the admin website.
 import { api } from './api.js';
 import { parseStudents } from './parse-students.js';
+import { cropPhoto } from '/m/crop.js';
 import { STAGES, LEVELS, STRENGTHS } from './skills.js';
 import { html, raw, $, $$, clearErrors, field, formValues, modal, confirmDialog, toast, fmtDate, fmtMonth, fmtPct, initials, todayOrg } from './ui.js';
 
@@ -132,31 +133,47 @@ export function editSkills({ student: s, onSaved }) {
   return m;
 }
 
+const face = (s) => (s.photo_at ? html`<img class="pcard__face" src="/api/students/${s.id}/photo?v=${encodeURIComponent(s.photo_at)}" alt="Photo of ${s.full_name}">` : html`<span class="pcard__face" aria-hidden="true">${initials(s.full_name)}</span>`);
+const photoButtons = (s) => html`<label class="btn m-file"><span>${s.photo_at ? 'Change photo' : 'Add photo'}</span><input type="file" class="sr-only" accept="image/jpeg,image/png,image/webp" data-photo></label>${s.photo_at ? html`<button class="btn btn--ghost" type="button" data-photo-del>Remove photo</button>` : ''}`;
+// onPhoto: the list behind the card remembers the new photo too.
+function wirePhoto(m, s, onPhoto) {
+  const show = (at) => { s.photo_at = at; onPhoto?.(at); $('[data-face]', m.el).innerHTML = String(face(s)); $('[data-photos]', m.el).innerHTML = String(photoButtons(s)); };
+  const box = $('[data-photos]', m.el);
+  box.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0]; e.target.value = ''; if (!file) return; // the same picture can be chosen again
+    try { await cropPhoto(file, async (blob) => { show((await api.putPhoto(`/students/${s.id}/photo`, blob)).photo_at); toast('Photo saved.'); }, 'Drag the photo so the student’s face is inside the circle.'); } catch (err) { toast(err.message, 'error'); }
+  });
+  box.addEventListener('click', (e) => { if (!e.target.closest('[data-photo-del]')) return;
+    const d = confirmDialog({ title: 'Remove photo?', message: `The initials of ${s.full_name} will be shown instead.`, confirmLabel: 'Remove', busyLabel: 'Removing…', danger: true, onConfirm: async () => { await api.del(`/students/${s.id}/photo`); show(null); toast('Photo removed.'); } });
+    if (document.body.classList.contains('mobile')) d?.el.classList.add('m-sheet'); });
+}
+
 export function viewStudent(opts) {
   const s = opts.student;
   const none = html`<span class="muted">Not added</span>`;
   const phone = (p) => (p ? html`<a href="tel:+91${p}">${fmtPhone(p)}</a>` : none);
   const reach = Object.keys(LEVELS).indexOf(s.level);
   const m = modal({ title: 'Player card', body: html`<section class="pcard">
-      <header><span class="pcard__face" aria-hidden="true">${initials(s.full_name)}</span><div><h3>${s.full_name}</h3><p>${[s.school, s.coach_name && `Coach ${s.coach_name}`].filter(Boolean).join(' · ') || genderLabel(s.gender)}</p></div>${s.skill ? html`<b class="pcard__stage">${stageLabel(s)}</b>` : ''}</header>
+      <header><span data-face>${face(s)}</span><div><h3>${s.full_name}</h3><p>${[s.school, s.coach_name && `Coach ${s.coach_name}`].filter(Boolean).join(' · ') || genderLabel(s.gender)}</p></div>${s.skill ? html`<b class="pcard__stage">${stageLabel(s)}</b>` : ''}</header>
       <div class="pcard__nums"><p><strong>${s.present + s.absent ? fmtPct(Math.round((s.present / (s.present + s.absent)) * 100)) : '—'}</strong>attendance</p><p><strong>${s.present}</strong>present</p><p><strong>${s.absent}</strong>absent</p></div>
       <p class="pcard__when">${s.month ? fmtMonth(s.month) : 'This month'}</p>
       ${reach >= 0 ? html`<div class="pcard__reach"><p>Can play up to <b>${levelLabel(s)}</b></p><span aria-hidden="true">${Object.keys(LEVELS).map((k, n) => html`<i class="${n <= reach ? 'is-on' : ''}"></i>`)}</span></div>` : ''}
       ${s.strengths.length ? html`<ul class="pcard__good" aria-label="Strengths">${s.strengths.map((k) => html`<li>${STRENGTHS[k]}</li>`)}</ul>` : ''}</section>
-    <section class="s-next">${s.improve ? html`<p><span class="muted small">Work on next</span><br>${s.improve}</p>` : ''}${s.skills_at ? html`<p class="muted small">Level updated ${fmtDate(s.skills_at.slice(0, 10))}${s.skills_by ? ` by ${s.skills_by}` : ''}</p>` : ''}
+    <section class="s-next"><div class="s-photo" data-photos>${photoButtons(s)}</div>${s.improve ? html`<p><span class="muted small">Work on next</span><br>${s.improve}</p>` : ''}${s.skills_at ? html`<p class="muted small">Level updated ${fmtDate(s.skills_at.slice(0, 10))}${s.skills_by ? ` by ${s.skills_by}` : ''}</p>` : ''}
       <button type="button" class="btn btn--block" data-skills>${s.skills_at ? 'Change level and strengths' : 'Set level and strengths'}</button></section>
     <dl class="s-details">
     <div><dt>Gender</dt><dd>${genderLabel(s.gender)}</dd></div>
     <div><dt>Birth date</dt><dd>${s.birth_date ? html`${fmtDate(s.birth_date)} <span class="muted">(${ageOf(s.birth_date)} years)</span>` : none}</dd></div>
     ${s.school ? '' : html`<div><dt>School</dt><dd>${none}</dd></div>`}
     <div><dt>Father’s mobile</dt><dd>${phone(s.father_phone)}</dd></div><div><dt>Mother’s mobile</dt><dd>${phone(s.mother_phone)}</dd></div></dl>` });
+  wirePhoto(m, s, opts.onPhoto);
   $('[data-skills]', m.el).addEventListener('click', () => swap(m, () => editSkills(opts)));
   footButton(m, 'Edit').addEventListener('click', () => swap(m, () => editStudent(opts)));
   return m;
 }
 
 export const deleteStudent = ({ student, onSaved }) => confirmDialog({
-  title: 'Delete student?', message: `${student.full_name} will be removed from the list. Birth date and parents’ mobiles are erased. Days already marked stay in past reports.${student.coach_name ? ` ${student.coach_name} gets a notification.` : ''}`, confirmLabel: 'Delete', busyLabel: 'Deleting…', danger: true,
+  title: 'Delete student?', message: `${student.full_name} will be removed from the list. Birth date, parents’ mobiles and photo are erased. Days already marked stay in past reports.${student.coach_name ? ` ${student.coach_name} gets a notification.` : ''}`, confirmLabel: 'Delete', busyLabel: 'Deleting…', danger: true,
   onConfirm: async () => { await api.del(`/students/${student.id}`); toast('Student deleted.'); await onSaved(); },
 });
 

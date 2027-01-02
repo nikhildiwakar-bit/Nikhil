@@ -37,7 +37,7 @@ history. **Placeholders to replace:** each person's email and contact
 number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 119 tests: go-live, backup, rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
+npm test                 # 120 tests: go-live, backup, rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie
@@ -85,7 +85,8 @@ Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks th
   A deleted student stays in past reports, but the birth date and mobiles are erased. The audit log never holds the mobiles.
 * **Google Sheets** export is a copy-and-paste table or an Excel file that Google Sheets opens. The app does not
   connect to a Google account.
-* **Coach photos** are shrunk on the phone to a 400 px JPEG and stored in the database.
+* **Photos** of coaches (on their own phone) and students (on the player card, phone or website) are cropped to a 400 px JPEG and stored in the database.
+  A student's photo is visible to their own coach and the admins only, and is erased with the student.
 * **Reminders** go to phones as web push: 5 minutes before the shift starts and ends, once after the grace
   period if not checked in, and once 10 minutes after the end if not checked out. They are always on, with no
   switch: the phone asks for permission once, at the first tap after sign-in. They need HTTPS on phones, internet on the server, and the server running at that

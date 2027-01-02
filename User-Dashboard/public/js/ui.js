@@ -99,6 +99,7 @@ export function modal({ title, body, submitLabel = 'Save', busyLabel = 'Savingâ€
     wrap.remove(); document.removeEventListener('keydown', onKey); prevFocus?.focus?.();
   };
   const onKey = (e) => {
+    if ($$('.modal-backdrop').pop() !== wrap) return; // another dialog is open on top of this one
     if (e.key === 'Escape') close();
     if (e.key === 'Tab') { // focus trap
       const f = $$('button, input, select, textarea, a[href]', wrap).filter((x) => !x.disabled);

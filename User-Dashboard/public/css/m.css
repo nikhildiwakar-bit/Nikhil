@@ -1,6 +1,5 @@
 /* Phone app for employees. Builds on app.css tokens. */
 body.mobile { background: var(--bg); font-size: 15px; -webkit-tap-highlight-color: transparent; }
-.center { text-align: center; }
 #m-app { min-height: 100vh; min-height: 100dvh; }
 
 /* Sign-in screens */
@@ -77,7 +76,6 @@ button.m-chip { font: inherit; font-size: 13.5px; cursor: pointer; }
 .m-students li[hidden] { display: none; }
 .m-list li > a { color: var(--text); }
 .m-me .profile__avatar { width: 84px; height: 84px; flex: none; font-size: 26px; } .m-me__text { min-width: 0; } .m-me__text .btn-row { margin-top: 8px; }
-.m-file { position: relative; cursor: pointer; } .m-file:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
 .m-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
 /* Today. The shift bar is the thick-and-thin amber line from the Trust logo, filled by the clock. */
@@ -173,9 +171,6 @@ button.m-chip { font: inherit; font-size: 13.5px; cursor: pointer; }
 .t-away svg { box-sizing: content-box; padding: 11px; border-radius: 8px; background: var(--red-50); color: var(--red); } .t-away[data-can] svg { background: var(--green-50); color: var(--green); } .t-away strong { font-size: 16px; } .t-away small, .t-away i { color: var(--muted); }
 .t-news { border-color: var(--logo-amber); } .t-news a { box-shadow: inset 4px 0 var(--logo-amber); }
 
-.crop { position: relative; width: 100%; max-width: 320px; margin: 0 auto; aspect-ratio: 1; border-radius: var(--radius); overflow: hidden; } .crop canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; } .crop canvas:active { cursor: grabbing; }
-.crop span { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 400px rgba(10,14,30,.55); outline: 2px solid #fff; outline-offset: -2px; pointer-events: none; } .crop canvas:focus-visible { outline: none; } .crop:has(canvas:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; }
-.crop__zoom { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px; font-weight: 500; } body.mobile .crop__zoom input { min-height: 32px; padding: 0; accent-color: var(--primary); }
 
 .t-forgot { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--logo-amber); border-left-width: 5px; border-radius: 8px; background: var(--surface); font-size: 15px; } .t-forgot strong { display: block; }
 a.t-away:hover { text-decoration: none; }

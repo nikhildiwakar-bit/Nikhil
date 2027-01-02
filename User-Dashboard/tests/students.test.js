@@ -144,6 +144,18 @@ test('coach photo: own only, real JPEG only, removable', async () => {
   await s.admin.get(`/api/employees/${s.a.id}/photo`).expect(404);
 });
 
+test('student photo: own coach and admins only, real JPEG only, erased with the student', async () => {
+  const s = await setUp(); const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(500, 1)]);
+  await s.a.session.post('/api/students').send({ full_name: 'Photo Test', gender: 'female' }).expect(201); const { id } = s.db.prepare("SELECT id FROM students WHERE full_name = 'Photo Test'").get(); const url = `/api/students/${id}/photo`;
+  const put = (who, b) => who.put(url).set('Content-Type', 'image/jpeg').send(b); const count = () => s.db.prepare('SELECT COUNT(*) c FROM student_photos').get().c;
+  await put(s.b.session, jpg).expect(404); await put(s.agent(), jpg).expect(401); await put(s.a.session, Buffer.from('<svg onload=alert(1)>'.repeat(20))).expect(400); await put(s.a.session, Buffer.concat([jpg, Buffer.alloc(310 * 1024)])).expect(413); assert.equal(count(), 0);
+  await put(s.a.session, jpg).expect(200); assert.ok((await s.admin.get(url).expect(200).expect('Content-Type', 'image/jpeg')).body.equals(jpg)); await s.b.session.get(url).expect(404); await s.b.session.delete(url).expect(404);
+  const mine = async () => (await s.a.session.get('/api/students/mine').expect(200)).body.students.find((x) => x.id === id).photo_at; assert.ok(await mine()); assert.ok((await s.admin.get('/api/students').expect(200)).body.students.find((x) => x.id === id).photo_at);
+  await s.a.session.delete(url).expect(200); assert.equal(await mine(), null); await s.a.session.get(url).expect(404);
+  await put(s.admin, jpg).expect(200); await s.a.session.put('/api/students/marks').send({ date: '2026-12-14', marks: [{ student_id: id, status: 'P' }] }).expect(200);
+  assert.equal((await s.admin.delete(`/api/students/${id}`).expect(200)).body.kept_in_reports, true); assert.equal(count(), 0);
+});
+
 test('an existing database gets the new permissions for coaches and admins', () => {
   const os = require('node:os'); const path = require('node:path'); const fs = require('node:fs');
   const { openDb } = require('../server/db');

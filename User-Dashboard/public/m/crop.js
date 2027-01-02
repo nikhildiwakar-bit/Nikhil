@@ -14,10 +14,10 @@ async function open(file) {
   return c;
 }
 
-export async function cropPhoto(file, save) {
+export async function cropPhoto(file, save, hint = 'Drag the photo so your face is inside the circle.') {
   const img = await open(file);
-  const m = modal({ title: 'Crop photo', submitLabel: 'Save photo', busyLabel: 'Saving…', body: html`<div class="crop"><canvas width="${SIDE}" height="${SIDE}" tabindex="0" role="img" aria-label="Your photo. Drag to move it, or use the arrow keys." data-view></canvas><span aria-hidden="true"></span></div>
-      <label class="crop__zoom"><span>Zoom</span><input type="range" min="1" max="${MAX_ZOOM}" step="0.01" value="1" data-zoom></label><p class="muted small center">Drag the photo so your face is inside the circle.</p>`,
+  const m = modal({ title: 'Crop photo', submitLabel: 'Save photo', busyLabel: 'Saving…', body: html`<div class="crop"><canvas width="${SIDE}" height="${SIDE}" tabindex="0" role="img" aria-label="The photo. Drag to move it, or use the arrow keys." data-view></canvas><span aria-hidden="true"></span></div>
+      <label class="crop__zoom"><span>Zoom</span><input type="range" min="1" max="${MAX_ZOOM}" step="0.01" value="1" data-zoom></label><p class="muted small center">${hint}</p>`,
     onSubmit: async () => {
       const c = document.createElement('canvas'); c.width = c.height = OUT; draw(c.getContext('2d'), OUT);
       const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85));

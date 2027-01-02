@@ -2,7 +2,9 @@
 // Each coach's own student list, the daily present/absent register, and the report built from it.
 // A coach only ever reaches the students of their own coach record; admins (students.manage) reach all.
 const { tell } = require('../services/notices');
+const express = require('express');
 const ExcelJS = require('exceljs');
+const { assertJpeg, sendJpeg } = require('../services/photos');
 const { tx, nowIso } = require('../db');
 const { validate, HttpError } = require('../validate');
 const { todayLocal } = require('../services/roster');
@@ -28,6 +30,8 @@ const MAX_BATCH = 200; const MAX_PER_COACH = 500; const MAX_DAYS = 93;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const fmtDate = (d) => `${d.slice(8, 10)}-${MONTHS[Number(d.slice(5, 7)) - 1]}-${d.slice(0, 4)}`;
 const pct = (p, a) => (p + a ? Math.round((p / (p + a)) * 1000) / 10 : null);
+
+const PHOTO = '(SELECT updated_at FROM student_photos f WHERE f.student_id = s.id) AS photo_at';
 
 module.exports = function studentRoutes(api, ctx) {
   const { db, can } = ctx;
@@ -73,7 +77,7 @@ module.exports = function studentRoutes(api, ctx) {
   api.get('/students', manage, (req, res) => {
     const today = todayLocal(ctx);
     const month = today.slice(0, 7);
-    const students = db.prepare(`SELECT s.id, s.full_name, s.gender, s.school, s.birth_date, s.father_phone, s.mother_phone, s.employee_id, e.full_name AS coach_name, ${skills.COLUMNS},
+    const students = db.prepare(`SELECT s.id, s.full_name, s.gender, s.school, s.birth_date, s.father_phone, s.mother_phone, s.employee_id, e.full_name AS coach_name, ${skills.COLUMNS}, ${PHOTO},
         (SELECT status FROM student_marks m WHERE m.student_id = s.id AND m.mark_date = ?) AS today,
         (SELECT COUNT(*) FROM student_marks m WHERE m.student_id = s.id AND m.status = 'P' AND m.mark_date LIKE ?) AS present,
         (SELECT COUNT(*) FROM student_marks m WHERE m.student_id = s.id AND m.status = 'A' AND m.mark_date LIKE ?) AS absent
@@ -88,7 +92,7 @@ module.exports = function studentRoutes(api, ctx) {
   api.get('/students/mine', own, (req, res) => {
     const coach = myCoach(req);
     const date = day(req.query.date);
-    res.json({ date, today: todayLocal(ctx), students: db.prepare(`SELECT s.id, s.full_name, s.gender, s.school, s.birth_date, s.father_phone, s.mother_phone, m.status AS mark, ${skills.COLUMNS},
+    res.json({ date, today: todayLocal(ctx), students: db.prepare(`SELECT s.id, s.full_name, s.gender, s.school, s.birth_date, s.father_phone, s.mother_phone, m.status AS mark, ${skills.COLUMNS}, ${PHOTO},
         (SELECT COUNT(*) FROM student_marks x WHERE x.student_id = s.id AND x.status = 'P' AND x.mark_date LIKE ? AND x.mark_date <> ?) AS other_present,
         (SELECT COUNT(*) FROM student_marks x WHERE x.student_id = s.id AND x.status = 'A' AND x.mark_date LIKE ? AND x.mark_date <> ?) AS other_absent FROM students s ${skills.JOIN}
       LEFT JOIN student_marks m ON m.student_id = s.id AND m.mark_date = ? WHERE s.employee_id = ? AND s.removed_at IS NULL
@@ -178,7 +182,7 @@ module.exports = function studentRoutes(api, ctx) {
   });
 
   // A student with attendance leaves the list but stays in past reports, so old totals never change.
-  // The birth date and the parents' numbers are erased either way.
+  // The birth date, the parents' numbers and the photo are erased either way.
   api.delete('/students/:id(\\d+)', either, (req, res) => {
     const s = find(req);
     const kept = !!db.prepare('SELECT 1 FROM student_marks WHERE student_id = ?').get(s.id);
@@ -186,10 +190,31 @@ module.exports = function studentRoutes(api, ctx) {
       if (kept) db.prepare('UPDATE students SET removed_at = ?, birth_date = NULL, father_phone = NULL, mother_phone = NULL WHERE id = ?').run(nowIso(), s.id);
       else db.prepare('DELETE FROM students WHERE id = ?').run(s.id);
       db.prepare('DELETE FROM student_skills WHERE student_id = ?').run(s.id);
+      db.prepare('DELETE FROM student_photos WHERE student_id = ?').run(s.id);
       ctx.audit(req, 'delete', 'student', s.id, { full_name: s.full_name, gender: s.gender, employee_id: s.employee_id }, null);
       tell(ctx, req, s.employee_id, { title: 'A student was deleted from your list', body: `${s.full_name}.` });
     });
     res.json({ ok: true, kept_in_reports: kept });
+  });
+
+  // The photo on the player card: the student's own coach and the admins only. It arrives already cropped to a small JPEG.
+  api.put('/students/:id(\\d+)/photo', either, express.raw({ type: 'image/jpeg', limit: '300kb' }), (req, res) => {
+    const s = find(req); assertJpeg(req.body); const at = nowIso();
+    tx(db, () => {
+      db.prepare('INSERT INTO student_photos (student_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(student_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at').run(s.id, req.body, at);
+      ctx.audit(req, 'update_photo', 'student', s.id, null, { full_name: s.full_name });
+    });
+    res.json({ photo_at: at });
+  });
+  api.delete('/students/:id(\\d+)/photo', either, (req, res) => {
+    const s = find(req);
+    tx(db, () => { if (db.prepare('DELETE FROM student_photos WHERE student_id = ?').run(s.id).changes) ctx.audit(req, 'delete_photo', 'student', s.id, { full_name: s.full_name }, null); });
+    res.json({ ok: true });
+  });
+  api.get('/students/:id(\\d+)/photo', either, (req, res) => {
+    const p = db.prepare('SELECT data FROM student_photos WHERE student_id = ?').get(find(req).id);
+    if (!p) throw new HttpError(404, 'No photo.');
+    sendJpeg(res, p.data);
   });
 
   // ---------- Register ----------

@@ -552,6 +552,9 @@ const MIGRATIONS = [
      kind TEXT NOT NULL, once TEXT, title TEXT NOT NULL, body TEXT NOT NULL, url TEXT, created_at TEXT NOT NULL, seen_at TEXT, UNIQUE (user_id, once));
    CREATE INDEX IF NOT EXISTS admin_notices_user ON admin_notices(user_id, created_at);
    CREATE INDEX IF NOT EXISTS admin_notices_kind ON admin_notices(kind);`,
+  // 29: a photo on a student's player card.
+  `CREATE TABLE IF NOT EXISTS student_photos (student_id INTEGER PRIMARY KEY REFERENCES students(id) ON DELETE CASCADE,
+     data BLOB NOT NULL CHECK (length(data) <= 307200), updated_at TEXT NOT NULL);`,
 ];
 
 function addColumn(db, table, name, type) {

@@ -61,7 +61,7 @@ export async function pageStudents(el, q, reload) {
     const b = (k) => e.target.closest(`[data-${k}]`);
     if (b('add')) sheet(addStudent({ students, onSaved: reload }));
     if (b('paste')) sheet(pasteStudents({ students, onSaved: reload }));
-    if (b('view')) sheet(viewStudent({ student: card(students.find((s) => String(s.id) === b('view').dataset.view)), students, onSaved: reload }));
+    if (b('view')) { const s = students.find((x) => String(x.id) === b('view').dataset.view); sheet(viewStudent({ student: card(s), students, onSaved: reload, onPhoto: (at) => { s.photo_at = at; } })); }
     if (b('mark')) { const s = students.find((x) => String(x.id) === b('mark').closest('li').dataset.id); const v = b('mark').dataset.mark; save([{ s, status: s.mark === v ? null : v }]); }
     if (b('rest')) await busy(b('rest'), 'Saving…', () => save(students.filter((s) => !s.mark).map((s) => ({ s, status: 'P' }))));
     if (b('show')) { show = b('show').dataset.show; $$('[data-show]', el).forEach((x) => { const on = x === b('show'); x.classList.toggle('is-active', on); x.setAttribute('aria-pressed', String(on)); }); paint(); }
