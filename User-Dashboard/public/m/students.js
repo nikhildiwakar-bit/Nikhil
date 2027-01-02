@@ -22,6 +22,7 @@ export async function pageStudents(el, q, reload) {
       ${date < today ? html`<a class="btn btn--sm" href="#students?date=${moveDay(date, 1)}" aria-label="Next day">›</a>` : html`<span class="btn btn--sm is-disabled" aria-hidden="true">›</span>`}</section>
     <section class="m-card m-summary m-summary--3" role="status"><div><span class="m-big text-green" data-p></span><span class="muted small">present</span></div><div><span class="m-big text-red" data-a></span><span class="muted small">absent</span></div><div><span class="m-big" data-n></span><span class="muted small">not marked</span></div></section>
     <button class="btn btn--block" data-rest type="button">Mark the rest present</button>
+    <a class="btn btn--primary btn--block" href="#today" data-alldone hidden>All marked. Back to Home</a>
     <div class="m-chips" role="group" aria-label="Show">${[['all', 'All', n.total], ['male', 'Male', n.male], ['female', 'Female', n.female]].map(([k, l, c]) => html`<button type="button" class="m-chip ${k === 'all' ? 'is-active' : ''}" data-show="${k}" aria-pressed="${k === 'all'}">${l} <strong>${c}</strong></button>`)}</div>
     <label><span class="sr-only">Search by name</span><input type="search" data-find placeholder="Search by name" maxlength="80"></label>
     <ul class="m-card m-list m-students">${students.map((s) => html`<li data-id="${s.id}"><button type="button" class="linkish" data-view="${s.id}">${s.full_name}<span class="muted small">${genderLabel(s.gender)}${s.skill ? ` · ${stageLabel(s)}` : ''}${s.level ? ` · up to ${levelLabel(s)}` : ''}${s.school ? ` · ${s.school}` : ''}${missing(s).length ? ' · details missing' : ''}</span></button>
@@ -38,7 +39,8 @@ export async function pageStudents(el, q, reload) {
       $$('[data-mark]', li).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mark === s.mark)));
     }
     $('[data-p]', el).textContent = c.P; $('[data-a]', el).textContent = c.A; $('[data-n]', el).textContent = c.none;
-    $('[data-rest]', el).hidden = !c.none; $('[data-none]', el).hidden = seen > 0;
+    $('[data-rest]', el).hidden = !c.none; $('[data-alldone]', el).hidden = !!c.none;
+    const tab = $('[data-left]'); if (tab && !tab.hidden) { tab.textContent = c.none; tab.hidden = !c.none; } // checked in: the count on the tab follows $('[data-none]', el).hidden = seen > 0;
   };
   if (students.length) paint();
 

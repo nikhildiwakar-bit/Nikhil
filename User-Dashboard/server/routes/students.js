@@ -212,7 +212,7 @@ module.exports = function studentRoutes(api, ctx) {
       for (const m of marks) {
         const was = get.get(m.student_id, date)?.status ?? null;
         if (was === m.status) continue;
-        if (m.status) put.run(m.student_id, date, m.status, coach, req.user.id, nowIso()); else del.run(m.student_id, date);
+        if (m.status) put.run(m.student_id, date, m.status, coach, req.user.id, new Date(ctx.now()).toISOString()); else del.run(m.student_id, date);
         if (was || date !== todayLocal(ctx)) changes.push({ student_id: m.student_id, from: was, to: m.status });
       }
       // First marks for today are routine; a changed mark or a past day is worth a line in the audit log.

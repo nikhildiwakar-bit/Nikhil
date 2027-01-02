@@ -4,7 +4,7 @@
 // 5 minutes before the end, and once 10 minutes after the end if still checked in.
 const { shiftFor, graceFor, orgInfo, todayLocal } = require('./roster');
 const tt = require('./timetable');
-const { absenceOn, unmarked } = require('./daynotes');
+const { absenceOn, marking } = require('./daynotes');
 const { addDays, isoWeekday, hhmmToMin, localToUtcMs } = require('../time');
 
 const MIN = 60000;
@@ -35,7 +35,7 @@ function dueReminders(ctx) {
       const visit = db.prepare('SELECT * FROM attendance_visits WHERE attendance_id = ? AND check_out_at IS NULL').get(open.id);
       const s = visit ? (visit.end_time && visit) : open.shift_id ? db.prepare('SELECT * FROM shifts WHERE id = ?').get(open.shift_id) : tt.dayShift(tt.slotsOn(plan, open.work_date), 10);
       if (!s) continue;
-      const left = unmarked(db, e.id, open.work_date);
+      const left = marking(db, e.id, open, now, tz).left;
       const slot = visit ? visit.start_time : ''; const what = visit ? 'session' : 'shift';
       const end = localToUtcMs(open.work_date, hhmmToMin(s.end_time) + (s.end_time <= s.start_time ? 1440 : 0), tz);
       add(e, open.work_date, 'out_soon', end - LEAD * MIN, end, 'Check out soon', `Your ${what} ends at ${s.end_time}. Check out before you leave the ground.${left ? ` ${left} student${left === 1 ? ' has' : 's have'} no P or A yet.` : ''}`, slot);

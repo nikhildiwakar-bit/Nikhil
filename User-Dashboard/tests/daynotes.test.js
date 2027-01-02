@@ -32,10 +32,10 @@ test('cannot come today: admins are told, reminders stop, checking in takes it b
 
 test('check-out knows how many students are not marked, and the reminder says so', async () => {
   const s = await setUp(); await s.a.session.post('/api/students/import').send({ students: ['Aarav Test', 'Dev Test'].map((full_name) => ({ full_name, gender: 'male' })) }).expect(201);
-  s.ist('09:00'); assert.equal((await s.me(s.a)).unmarked_students, 0); await s.a.session.post('/api/attendance/check-in').send(HERE).expect(201); assert.equal((await s.me(s.a)).unmarked_students, 2);
+  s.ist('09:00'); assert.equal((await s.me(s.a)).students, null); await s.a.session.post('/api/attendance/check-in').send(HERE).expect(201); assert.equal((await s.me(s.a)).students.left, 2);
   const [one, two] = (await s.a.session.get('/api/students/mine')).body.students; const mark = (id) => s.a.session.put('/api/students/marks').send({ date: D, marks: [{ student_id: id, status: 'P' }] }).expect(200);
-  await mark(one.id); assert.equal((await s.me(s.a)).unmarked_students, 1); s.pushed.length = 0; s.ist('10:56'); await runReminders(s.app.ctx); assert.match(s.pushed[0].body, /1 student has no P or A yet/);
-  await mark(two.id); assert.equal((await s.me(s.a)).unmarked_students, 0);
+  await mark(one.id); assert.equal((await s.me(s.a)).students.left, 1); s.pushed.length = 0; s.ist('10:56'); await runReminders(s.app.ctx); assert.match(s.pushed[0].body, /1 student has no P or A yet/);
+  await mark(two.id); assert.equal((await s.me(s.a)).students.left, 0);
 });
 
 test('session note: only after check-out, one line per session, seen by admins and not by other coaches', async () => {
@@ -45,4 +45,21 @@ test('session note: only after check-out, one line per session, seen by admins a
   s.ist('12:00'); await s.a.session.post('/api/attendance/check-in').send({ ...HERE, mode: 'external', place: 'Pune league' }).expect(201); s.ist('13:00'); await s.a.session.post('/api/attendance/check-out').send(HERE).expect(200); await note(s.a, 'Match play', 200);
   assert.deepEqual((await s.row(s.a)).notes, ['Forehand throws', 'Match play']); assert.ok(!JSON.stringify((await s.b.session.get(`/api/attendance?date=${D}`)).body).includes('Match play'));
   await note(s.a, '', 200); assert.deepEqual((await s.row(s.a)).notes, ['Forehand throws']);
+});
+
+test('a planned session cannot be checked out before the students are marked; external and extra ones can', async () => {
+  const s = await setUp(); await s.a.session.post('/api/students/import').send({ students: ['Aarav Test', 'Dev Test'].map((full_name) => ({ full_name, gender: 'male' })) }).expect(201);
+  const list = (await s.a.session.get('/api/students/mine')).body.students; const mark = (i, status) => s.a.session.put('/api/students/marks').send({ date: D, marks: [{ student_id: list[i].id, status }] }).expect(200);
+  const go = async (c, t, what, code, extra = {}) => { s.ist(t); return (await c.session.post(`/api/attendance/${what}`).send({ ...HERE, ...extra }).expect(code)).body; };
+  s.db.prepare("INSERT INTO timetable (employee_id, weekday, location_id, start_time, end_time, valid_from, created_at) VALUES (?, 1, ?, '15:00', '17:00', '2026-12-01', 'x')").run(s.a.id, s.office);
+  await go(s.b, '09:00', 'check-in', 201); await go(s.b, '11:00', 'check-out', 200); // a coach without students is not held up
+  // Two sessions: after the first one a single mark is enough, and it has to be from this session.
+  await go(s.a, '09:00', 'check-in', 201); assert.match((await go(s.a, '11:00', 'check-out', 409)).error, /students of this session/); assert.equal((await s.me(s.a)).open, true);
+  await mark(0, 'P'); assert.deepEqual([(await s.me(s.a)).students.must, (await s.me(s.a)).students.left], [false, 1]); await go(s.a, '11:01', 'check-out', 200);
+  await go(s.a, '15:00', 'check-in', 201); assert.match((await go(s.a, '17:00', 'check-out', 409)).error, /1 more student first/);
+  await mark(1, 'A'); await mark(1, null); await go(s.a, '17:01', 'check-out', 409); await mark(1, 'A'); await go(s.a, '17:02', 'check-out', 200);
+  await mark(0, null); await go(s.a, '18:00', 'check-in', 201, { mode: 'external', place: 'Pune league' }); assert.equal((await s.me(s.a)).students.must, false); await go(s.a, '19:00', 'check-out', 200);
+  s.db.prepare('DELETE FROM timetable WHERE employee_id = ? AND weekday = 2').run(s.a.id); // the next day has no planned session
+  const next = async (t, what, code) => { s.at(new Date(`2026-12-15T${t}:00+05:30`).toISOString()); await s.a.session.post(`/api/attendance/${what}`).send(HERE).expect(code); };
+  await next('09:00', 'check-in', 201); assert.deepEqual([(await s.me(s.a)).students.left, (await s.me(s.a)).students.must], [2, false]); await next('11:00', 'check-out', 200);
 });

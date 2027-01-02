@@ -3,6 +3,7 @@ import { pagePay } from './pay.js';
 import { pageObservations } from './observations.js';
 import { pageDuties } from './duties.js';
 import { pageEvent } from './event.js';
+import { cropPhoto } from './crop.js';
 import { takeSelfie } from './selfie.js';
 import { api, setUnauthorizedHandler } from '/js/api.js';
 import { html, $, $$, state, field, formValues, clearErrors, showErrors, busy, toast, modal, confirmDialog,
@@ -117,14 +118,19 @@ const TABS = [
 function renderShell() {
   root.className = 'm-shell';
   root.innerHTML = String(html`<main id="m-main" tabindex="-1"></main>
-    <nav class="m-tabs" aria-label="Main">${TABS.map(([k, l, d]) => html`<a href="#${k}" data-tab="${k}">${icon(d, 22)}<span>${l}</span>${k === 'me' ? html`<b class="m-count" data-count hidden></b>` : ''}</a>`)}</nav>`);
+    <nav class="m-tabs" aria-label="Main">${TABS.map(([k, l, d]) => html`<a href="#${k}" data-tab="${k}">${icon(d, 22)}<span>${l}</span>${k === 'me' ? html`<b class="m-count" data-count hidden></b>` : k === 'students' ? html`<b class="m-count" data-left hidden></b>` : ''}</a>`)}</nav>`);
   keepOn(); route();
 }
 
 const PAGES = { today: pageToday, students: (el, q) => pageStudents(el, q, route), 'students-report': pageStudentReport, calendar: (el, q) => pageCalendar(el, q, app.me.user.employee.id), events: pageEvents, timetable: pageTimetable, pay: pagePay, observations: pageObservations, event: pageEvent, duties: pageDuties, me: pageMe };
 // How many things wait for this coach. They are listed under Me, so Home stays only check-in and check-out.
 const waitingFor = (t) => ({ events: new Set([...t.events_to_fill, ...(t.trip ? [] : t.events_to_start)].map((x) => x.id)).size, duties: t.duties.length, observations: t.new_observations.length, pay: t.new_lock ? 1 : 0 });
-function setCount(t) { const n = Object.values(waitingFor(t)).reduce((a, b) => a + b, 0); const b = $('[data-count]'); if (b) { b.textContent = n; b.hidden = !n; b.setAttribute('aria-label', `${n} new`); } }
+function setCount(t) { const n = Object.values(waitingFor(t)).reduce((a, b) => a + b, 0); const b = $('[data-count]'); if (b) { b.textContent = n; b.hidden = !n; b.setAttribute('aria-label', `${n} new`); }
+  const s = $('[data-left]'); const left = t.students?.left || 0; if (s) { s.textContent = left; s.hidden = !left; s.setAttribute('aria-label', `${left} not marked`); } }
+// Checked in: the students come first, the check-out button after them.
+const marksBox = (s) => (!s?.needed ? '' : !s.total ? html`<a class="t-marks" href="#students">${icon('students', 24)}<span><strong>Add your students</strong><small>Then mark who came, at every session.</small></span><i aria-hidden="true">›</i></a>`
+  : s.left ? html`<a class="t-marks is-todo" href="#students?date=${s.date}">${icon('students', 24)}<span><strong>Mark student attendance</strong><small>${s.left} of ${s.total} left${s.must ? '. Needed before you check out.' : s.more ? '. The rest can wait for your next session.' : '.'}</small></span><i aria-hidden="true">›</i></a>`
+  : html`<a class="t-marks is-done" href="#students?date=${s.date}">${icon('duty', 24)}<span><strong>Student attendance done</strong><small>All ${s.total} marked</small></span><i aria-hidden="true">›</i></a>`);
 let token = 0;
 async function route() {
   if (!$('#m-main')) return;
@@ -186,15 +192,17 @@ async function pageToday(el) {
     <section class="t-board">
       <div class="t-board__row"><p class="t-date"><strong>${new Intl.DateTimeFormat('en-GB', { timeZone: state.tz, weekday: 'long' }).format(new Date())}</strong>${fmtDate(t.today)}</p><p class="t-clock" data-clock aria-live="off"></p></div>
       <div class="m-status t-status">${statusText}</div>
+      ${t.open && !trip ? marksBox(t.students) : ''}
       ${trip ? html`<button class="t-punch" data-trip-end type="button">Check out</button><p class="t-note">Check out on the day you return.</p>` : ''}
       ${ext ? html`<fieldset class="t-mode"><legend class="sr-only">Type of attendance</legend>
         <label><input type="radio" name="att-mode" value="regular" checked><span>Regular</span></label><label><input type="radio" name="att-mode" value="external"><span>External</span></label></fieldset>
         <div class="t-place" data-place hidden><label for="ext-place">Tournament or place</label><input id="ext-place" type="text" maxlength="80" value="${t.external.last}" placeholder="Mumbai tournament" autocomplete="off" aria-describedby="ext-err"><p id="ext-err" role="alert" data-place-err></p></div>` : ''}
-      ${action || ext ? t.allow_self_checkin ? html`<button class="t-punch t-punch--${action || 'check-in'}" data-punch type="button" ${action ? '' : 'hidden'}>${action === 'check-out' ? 'Check out' : 'Check in'}</button>` : html`<p class="t-note">Self check-in is turned off. An admin records attendance.</p>` : ''}
+      ${action || ext ? t.allow_self_checkin ? html`<button class="t-punch t-punch--${action || 'check-in'} ${action === 'check-out' && t.students?.must ? 'is-waiting' : ''}" data-punch type="button" ${action ? '' : 'hidden'}>${action === 'check-out' ? 'Check out' : 'Check in'}</button>` : html`<p class="t-note">Self check-in is turned off. An admin records attendance.</p>` : ''}
       ${action || ext ? html`<div class="t-geo" data-geo ${action ? '' : 'hidden'}><i aria-hidden="true"></i><div><strong data-geo-title>Finding your location…</strong><span data-geo-sub>${t.require_location ? `You must be at ${locNames || 'your ground'}.` : 'Location is recorded but not required.'}</span></div>
         <button data-refresh type="button">Refresh</button></div>` : ''}
-      ${t.absence && !t.open && !trip ? html`<button class="t-quiet" data-can type="button">I can come, undo this</button>` : t.can_say_absent && !t.absence ? html`<button class="t-quiet" data-cannot type="button">I cannot come today</button>` : ''}
     </section>
+    ${t.absence && !t.open && !trip ? html`<button class="t-away" data-can type="button">${icon('history', 22)}<span><strong>I can come after all</strong><small>Takes back what you told the admins</small></span><i aria-hidden="true">›</i></button>`
+      : t.can_say_absent && !t.absence ? html`<button class="t-away" data-cannot type="button">${icon('absent', 22)}<span><strong>I cannot come today</strong><small>Tell your admins and give the reason</small></span><i aria-hidden="true">›</i></button>` : ''}
     <div data-news aria-live="polite">${newsList(t.news)}</div>`);
 
   // Live clock and elapsed time.
@@ -268,7 +276,7 @@ async function pageToday(el) {
     const label = action === 'check-out' ? 'Checking out…' : 'Checking in…';
     const away = external(); const place = away && !awayNow ? $('#ext-place', el).value.trim() : '';
     if (away && !awayNow && place.length < 3) { $('[data-place-err]', el).textContent = 'Type the tournament or place, at least 3 letters.'; $('#ext-place', el).focus(); return; }
-    if (action === 'check-out' && t.unmarked_students && !(await studentsFirst(t.unmarked_students))) return;
+    if (action === 'check-out' && t.students?.must) return studentsFirst(t.students);
     const selfie = await takeSelfie(action === 'check-out' ? 'check out' : 'check in'); if (!selfie) return;
     try {
       const res = await busy(punch, label, async () => {
@@ -319,15 +327,11 @@ function noteSheet(card) {
   if (navigator.vibrate) navigator.vibrate(60);
 }
 
-// Some students have no P or A yet. true: check out anyway. Otherwise the coach goes to the list or stays here.
-function studentsFirst(n) {
-  return new Promise((resolve) => {
-    let go = false;
-    const m = modal({ title: 'Student attendance is not done', closeLabel: 'Cancel', body: html`<p>${n} student${n === 1 ? ' has' : 's have'} no P or A for today.</p><div class="m-actions"><button class="btn btn--primary btn--block" type="button" data-mark-now>Mark students now</button><button class="btn btn--block" type="button" data-anyway>Check out without it</button></div>` });
-    m.el.classList.add('m-sheet');
-    const gone = new MutationObserver(() => { if (m.el.isConnected) return; gone.disconnect(); resolve(go); }); gone.observe(document.body, { childList: true });
-    m.el.addEventListener('click', (e) => { if (e.target.closest('[data-mark-now]')) { m.close(true); location.hash = 'students'; } if (e.target.closest('[data-anyway]')) { go = true; m.close(true); } });
-  });
+// Check-out waits for the students' P or A. The server refuses it too.
+function studentsFirst(s) {
+  const m = modal({ title: 'Mark your students first', closeLabel: 'Cancel', body: html`<p>${s.more ? 'No student is marked for this session yet.' : `${s.left} student${s.left === 1 ? ' has' : 's have'} no P or A for today.`} You can check out as soon as it is done.</p><div class="m-actions"><a class="btn btn--primary btn--block btn--xl" href="#students?date=${s.date}" data-mark-now>Mark students now</a></div>` });
+  m.el.classList.add('m-sheet');
+  $('[data-mark-now]', m.el).addEventListener('click', () => m.close(true));
 }
 
 function cannotCome() {
@@ -361,17 +365,6 @@ async function pageTimetable(el) {
 
 // ---------- Me ----------
 // The middle square of a picture, 400 px wide. Also drops the hidden location a phone camera stores.
-async function squareJpeg(file) {
-  let img;
-  try { img = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { throw new Error('This picture could not be opened. Choose a JPG or PNG photo.'); }
-  const side = Math.min(img.width, img.height); const c = document.createElement('canvas'); c.width = 400; c.height = 400;
-  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 400, 400);
-  g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 400, 400);
-  const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
-  if (!blob) throw new Error('This picture could not be prepared. Try another one.');
-  return blob;
-}
-
 async function pageMe(el) {
   const u = app.me.user;
   const [e, t] = await Promise.all([api.get(`/employees/${u.employee.id}`), api.get('/attendance/me/today')]); setCount(t); const wait = waitingFor(t);
@@ -380,7 +373,7 @@ async function pageMe(el) {
     <header class="m-head"><h1>Me</h1></header>
     <section class="m-card m-me">${avatar(e, 'profile__avatar')}
       <div class="m-me__text"><strong>${e.full_name}</strong><br><span class="muted small">${e.designation} · ${e.department_name || ''}</span>
-        <div class="btn-row"><label class="btn btn--sm m-file"><span data-photo-label>${e.photo_at ? 'Change photo' : 'Add photo'}</span><input type="file" class="sr-only" accept="image/jpeg,image/png,image/webp" data-photo></label>${e.photo_at ? html`<button class="btn btn--sm btn--ghost" type="button" data-photo-del>Remove</button>` : ''}</div></div></section>
+        <div class="btn-row"><label class="btn btn--sm m-file"><span>${e.photo_at ? 'Change photo' : 'Add photo'}</span><input type="file" class="sr-only" accept="image/jpeg,image/png,image/webp" data-photo></label>${e.photo_at ? html`<button class="btn btn--sm btn--ghost" type="button" data-photo-del>Remove</button>` : ''}</div></div></section>
     <ul class="m-card m-list m-menu">
       ${link('events', 'My events', 'Tournaments, travel and your checklist', wait.events)}
       ${link('duties', 'My responsibilities', 'Jobs given to you, with their dates', wait.duties)}
@@ -395,13 +388,12 @@ async function pageMe(el) {
       <button class="btn btn--block btn--ghost" data-logout>Sign out</button></div>
     `);
   $('[data-photo]', el).addEventListener('change', async (ev) => {
-    const input = ev.currentTarget; const file = input.files[0]; const label = $('[data-photo-label]', el);
+    const input = ev.currentTarget; const file = input.files[0]; input.value = ''; // the same picture can be chosen again
     if (!file) return;
-    const was = label.textContent; label.textContent = 'Saving…'; input.disabled = true;
-    try { await api.putPhoto('/me/photo', await squareJpeg(file)); toast('Photo saved.'); route(); } catch (err) { toast(err.message, 'error'); label.textContent = was; input.disabled = false; input.value = ''; }
+    try { await cropPhoto(file, async (blob) => { u.employee.photo_at = (await api.putPhoto('/me/photo', blob)).photo_at; toast('Photo saved.'); route(); }); } catch (err) { toast(err.message, 'error'); }
   });
   $('[data-photo-del]', el)?.addEventListener('click', () => confirmDialog({ title: 'Remove photo?', message: 'Your initials will be shown instead.', confirmLabel: 'Remove', busyLabel: 'Removing…', danger: true,
-    onConfirm: async () => { await api.del('/me/photo'); toast('Photo removed.'); route(); } }).el.classList.add('m-sheet'));
+    onConfirm: async () => { await api.del('/me/photo'); u.employee.photo_at = null; toast('Photo removed.'); route(); } }).el.classList.add('m-sheet'));
   showBlocked($('[data-reminders]', el));
   wireThemeToggles(el);
   $('[data-logout]', el).addEventListener('click', logout);
