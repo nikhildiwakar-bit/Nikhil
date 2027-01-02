@@ -96,6 +96,7 @@ function createApp({ db, now = () => Date.now(), secureCookies = false, trustPro
   require('./routes/pay')(api, ctx);
   require('./routes/locks')(api, ctx);
   require('./routes/observations')(api, ctx);
+  require('./routes/deletes')(api, ctx);
   app.use('/api', api);
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 

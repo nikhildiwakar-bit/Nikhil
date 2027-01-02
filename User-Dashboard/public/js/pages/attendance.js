@@ -9,6 +9,14 @@ function where(r, k) {
   return html`<div class="where small"><a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank" rel="noopener" title="${acc != null ? `GPS accuracy ±${acc} m` : ''}">${name || 'Outside locations'}</a>${dist != null ? html` <span class="muted nowrap">${dist} m</span>` : ''}</div>`;
 }
 
+// Super Admin only. The day goes from the coach's phone too, and the coach is told.
+function deleteDay(row, onSaved) {
+  modal({ title: 'Delete this attendance?', submitLabel: 'Delete', busyLabel: 'Deleting…', danger: true,
+    body: html`<p><strong>${row.full_name}, ${fmtDate(row.date)}.</strong> The times, selfies and session note are deleted, and the pay for this day goes. The coach gets a notification with your reason.</p>
+      ${field({ name: 'reason', label: 'Reason', required: true, maxLength: 200, placeholder: 'Checked in by mistake' })}`,
+    onSubmit: async (form) => { await api.del(`/attendance/day/${row.employee_id}/${row.date}`, formValues(form)); toast('Attendance deleted.'); await onSaved(); } });
+}
+
 function correctionDialog(row, onSaved) {
   const m = modal({
     title: `Correct attendance · ${row.full_name}`, submitLabel: 'Save correction', busyLabel: 'Saving…', wide: true,
@@ -93,13 +101,15 @@ export async function render(el, c) {
       { key: 'check_out_at', label: 'Check-out', render: (r) => html`<strong class="${r.open ? 'text-green' : r.no_checkout && !r.check_out_at ? 'text-amber' : ''}">${r.open ? 'Still in' : r.no_checkout && !r.check_out_at ? 'No check-out' : fmtTime(r.check_out_at)}</strong>${where(r, 'out')}${selfieCell(r, ['check_out', 'event_end'])}` },
       { key: 'late_minutes', label: 'Late or early', render: (r) => (r.late_minutes || r.early_minutes ? html`${r.late_minutes ? html`<span class="text-amber nowrap">${r.late_minutes} min late</span>` : ''}${r.late_minutes && r.early_minutes ? html`<br>` : ''}${r.early_minutes ? html`<span class="nowrap">left ${r.early_minutes} min early</span>` : ''}` : '—') },
       { key: 'worked_minutes', label: 'Worked', render: (r) => fmtMinutes(r.worked_minutes) },
-      ...(c.can('attendance.correct') ? [{ key: '_a', label: 'Actions', sortable: false, render: (r) => html`<button class="btn btn--sm" data-correct="${r.employee_id}|${r.date}">Correct</button>` }] : []),
+      ...(c.can('attendance.correct') ? [{ key: '_a', label: 'Actions', sortable: false, render: (r) => html`<div class="btn-row"><button class="btn btn--sm" data-correct="${r.employee_id}|${r.date}">Correct</button>${c.me.user.role === 'super_admin' && r.record_id && r.employee_id !== c.me.user.employee_id ? html` <button class="btn btn--sm btn--ghost" data-drop="${r.employee_id}|${r.date}">Delete</button>` : ''}</div>` }] : []),
     ],
   });
   const refresh = async () => { data = await load(); table.setRows(data.rows); };
   el.addEventListener('click', (e) => {
     const b = e.target.closest('[data-correct]');
     if (b) { const [eid, d] = b.dataset.correct.split('|'); correctionDialog(data.rows.find((r) => String(r.employee_id) === eid && r.date === d), refresh); }
+    const dd = e.target.closest('[data-drop]');
+    if (dd) { const [eid, d] = dd.dataset.drop.split('|'); deleteDay(data.rows.find((r) => String(r.employee_id) === eid && r.date === d), refresh); }
     const sf = e.target.closest('[data-selfie]');
     if (sf) showSelfies(data.rows.find((r) => r.selfies.some((s) => String(s.id) === sf.dataset.selfie)));
     const qb = e.target.closest('[data-quick]');

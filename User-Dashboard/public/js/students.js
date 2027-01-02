@@ -156,7 +156,7 @@ export function viewStudent(opts) {
 }
 
 export const deleteStudent = ({ student, onSaved }) => confirmDialog({
-  title: 'Delete student?', message: `${student.full_name} will be removed from the list. Birth date and parents’ mobiles are erased. Days already marked stay in past reports.`, confirmLabel: 'Delete', busyLabel: 'Deleting…', danger: true,
+  title: 'Delete student?', message: `${student.full_name} will be removed from the list. Birth date and parents’ mobiles are erased. Days already marked stay in past reports.${student.coach_name ? ` ${student.coach_name} gets a notification.` : ''}`, confirmLabel: 'Delete', busyLabel: 'Deleting…', danger: true,
   onConfirm: async () => { await api.del(`/students/${student.id}`); toast('Student deleted.'); await onSaved(); },
 });
 

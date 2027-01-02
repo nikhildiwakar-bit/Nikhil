@@ -7,7 +7,7 @@ import { cropPhoto } from './crop.js';
 import { takeSelfie } from './selfie.js';
 import { api, setUnauthorizedHandler } from '/js/api.js';
 import { html, $, $$, state, field, formValues, clearErrors, showErrors, busy, toast, modal, confirmDialog,
-  fmtDate, fmtTime, fmtMinutes, fmtMonth, loading, errorState, emptyState, STATUS_LABEL, avatar, applyWidths } from '/js/ui.js';
+  fmtDate, fmtDateTime, fmtTime, fmtMinutes, fmtMonth, loading, errorState, emptyState, STATUS_LABEL, avatar, applyWidths } from '/js/ui.js';
 import { pageCalendar } from '/m/calendar.js';
 import { pageStudents, pageStudentReport } from '/m/students.js';
 import { icon } from '/js/icons.js';
@@ -122,7 +122,7 @@ function renderShell() {
   keepOn(); route();
 }
 
-const PAGES = { today: pageToday, students: (el, q) => pageStudents(el, q, route), 'students-report': pageStudentReport, calendar: (el, q) => pageCalendar(el, q, app.me.user.employee.id), events: pageEvents, timetable: pageTimetable, pay: pagePay, observations: pageObservations, event: pageEvent, duties: pageDuties, me: pageMe };
+const PAGES = { today: pageToday, students: (el, q) => pageStudents(el, q, route), 'students-report': pageStudentReport, calendar: (el, q) => pageCalendar(el, q, app.me.user.employee.id), events: pageEvents, timetable: pageTimetable, pay: pagePay, observations: pageObservations, event: pageEvent, duties: pageDuties, notices: pageNotices, me: pageMe };
 // How many things wait for this coach. They are listed under Me, so Home stays only check-in and check-out.
 const waitingFor = (t) => ({ events: new Set([...t.events_to_fill, ...(t.trip ? [] : t.events_to_start)].map((x) => x.id)).size, duties: t.duties.length, observations: t.new_observations.length, pay: t.new_lock ? 1 : 0 });
 function setCount(t) { const n = Object.values(waitingFor(t)).reduce((a, b) => a + b, 0); const b = $('[data-count]'); if (b) { b.textContent = n; b.hidden = !n; b.setAttribute('aria-label', `${n} new`); }
@@ -137,7 +137,7 @@ async function route() {
   stopWatch(); clearTimers();
   const [name, q = ''] = (location.hash.slice(1) || 'today').split('?');
   const key = PAGES[name] ? name : 'today';
-  $$('[data-tab]').forEach((a) => { const on = a.dataset.tab === (['pay', 'observations', 'event', 'events', 'duties', 'timetable'].includes(key) ? 'me' : key.split('-')[0]); a.classList.toggle('is-active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  $$('[data-tab]').forEach((a) => { const on = a.dataset.tab === (['pay', 'observations', 'event', 'events', 'duties', 'notices', 'timetable'].includes(key) ? 'me' : key.split('-')[0]); a.classList.toggle('is-active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   const main = $('#m-main');
   const t = ++token;
   main.innerHTML = String(loading());
@@ -154,12 +154,21 @@ async function route() {
 }
 window.addEventListener('hashchange', route);
 // A tapped notification says which page to show.
-navigator.serviceWorker?.addEventListener('message', (e) => { const h = String(e.data?.open || '').split('#')[1]; if (h) location.hash = h; });
+navigator.serviceWorker?.addEventListener('message', (e) => { const h = String(e.data?.open || '').split('#')[1]; if (h) location.hash = h;
+  // Something was deleted or given while the app is open: show the page as it is now, unless the coach is typing.
+  else if (e.data?.refresh && !document.querySelector('.modal-backdrop') && !document.activeElement?.matches('input:not([type=checkbox]):not([type=radio]), textarea')) route(); });
 document.addEventListener('click', (e) => { const a = e.target.closest('a[href^="#"]'); if (a && a.getAttribute('href') === location.hash) { e.preventDefault(); route(); } });
+
+// ---------- What an admin deleted ----------
+async function pageNotices(el) {
+  const rows = await api.get('/notices/mine');
+  el.innerHTML = String(html`<header class="m-head"><h1>Deleted by admins</h1><a class="btn btn--sm" href="#today">Back</a></header>
+    ${rows.length ? html`<ul class="m-card m-list">${rows.map((n) => html`<li class="m-notice ${n.seen_at ? '' : 'is-new'}"><strong>${n.title}</strong><span>${n.body}</span><small class="muted">${fmtDateTime(n.created_at)}</small></li>`)}</ul><p class="muted small">Ask your admin if something is missing by mistake.</p>` : emptyState('Nothing was deleted', 'If an admin deletes something of yours, it shows here.')}`);
+}
 
 // ---------- Today ----------
 // What an admin gave this coach and is not opened yet. It goes away once it has been opened.
-const NEWS_ICON = { observation: 'observe', duty: 'duty', event: 'event', lock: 'lock' };
+const NEWS_ICON = { observation: 'observe', duty: 'duty', event: 'event', lock: 'lock', notice: 'trash' };
 const newsList = (l) => (l.length ? html`<ul class="t-news">${l.slice(0, 3).map((n) => html`<li><a href="#${n.url}">${icon(NEWS_ICON[n.kind], 20)}<span><strong>${n.title}</strong><small>${n.text}</small></span><i aria-hidden="true">›</i></a></li>`)}${l.length > 3 ? html`<li><a class="t-news__more" href="#me">${l.length - 3} more in Me</a></li>` : ''}</ul>` : '');
 
 async function pageToday(el, q = {}) {

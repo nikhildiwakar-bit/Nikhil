@@ -24,6 +24,6 @@ export async function render(el, c) {
     const done = e.target.closest('[data-done]'); const drop = e.target.closest('[data-drop]');
     if (e.target.closest('[data-add]')) dutyForm({ coaches: coaches.filter((x) => x.status !== 'inactive'), events: events.filter((x) => !x.closed), onSaved: async () => c.reload() });
     if (done) { const r = rows.find((x) => x.id === Number(done.dataset.done)); done.disabled = true; try { await api.put(`/duties/${r.id}`, { done: !r.done_at }); c.reload(); } catch (err) { toast(err.message, 'error'); done.disabled = false; } }
-    if (drop) { const r = rows.find((x) => x.id === Number(drop.dataset.drop)); confirmDialog({ title: 'Delete this responsibility?', message: `${r.title}, given to ${r.full_name}.`, confirmLabel: 'Delete', busyLabel: 'Deleting…', danger: true, onConfirm: async () => { await api.del(`/duties/${r.id}`); toast('Responsibility deleted.'); c.reload(); } }); }
+    if (drop) { const r = rows.find((x) => x.id === Number(drop.dataset.drop)); confirmDialog({ title: 'Delete this responsibility?', message: `${r.title}, given to ${r.full_name}. It goes from their phone, and they get a notification.`, confirmLabel: 'Delete', busyLabel: 'Deleting…', danger: true, onConfirm: async () => { await api.del(`/duties/${r.id}`); toast('Responsibility deleted.'); c.reload(); } }); }
   });
 }

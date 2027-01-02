@@ -88,4 +88,13 @@ module.exports = function shiftRoutes(api, ctx) {
     });
     res.json({ ok: true, changed: n });
   });
+
+  // Only one that was never used; otherwise past attendance would lose its name.
+  api.delete('/shifts/:id(\\d+)', can('shifts.manage'), (req, res) => {
+    const l = db.prepare('SELECT * FROM shifts WHERE id = ?').get(Number(req.params.id));
+    if (!l) throw new HttpError(404, 'Shift not found.');
+    if (ctx.org().default_shift_id === l.id || db.prepare('SELECT 1 FROM employees WHERE shift_id = ?').get(l.id) || db.prepare('SELECT 1 FROM attendance WHERE shift_id = ?').get(l.id)) throw new HttpError(409, 'This shift is in use or in past attendance, so it cannot be deleted. Edit it and untick Active to stop using it.');
+    tx(db, () => { db.prepare('DELETE FROM shifts WHERE id = ?').run(l.id); ctx.audit(req, 'delete', 'shift', l.id, l, null); });
+    res.json({ ok: true });
+  });
 };

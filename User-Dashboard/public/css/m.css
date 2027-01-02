@@ -179,3 +179,5 @@ button.m-chip { font: inherit; font-size: 13.5px; cursor: pointer; }
 
 .t-forgot { margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--logo-amber); border-left-width: 5px; border-radius: 8px; background: var(--surface); font-size: 15px; } .t-forgot strong { display: block; }
 a.t-away:hover { text-decoration: none; }
+
+.m-list li.m-notice { display: block; padding: 12px 0; } .m-notice strong, .m-notice span, .m-notice small { display: block; overflow-wrap: anywhere; } .m-notice.is-new strong::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--logo-amber); }

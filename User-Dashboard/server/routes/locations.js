@@ -60,4 +60,15 @@ module.exports = function locationRoutes(api, ctx) {
     });
     res.json({ ok: true });
   });
+
+  // Only one that was never used; otherwise past attendance would lose its name.
+  api.delete('/locations/:id(\\d+)', can('locations.manage'), (req, res) => {
+    const l = db.prepare('SELECT * FROM locations WHERE id = ?').get(Number(req.params.id));
+    if (!l) throw new HttpError(404, 'Location not found.');
+    const inUse = db.prepare('SELECT 1 FROM employees WHERE location_id = ?').get(l.id) || db.prepare('SELECT 1 FROM timetable WHERE location_id = ?').get(l.id)
+      || db.prepare('SELECT 1 FROM attendance_visits WHERE location_id = ?').get(l.id) || db.prepare('SELECT 1 FROM attendance WHERE check_in_location_id = ? OR check_out_location_id = ?').get(l.id, l.id);
+    if (inUse) throw new HttpError(409, 'This location is in a timetable or in past attendance, so it cannot be deleted. Edit it and untick Active to stop using it.');
+    tx(db, () => { db.prepare('DELETE FROM locations WHERE id = ?').run(l.id); ctx.audit(req, 'delete', 'location', l.id, l, null); });
+    res.json({ ok: true });
+  });
 };

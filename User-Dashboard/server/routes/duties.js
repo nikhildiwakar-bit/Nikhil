@@ -1,5 +1,6 @@
 'use strict';
 // Responsibilities given to coaches, with or without an event. The coach is told on the phone and ticks it when it is done.
+const { tell } = require('../services/notices');
 const { tx } = require('../db');
 const { validate, HttpError } = require('../validate');
 const { todayLocal } = require('../services/roster');
@@ -45,7 +46,7 @@ module.exports = function dutyRoutes(api, ctx) {
   api.put('/duties/:id(\\d+)', manage, (req, res) => { setDone(req, find(req.params.id)); res.json({ ok: true }); });
   api.delete('/duties/:id(\\d+)', manage, (req, res) => {
     const d = find(req.params.id);
-    tx(db, () => { db.prepare('DELETE FROM duties WHERE id = ?').run(d.id); ctx.audit(req, 'delete', 'duty', d.id, { title: d.title, coach: d.full_name }, null); });
+    tx(db, () => { db.prepare('DELETE FROM duties WHERE id = ?').run(d.id); ctx.audit(req, 'delete', 'duty', d.id, { title: d.title, coach: d.full_name }, null); tell(ctx, req, d.employee_id, { title: 'A responsibility was deleted', body: `${d.title}.` }); });
     res.json({ ok: true });
   });
 

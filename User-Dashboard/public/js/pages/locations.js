@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { html, $, dataTable, modal, field, formValues, toast, badge, busy } from '../ui.js';
+import { html, $, dataTable, modal, confirmDialog, field, formValues, toast, badge, busy } from '../ui.js';
 
 const mapUrl = (lat, lng) => `https://www.google.com/maps?q=${lat},${lng}`;
 
@@ -58,12 +58,13 @@ export async function render(el, c) {
       { key: 'radius_m', label: 'Radius', render: (r) => `${r.radius_m} m`, className: 'num' },
       { key: 'employee_count', label: 'Coaches', className: 'num', render: (r) => html`<a href="#/timetable?location=${r.id}">${r.employee_count}</a>` },
       { key: 'active', label: 'State', render: (r) => badge(r.active ? 'active' : 'inactive') },
-      { key: '_a', label: 'Actions', sortable: false, render: (r) => html`<button class="btn btn--sm" data-edit="${r.id}">Edit</button>` },
+      { key: '_a', label: 'Actions', sortable: false, render: (r) => html`<div class="btn-row"><button class="btn btn--sm" data-edit="${r.id}">Edit</button> <button class="btn btn--sm btn--ghost" data-drop="${r.id}">Delete</button></div>` },
     ],
   });
   const reload = async () => { current = await api.get('/locations'); table.setRows(current); };
   el.addEventListener('click', (e) => {
     if (e.target.closest('[data-add]')) locationForm(null, reload);
+    const dr = e.target.closest('[data-drop]'); if (dr) { const r = current.find((x) => String(x.id) === dr.dataset.drop); confirmDialog({ title: `Delete ${r.name}?`, message: 'Only possible when it was never used.', confirmLabel: 'Delete', busyLabel: 'Deleting…', danger: true, onConfirm: async () => { await api.del(`/locations/${r.id}`); toast('Deleted.'); await reload(); } }); }
     const ed = e.target.closest('[data-edit]'); if (ed) locationForm(current.find((x) => String(x.id) === ed.dataset.edit), reload);
   });
   void c;

@@ -130,6 +130,11 @@ module.exports = function employeeRoutes(api, ctx) {
         const u = db.prepare("SELECT id FROM users WHERE employee_id = ? AND active = 1 AND role = 'employee'").get(before.id);
         if (u) { db.prepare('UPDATE users SET active = 0 WHERE id = ?').run(u.id); db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id); }
       }
+      // Setting a deleted coach back to work brings the login back too.
+      else if (before.removed_at) {
+        db.prepare('UPDATE employees SET removed_at = NULL WHERE id = ?').run(before.id);
+        db.prepare("UPDATE users SET active = 1 WHERE employee_id = ? AND role = 'employee'").run(before.id);
+      }
       ctx.audit(req, 'update', 'employee', before.id, before, v);
     });
     res.json({ ok: true });

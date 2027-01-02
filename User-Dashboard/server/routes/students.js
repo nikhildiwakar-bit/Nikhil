@@ -1,6 +1,7 @@
 'use strict';
 // Each coach's own student list, the daily present/absent register, and the report built from it.
 // A coach only ever reaches the students of their own coach record; admins (students.manage) reach all.
+const { tell } = require('../services/notices');
 const ExcelJS = require('exceljs');
 const { tx, nowIso } = require('../db');
 const { validate, HttpError } = require('../validate');
@@ -186,6 +187,7 @@ module.exports = function studentRoutes(api, ctx) {
       else db.prepare('DELETE FROM students WHERE id = ?').run(s.id);
       db.prepare('DELETE FROM student_skills WHERE student_id = ?').run(s.id);
       ctx.audit(req, 'delete', 'student', s.id, { full_name: s.full_name, gender: s.gender, employee_id: s.employee_id }, null);
+      tell(ctx, req, s.employee_id, { title: 'A student was deleted from your list', body: `${s.full_name}.` });
     });
     res.json({ ok: true, kept_in_reports: kept });
   });

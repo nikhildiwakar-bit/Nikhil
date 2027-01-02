@@ -1,6 +1,7 @@
 'use strict';
 // What a coach has been given and has not opened yet. Shown on the phone's Home; opening it once takes it away.
 // Observations keep their own "seen" time; everything else is remembered in coach_reads.
+const { unread } = require('./notices');
 const monthName = (m) => `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m.slice(5)) - 1]}-${m.slice(0, 4)}`;
 const UNREAD = (kind, ref) => `NOT EXISTS (SELECT 1 FROM coach_reads r WHERE r.employee_id = @emp AND r.kind = '${kind}' AND r.ref = CAST(${ref} AS TEXT))`;
 
@@ -14,7 +15,8 @@ const newLock = (ctx, emp) => ctx.db.prepare(`SELECT month FROM month_locks l WH
   .get({ emp, since: new Date(ctx.now() - 7 * 86400000).toISOString() })?.month || null;
 
 function newsFor(ctx, emp, perms, today) {
-  const { db } = ctx; const out = [];
+  const { db } = ctx; const out = []; const gone = unread(db, emp);
+  if (gone.length) out.push({ kind: 'notice', title: gone.length === 1 ? gone[0].title : `${gone.length} things were deleted`, text: gone.length === 1 ? gone[0].body : 'Tap to see what an admin deleted', url: 'notices' });
   if (perms.has('observations.own')) for (const o of ctx.newObservations(emp)) out.push({ kind: 'observation', title: o.seen ? 'New comment on your observation' : 'New observation of your session', text: `${o.observer_name || 'An admin'} · ${o.place}`, url: `observations?id=${o.id}` });
   for (const d of db.prepare(`SELECT d.id, d.title, u.display_name AS by_name FROM duties d LEFT JOIN users u ON u.id = d.created_by WHERE d.employee_id = @emp AND d.done_at IS NULL AND ${UNREAD('duty', 'd.id')} ORDER BY d.id DESC`).all({ emp })) {
     out.push({ kind: 'duty', title: 'New responsibility', text: `${d.title}${d.by_name ? ` · from ${d.by_name}` : ''}`, url: `duties?id=${d.id}` });

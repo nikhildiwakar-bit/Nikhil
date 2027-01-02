@@ -1,6 +1,8 @@
 'use strict';
 // Budget, expenses, money to take back, coaches' answers, players, checklists and closing of one event.
 // events.money (Super Admin only) covers every rupee and the closing; events.manage covers the rest; a coach reaches only their own answer.
+const { assertOpen } = require('../services/locks');
+const { tell } = require('../services/notices');
 const { tx, nowIso } = require('../db');
 const { validate, HttpError } = require('../validate');
 const { addDays } = require('../time');
@@ -310,12 +312,20 @@ module.exports = function eventPlanRoutes(api, ctx) {
     res.json({ ok: true });
   });
 
-  // Only an event nothing has happened in can be deleted.
+  // An event with duty or money recorded can be deleted only by a Super Admin who confirmed it (force=1).
   api.delete('/events/:id(\\d+)', manage, (req, res) => {
-    const ev = openEvent(req); const has = (sql) => db.prepare(sql).get(ev.id);
-    if (has('SELECT 1 FROM event_trips WHERE event_id = ?')) throw new HttpError(409, 'A coach has event duty in this event, so it cannot be deleted.');
-    if (has('SELECT 1 FROM event_expenses WHERE event_id = ?') || has('SELECT 1 FROM event_returns WHERE event_id = ?')) throw new HttpError(409, 'This event has money recorded, so it cannot be deleted.');
-    tx(db, () => { db.prepare('DELETE FROM events WHERE id = ?').run(ev.id); ctx.audit(req, 'delete', 'event', ev.id, ev, null); });
+    const ev = openEvent(req); const has = (sql) => db.prepare(sql).get(ev.id); const force = req.query.force === '1' && req.user.role === 'super_admin';
+    if (!force && has('SELECT 1 FROM event_trips WHERE event_id = ?')) throw new HttpError(409, 'A coach has event duty in this event, so it cannot be deleted.');
+    if (!force && (has('SELECT 1 FROM event_expenses WHERE event_id = ?') || has('SELECT 1 FROM event_returns WHERE event_id = ?'))) throw new HttpError(409, 'This event has money recorded, so it cannot be deleted.');
+    const all = (sql) => db.prepare(sql).all(ev.id);
+    const trips = all('SELECT * FROM event_trips WHERE event_id = ?');
+    for (const t of trips) for (let d = t.start_date; d <= (t.end_date || today()); d = addDays(d, 1)) assertOpen(db, d);
+    tx(db, () => {
+      const team = all('SELECT employee_id FROM event_members WHERE event_id = ?1 UNION SELECT employee_id FROM event_leads WHERE event_id = ?1 UNION SELECT employee_id FROM event_trips WHERE event_id = ?1');
+      const before = { ...ev, trips, expenses: all('SELECT * FROM event_expenses WHERE event_id = ?'), returns: all('SELECT * FROM event_returns WHERE event_id = ?'), payments: all('SELECT p.* FROM event_return_payments p JOIN event_returns r ON r.id = p.return_id WHERE r.event_id = ?') };
+      db.prepare('DELETE FROM events WHERE id = ?').run(ev.id); ctx.audit(req, 'delete', 'event', ev.id, before, null);
+      for (const m of team) tell(ctx, req, m.employee_id, { title: 'An event was deleted', body: `${ev.name}, ${plans.showDate(ev.start_date)}.` });
+    });
     res.json({ ok: true });
   });
 

@@ -37,7 +37,7 @@ history. **Placeholders to replace:** each person's email and contact
 number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 110 tests: go-live, backup, rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
+npm test                 # 115 tests: go-live, backup, rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie
@@ -93,6 +93,9 @@ Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks th
   Tested in a browser and against Google's push service, not yet on a real phone.
 * **I cannot come today**: on the phone's Home, with a one-line reason. Admins get a notification (without the reason) and see it on the dashboard and under Attendance;
   check-in reminders stop. The day still counts as absent. Checking in after all takes it back.
+* **Deleting.** Whatever an admin deletes on the website is gone from the coach's phone too. The coach sees it on Home until it is read and gets a notification.
+  A Super Admin can also delete an attendance day (with a reason), an event with duty or money in it, any observation, and a coach. A coach with past records is signed out and
+  hidden, and the records stay; they can be brought back. Locked months, closed events, posts of past weeks, and grounds or shifts that were used cannot be deleted.
 * **Forgotten check-out.** It never stops the next session: the next check-in closes it as "No check-out", with no time and no pay until
   an admin corrects the day. A past day is corrected with both times, and a month with an open check-in cannot be locked.
 * **Absent** is counted from the first attendance anyone recorded; on the live app, from the day after the data was sent. Today counts once the session is over.

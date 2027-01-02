@@ -40,7 +40,7 @@ export const api = {
     if (!res.ok) throw new ApiError(res.status, data?.error || `Request failed (${res.status}).`);
     return data;
   },
-  del: (url) => request('DELETE', url),
+  del: (url, body) => request('DELETE', url, body),
 };
 
 export const qs = (o) => {

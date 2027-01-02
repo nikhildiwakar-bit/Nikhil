@@ -540,6 +540,13 @@ const MIGRATIONS = [
    );`,
   // 26: a session nobody checked out of, and the day from which a missed session counts as absent on the live app.
   (db) => { addColumn(db, 'attendance_visits', 'no_checkout', 'INTEGER NOT NULL DEFAULT 0'); addColumn(db, 'attendance', 'no_checkout', 'INTEGER NOT NULL DEFAULT 0'); addColumn(db, 'organization', 'live_from', 'TEXT'); },
+  // 27: what an admin deleted, told to the coach; and coaches who were deleted but have past records.
+  (db) => {
+    addColumn(db, 'employees', 'removed_at', 'TEXT');
+    db.exec(`CREATE TABLE IF NOT EXISTS coach_notices (id INTEGER PRIMARY KEY, employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+      title TEXT NOT NULL, body TEXT NOT NULL, created_at TEXT NOT NULL, seen_at TEXT);
+      CREATE INDEX IF NOT EXISTS coach_notices_coach ON coach_notices(employee_id, id);`);
+  },
 ];
 
 function addColumn(db, table, name, type) {

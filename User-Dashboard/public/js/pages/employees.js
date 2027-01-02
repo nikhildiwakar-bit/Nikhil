@@ -88,11 +88,14 @@ function departmentsDialog(c, onChange) {
 export async function render(el, c) {
   const [rows, departments, shifts, locations] = await Promise.all([api.get('/employees'), api.get('/departments'), api.get('/shifts'), api.get('/locations')]);
   el.innerHTML = String(html`<div class="page-head"><p class="muted">Open a name for that coach’s profile and attendance.</p>
-    <div class="page-actions"><button class="btn" data-depts>Departments</button>${c.can('employees.manage') ? html`<button class="btn btn--primary" data-add>Add coach</button>` : ''}</div></div>
+    <div class="page-actions"><button class="btn" data-gone hidden></button><button class="btn" data-depts>Departments</button>${c.can('employees.manage') ? html`<button class="btn btn--primary" data-add>Add coach</button>` : ''}</div></div>
     <section class="card" data-table></section>`);
-  const reload = async () => { table.setRows(await api.get('/employees')); };
+  // Deleted coaches with past records are kept apart, and can be brought back.
+  let current = rows; let showGone = false; const shown = () => current.filter((x) => !!x.removed_at === showGone);
+  const gone = () => { const n = current.filter((x) => x.removed_at).length; if (!n) showGone = false; const b = $('[data-gone]', el); b.hidden = !n; b.textContent = showGone ? 'Back to all coaches' : `Deleted coaches (${n})`; };
+  const reload = async () => { current = await api.get('/employees'); gone(); table.setRows(shown()); };
   const table = dataTable($('[data-table]', el), {
-    rows, noun: 'coach', nounPlural: 'coaches', searchKeys: ['code', 'full_name', 'email', 'designation', 'phone'], searchPlaceholder: 'Search by ID, name, email, designation…',
+    rows: shown(), noun: 'coach', nounPlural: 'coaches', searchKeys: ['code', 'full_name', 'email', 'designation', 'phone'], searchPlaceholder: 'Search by ID, name, email, designation…',
     initialSort: { key: 'code', dir: 'asc' },
     filters: [
       { key: 'location_id', label: 'Location', options: locations.map((l) => ({ value: l.id, label: l.name })), value: c.query.location_id || '', match: (r, v) => r.location_ids.includes(Number(v)) },
@@ -110,13 +113,19 @@ export async function render(el, c) {
       { key: 'shift_name', label: 'Shift', render: (r) => (r.has_timetable ? html`<a href="#/timetable">Timetable</a>` : r.shift_name || html`<span class="muted">Default</span>`) },
       { key: 'status', label: 'Status', render: (r) => badge(r.status) },
       { key: 'username', label: 'Login', render: (r) => (r.username ? html`<span class="mono">${r.username}</span>` : html`<span class="muted">None</span>`) },
-      ...(c.can('employees.manage') ? [{ key: '_a', label: 'Actions', sortable: false, render: (r) => html`<button class="btn btn--sm" data-edit="${r.id}">Edit</button>` }] : []),
+      ...(c.can('employees.manage') ? [{ key: '_a', label: 'Actions', sortable: false, render: (r) => html`<div class="btn-row"><button class="btn btn--sm" data-edit="${r.id}">${r.removed_at ? 'Bring back' : 'Edit'}</button>${c.me.user.role === 'super_admin' && !r.removed_at && (!r.user_role || r.user_role === 'employee') ? html` <button class="btn btn--sm btn--ghost" data-drop="${r.id}">Delete</button>` : ''}</div>` }] : []),
     ],
   });
   el.addEventListener('click', async (e) => {
     if (e.target.closest('[data-add]')) employeeForm(c, null, reload);
     if (e.target.closest('[data-depts]')) departmentsDialog(c, reload);
+    if (e.target.closest('[data-gone]')) { showGone = !showGone; gone(); table.setRows(shown()); }
+    const dr = e.target.closest('[data-drop]');
+    if (dr) { const r = current.find((x) => String(x.id) === dr.dataset.drop);
+      confirmDialog({ title: `Delete ${r.full_name}?`, message: 'The coach is signed out at once and cannot sign in again. Past attendance, pay and student reports are kept. You can bring the coach back from "Deleted coaches".', confirmLabel: 'Delete coach', busyLabel: 'Deleting…', danger: true,
+        onConfirm: async () => { const x = await api.del(`/employees/${r.id}`); toast(x.kept ? 'Coach deleted. Past records are kept.' : 'Coach deleted.'); await reload(); } }); }
     const ed = e.target.closest('[data-edit]');
-    if (ed) { const emp = await api.get(`/employees/${ed.dataset.edit}`); employeeForm(c, emp, reload); }
+    if (ed) { const emp = await api.get(`/employees/${ed.dataset.edit}`); if (emp.removed_at) emp.status = 'active'; employeeForm(c, emp, reload); }
   });
+  gone();
 }

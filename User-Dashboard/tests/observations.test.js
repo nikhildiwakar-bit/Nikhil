@@ -46,7 +46,7 @@ test('observation: rules for writing, changing and counting', async () => {
   assert.ok((await s.admin.post('/api/observations').send(s.obs({ employee_id: me })).expect(400)).body.fields.employee_id);
   const { id } = (await s.hitesh.post('/api/observations').send(s.obs()).expect(201)).body;
   await s.admin.put(`/api/observations/${id}`).send(s.obs()).expect(403); await s.hitesh.put(`/api/observations/${id}`).send(s.obs({ employee_id: s.two.id })).expect(400); await s.hitesh.put(`/api/observations/${id}`).send(s.obs({ place: 'Umra' })).expect(200);
-  await s.one.session.post(`/api/observations/${id}/comments`).send({ body: 'Ok' }).expect(201); await s.hitesh.put(`/api/observations/${id}`).send(s.obs()).expect(409); await s.hitesh.delete(`/api/observations/${id}`).expect(409);
+  await s.one.session.post(`/api/observations/${id}/comments`).send({ body: 'Ok' }).expect(201); await s.hitesh.put(`/api/observations/${id}`).send(s.obs()).expect(409);
   const second = (await s.admin.post('/api/observations').send(s.obs({ employee_id: s.two.id, obs_date: '2026-12-10' })).expect(201)).body.id;
   assert.deepEqual((await s.hitesh.get('/api/observations')).body.observations.map((o) => [o.coach_name, o.observer_name, o.place, o.mine]), [['Person C1', 'Hitesh', 'Umra', true], ['Person C2', 'Root Admin', 'KG Farm', false]]);
   await s.admin.delete(`/api/observations/${second}`).expect(200); await s.two.session.get(`/api/observations/${second}`).expect(404);

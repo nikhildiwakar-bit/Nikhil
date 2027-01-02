@@ -1,5 +1,5 @@
 import { api } from '../api.js';
-import { html, $, $$, dataTable, modal, field, formValues, toast, badge, fmtMinutes } from '../ui.js';
+import { html, $, $$, dataTable, modal, confirmDialog, field, formValues, toast, badge, fmtMinutes } from '../ui.js';
 
 function shiftForm(existing, onSaved) {
   const s = existing || { start_time: '09:00', end_time: '18:00', break_minutes: 60, grace_minutes: 10, full_day_minutes: 480, half_day_minutes: 240, active: 1 };
@@ -75,11 +75,12 @@ export async function render(el) {
       { key: 'half_day_minutes', label: 'Half day ≥', render: (r) => fmtMinutes(r.half_day_minutes), className: 'num' },
       { key: 'employee_count', label: 'Coaches', className: 'num' },
       { key: 'active', label: 'State', render: (r) => (r.active ? badge('active') : badge('inactive')) },
-      { key: '_a', label: 'Actions', sortable: false, render: (r) => html`<div class="btn-row"><button class="btn btn--sm" data-edit="${r.id}">Edit</button>${r.active ? html`<button class="btn btn--sm" data-assign="${r.id}">Assign</button>` : ''}</div>` },
+      { key: '_a', label: 'Actions', sortable: false, render: (r) => html`<div class="btn-row"><button class="btn btn--sm" data-edit="${r.id}">Edit</button>${r.active ? html`<button class="btn btn--sm" data-assign="${r.id}">Assign</button>` : ''} <button class="btn btn--sm btn--ghost" data-drop="${r.id}">Delete</button></div>` },
     ],
   });
   el.addEventListener('click', (e) => {
     if (e.target.closest('[data-add]')) shiftForm(null, reload);
+    const dr = e.target.closest('[data-drop]'); if (dr) { const r = current.find((x) => String(x.id) === dr.dataset.drop); confirmDialog({ title: `Delete ${r.name}?`, message: 'Only possible when it was never used.', confirmLabel: 'Delete', busyLabel: 'Deleting…', danger: true, onConfirm: async () => { await api.del(`/shifts/${r.id}`); toast('Deleted.'); await reload(); } }); }
     const ed = e.target.closest('[data-edit]'); if (ed) shiftForm(current.find((s) => String(s.id) === ed.dataset.edit), reload);
     const as = e.target.closest('[data-assign]'); if (as) assignDialog(current.find((s) => String(s.id) === as.dataset.assign), employees, reload);
   });

@@ -1,6 +1,8 @@
 'use strict';
 // Pay. pay.manage (Super Admin only, never grantable) sees and sets everything. A coach has only /pay/mine:
 // it takes the coach from the session and accepts no coach id, so there is no way to ask for someone else's.
+const { showDate } = require('../services/eventplan');
+const { tell } = require('../services/notices');
 const ExcelJS = require('exceljs');
 const { tx, nowIso } = require('../db');
 const { validate, HttpError } = require('../validate');
@@ -98,6 +100,7 @@ module.exports = function payRoutes(api, ctx) {
       assertOpen(db, before.valid_from);
       db.prepare('DELETE FROM pay_rates WHERE employee_id = ? AND valid_from = ?').run(e.id, req.params.from);
       ctx.audit(req, 'delete_rate', 'pay', e.id, { coach: e.full_name, ...before }, null);
+      tell(ctx, req, e.id, { title: 'A pay rate was deleted', body: `₹${before.rate_paise / 100} per hour, from ${showDate(before.valid_from)}.` });
     });
     res.json({ ok: true });
   });

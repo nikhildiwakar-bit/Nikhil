@@ -79,8 +79,8 @@ export async function render(el, c) {
     const m = modal({ title: 'Observation', wide: true, body: html`<div class="obs" data-box></div>` }); const box = $('[data-box]', m.el);
     // The comment form cannot sit inside the dialog's own form.
     const outer = m.form; const div = document.createElement('div'); div.className = outer.className; div.append(...outer.childNodes); outer.replaceWith(div);
-    const buttons = (o) => { m.el.querySelectorAll('[data-own]').forEach((b) => b.remove()); if (!o.can_edit) return;
-      for (const [label, act] of [['Delete', () => confirmDialog({ title: 'Delete this observation?', message: `It disappears for ${o.coach_name} too.`, confirmLabel: 'Delete', busyLabel: 'Deleting…', danger: true, onConfirm: async () => { await api.del(`/observations/${o.id}`); toast('Observation deleted.'); await reload(); } })], ['Edit', () => form(data, o, async () => c.reload())]]) {
+    const buttons = (o) => { m.el.querySelectorAll('[data-own]').forEach((b) => b.remove()); if (!o.can_delete) return;
+      for (const [label, act] of [['Delete', () => confirmDialog({ title: 'Delete this observation?', message: `Its comments go too. It disappears for ${o.coach_name}, who gets a notification.`, confirmLabel: 'Delete', busyLabel: 'Deleting…', danger: true, onConfirm: async () => { await api.del(`/observations/${o.id}`); toast('Observation deleted.'); await reload(); } })], ...(o.can_edit ? [['Edit', () => form(data, o, async () => c.reload())]] : [])]) {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn--ghost'; b.dataset.own = ''; b.textContent = label; b.addEventListener('click', () => { m.close(true); act(); }); $('.modal__foot', m.el).prepend(b);
       } };
     try { const o = await showObservation(box, id, reload); $('#modal-title', m.el).textContent = o.coach_name; buttons(o); } catch (err) { m.close(true); toast(err.message, 'error'); }
