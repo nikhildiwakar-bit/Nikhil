@@ -424,3 +424,39 @@ section[id^="ev-"] .badge { margin-left: 4px; } .ev-ret__sum { text-align: right
 .s-skills { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 14px; } .s-skills header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; } .s-skills h3 { margin: 0; font-size: 17px; } .s-skills p { margin: 10px 0 0; } .s-skills .tag { display: inline-block; margin: 4px 4px 0 0; }
 .day-note { margin-top: 6px; max-width: 300px; font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; }
 .board__state small { max-width: 170px; overflow-wrap: anywhere; }
+
+/* Dates: our own text, the browser's calendar behind the icon */
+.dt { position: relative; display: block; } .dt .dt__text { width: 100%; padding-right: 40px; font-variant-numeric: tabular-nums; } .dt svg { position: absolute; right: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.dt .dt__cal { position: absolute; top: 0; right: 0; width: 40px; height: 100%; min-height: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; } .dt .dt__cal:disabled { cursor: not-allowed; }
+@media (pointer: coarse) { .dt .dt__cal { width: 100%; } }
+.table-more { padding: 10px; background: var(--surface-2); border-radius: var(--radius-sm); } .table-more[hidden] { display: none; }
+
+/* Attendance table */
+.att-status { min-width: 180px; } .is-cards .att-status { min-width: 0; } .where { margin-top: 2px; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
+.table .avatar, .board .avatar { border-radius: 50%; flex: none; }
+.board__row { grid-template-columns: 215px minmax(0, 1fr) 150px; } .board__who { display: flex; align-items: center; gap: 10px; min-width: 0; } .board__who > div { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 860px) { .board__row { grid-template-columns: minmax(0, 1fr) auto; } }
+
+/* Graph of the last 30 days */
+.dgraph { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 8px; } .dgraph__axis { height: 162px; margin: -6px 0; display: flex; flex-direction: column; justify-content: space-between; text-align: right; font-size: 12.5px; line-height: 1; color: var(--muted); }
+.dgraph__bars { list-style: none; margin: 0; padding: 0; display: flex; background: linear-gradient(var(--border), var(--border)) 0 0/100% 1px no-repeat, linear-gradient(var(--border), var(--border)) 0 75px/100% 1px no-repeat, linear-gradient(var(--border-strong), var(--border-strong)) 0 149px/100% 1px no-repeat; }
+.dgraph li { flex: 1; min-width: 0; } .dgraph a { position: relative; display: flex; align-items: flex-end; justify-content: center; height: 150px; } .dgraph a:hover { text-decoration: none; }
+.dgraph i { display: block; width: calc(100% - 2px); max-width: 20px; background: var(--fill); border-radius: 4px 4px 0 0; } .dgraph a:hover i, .dgraph a:focus-visible i { background: var(--logo-amber); }
+.dgraph small { display: flex; justify-content: center; width: 0; height: 20px; margin: 6px auto 0; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.dgraph__tip { position: absolute; z-index: 5; bottom: calc(100% - 40px); left: 50%; transform: translateX(-50%); display: none; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--text); color: var(--surface); font-size: 13px; line-height: 1.4; white-space: nowrap; pointer-events: none; } .dgraph__tip b { display: block; font: 600 18px/1.2 var(--display); }
+.dgraph a:hover .dgraph__tip, .dgraph a:focus-visible .dgraph__tip { display: block; } .dgraph__tip.is-first { left: 0; transform: none; } .dgraph__tip.is-last { left: auto; right: 0; transform: none; }
+
+/* Player card */
+.pcard { background: #223a78; color: #fff; border-radius: 10px; padding: 18px; } .pcard header { display: flex; align-items: center; gap: 12px; } .pcard header div { flex: 1; min-width: 0; overflow-wrap: anywhere; } .pcard h3 { font-size: 22px; } .pcard p { margin: 0; color: #d3dcf3; }
+.pcard__face { flex: none; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: #223a78; font: 600 19px/1 var(--display); } .pcard__stage { flex: none; align-self: flex-start; padding: 3px 9px; border-radius: 4px; background: var(--logo-amber); color: #18264d; font-size: 13px; }
+.pcard__nums { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 18px; } .pcard__nums p { font-size: 14px; } .pcard__nums strong { display: block; color: #fff; font: 600 32px/1.1 var(--display); font-variant-numeric: tabular-nums; } .pcard .pcard__when { margin-top: 4px; font-size: 13px; color: #b9c6ea; }
+.pcard__reach { margin-top: 16px; } .pcard__reach b { color: #fff; } .pcard__reach span { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 6px; } .pcard__reach i { height: 6px; background: #4560a3; border-radius: 1px; } .pcard__reach i.is-on { background: var(--logo-amber); }
+.pcard__good { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; } .pcard__good li { padding: 3px 10px; border: 1px solid #7f92c6; border-radius: 4px; font-size: 14px; }
+.s-next { display: grid; gap: 10px; }
+
+/* Small movements, off for people who asked their device for less */
+@media (prefers-reduced-motion: no-preference) {
+  .btn, .t-punch, .pa button, .m-chip { transition: transform .1s, background-color .15s; } .btn:active:not(:disabled), .t-punch:active:not(:disabled), .pa button:active, .m-chip:active { transform: scale(.97); }
+  .page--in, .m-page { animation: page-in .18s ease-out; } .modal { animation: page-in .16s ease-out; } .punch__pic span { animation: pop .3s .1s ease-out backwards; }
+  @keyframes page-in { from { opacity: 0; transform: translateY(6px); } } @keyframes pop { from { transform: scale(0); } 70% { transform: scale(1.15); } }
+}

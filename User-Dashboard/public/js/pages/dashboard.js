@@ -1,7 +1,7 @@
 import { api, qs } from '../api.js';
 import { periodSelect } from '../coachreport.js';
 import { rupees } from '../pay.js';
-import { html, $, stat, applyWidths, badge, fmtDate, fmtMinutes, fmtPct, emptyState, toast } from '../ui.js';
+import { html, $, $$, avatar, stat, applyWidths, badge, fmtDate, fmtMinutes, fmtPct, emptyState, toast } from '../ui.js';
 
 const PLATFORM = { instagram: 'Instagram', youtube: 'YouTube', facebook: 'Facebook', whatsapp: 'WhatsApp', x: 'X', linkedin: 'LinkedIn', other: 'Other' };
 const MARK = { present: ['P', 'Present'], half_day: ['½', 'Half day'], absent: ['A', 'Absent'], on_event: ['E', 'At an event'], waiting: ['·', 'Not in yet'] };
@@ -49,10 +49,19 @@ function board(d) {
   return html`<div class="board">
     <div class="board__row board__row--head" aria-hidden="true"><span></span><span class="track track--scale">${ticks.map((t) => html`<b data-left="${pos(t)}">${hhmm(t)}</b>`)}</span><span></span></div>
     ${d.roster.map((r) => html`<div class="board__row">
-      <div class="board__who"><a href="#/employees/${r.id}">${r.full_name}</a><small>${r.event_name || ((r.sessions ? r.sessions.map((s) => `${hhmm(s.start)} to ${hhmm(s.end)}`).join(', ') || 'No session today' : r.shift_start == null ? 'No shift set' : `${hhmm(r.shift_start)} to ${hhmm(r.shift_end)}`))}</small></div>
+      <div class="board__who">${avatar(r)}<div><a href="#/employees/${r.id}">${r.full_name}</a><small>${r.event_name || ((r.sessions ? r.sessions.map((s) => `${hhmm(s.start)} to ${hhmm(s.end)}`).join(', ') || 'No session today' : r.shift_start == null ? 'No shift set' : `${hhmm(r.shift_start)} to ${hhmm(r.shift_end)}`))}</small></div></div>
       <div class="track" aria-hidden="true">${r.sessions ? html`${r.sessions.map((s) => band('track__shift', s.start, s.end))}${r.visits.map((v) => band(v.late ? 'track__in track__in--late' : 'track__in', v.in, v.out ?? Math.max(d.now_min, v.in)))}` : band('track__shift', r.shift_start, r.shift_end)}${r.sessions?.length || r.visits?.length ? '' : band(r.late_minutes ? 'track__in track__in--late' : 'track__in', r.in_min, r.state === 'in' ? Math.max(d.now_min, r.in_min) : r.out_min)}${now}</div>
       <div class="board__state">${STATE[r.state](r)}${r.late_minutes ? html`<small class="text-amber">${fmtMinutes(r.late_minutes)} late</small>` : ''}</div></div>`)}
   </div>`;
+}
+
+// How many of the expected coaches came, one bar for each day. Tap a bar to open that day.
+function graph(list, locationId) {
+  if (!list.some((x) => x.came)) return emptyState('Nothing to show yet', 'The graph starts the day after the first check-in.');
+  const every = Math.ceil(list.length / 8);
+  return html`<div class="dgraph"><div class="dgraph__axis" aria-hidden="true"><span>100%</span><span>50%</span><span>0%</span></div>
+    <ol class="dgraph__bars">${list.map((x, i) => html`<li><a href="#/attendance${qs({ from: x.date, to: x.date, location_id: locationId })}" aria-label="${fmtDate(x.date)}: ${x.came} of ${x.expected} came, ${fmtPct(x.pct)}"><i data-h="${x.pct ?? 0}"></i>
+      <span class="dgraph__tip ${i < 3 ? 'is-first' : i > list.length - 4 ? 'is-last' : ''}" aria-hidden="true"><b>${fmtPct(x.pct)}</b>${fmtDate(x.date)}<br>${x.came} of ${x.expected} came</span></a><small aria-hidden="true">${(list.length - 1 - i) % every ? '' : `${x.date.slice(8)} ${dayName(x.date, { month: 'short' })}`}</small></li>`)}</ol></div>`;
 }
 
 function register(g) {
@@ -110,6 +119,7 @@ export async function render(el, c) {
     <div class="dash">
       <div class="dash__main">
         ${section('Today', board(d), html`<a class="link" href="${day({})}">Open attendance</a>`)}
+        ${section('Attendance, last 30 days', graph(d.graph, locationId))}
         ${section('Last two weeks', register(d.register), html`<a class="link" href="#/reports">Reports</a>`)}
       </div>
       <div class="dash__side">
@@ -129,6 +139,6 @@ export async function render(el, c) {
         <li><a href="#/events?host=us"><b>${t.events.hosted}</b> tournament${t.events.hosted === 1 ? '' : 's'} hosted</a></li>${t.observers.map((o) => html`<li><a href="${to({ show: 'observers' })}"><b>${o.count}</b> observation${o.count === 1 ? '' : 's'} by ${o.name}</a></li>`)}</ul>`);
     $('[data-period]', box).addEventListener('change', async (e) => { e.target.disabled = true; try { drawTeam(await getTeam(e.target.value)); } catch (err) { toast(err.message, 'error'); e.target.disabled = false; } }); };
   if (team) drawTeam(team);
-  applyWidths(el);
+  applyWidths(el); $$('[data-h]', el).forEach((i) => { i.style.height = `${i.dataset.h}%`; });
   $('[data-loc]', el)?.addEventListener('change', (e) => c.navigate(`/dashboard${qs({ location_id: e.target.value })}`));
 }

@@ -51,13 +51,15 @@ export async function pageStudents(el, q, reload) {
       .catch((err) => { old.forEach(([s, m], i) => { if (s.mark === changes[i].status) s.mark = m; }); paint(); toast(`Not saved. ${err.message}`, 'error'); });
     return queue;
   };
+  // The month's count with the mark on screen, which may have been tapped just now.
+  const card = (s) => ({ ...s, month: date.slice(0, 7), present: s.other_present + (s.mark === 'P'), absent: s.other_absent + (s.mark === 'A') });
   const sheet = (m) => m.el.classList.add('m-sheet');
   el.addEventListener('input', (e) => { if (e.target.matches('[data-find]')) { find = e.target.value.trim().toLowerCase(); paint(); } });
   el.addEventListener('click', async (e) => {
     const b = (k) => e.target.closest(`[data-${k}]`);
     if (b('add')) sheet(addStudent({ students, onSaved: reload }));
     if (b('paste')) sheet(pasteStudents({ students, onSaved: reload }));
-    if (b('view')) sheet(viewStudent({ student: students.find((s) => String(s.id) === b('view').dataset.view), students, onSaved: reload }));
+    if (b('view')) sheet(viewStudent({ student: card(students.find((s) => String(s.id) === b('view').dataset.view)), students, onSaved: reload }));
     if (b('mark')) { const s = students.find((x) => String(x.id) === b('mark').closest('li').dataset.id); const v = b('mark').dataset.mark; save([{ s, status: s.mark === v ? null : v }]); }
     if (b('rest')) await busy(b('rest'), 'Saving…', () => save(students.filter((s) => !s.mark).map((s) => ({ s, status: 'P' }))));
     if (b('show')) { show = b('show').dataset.show; $$('[data-show]', el).forEach((x) => { const on = x === b('show'); x.classList.toggle('is-active', on); x.setAttribute('aria-pressed', String(on)); }); paint(); }

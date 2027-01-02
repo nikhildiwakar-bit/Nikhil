@@ -1,5 +1,5 @@
 import { api, qs, downloadFile } from '../api.js';
-import { html, $, avatar, dataTable, stat, busy, toast, fmtMonth, fmtPct } from '../ui.js';
+import { html, raw, $, avatar, dataTable, stat, busy, toast, fmtMonth, fmtPct } from '../ui.js';
 import { addStudent, pasteStudents, viewStudent, editStudent, editSkills, missing, deleteStudent, copyForSheets, counts, genderLabel, GENDERS, STAGE_OPTIONS, LEVEL_OPTIONS, STRENGTH_OPTIONS, stageLabel, levelLabel } from '../students.js';
 
 const mark = (m) => (m === 'P' ? html`<span class="badge badge--green">Present</span>` : m === 'A' ? html`<span class="badge badge--red">Absent</span>` : html`<span class="muted">Not marked</span>`);
@@ -11,21 +11,21 @@ function monthsBack(ym, n) {
 export async function render(el, c) {
   let data = await api.get('/students');
   const coach = data.coaches.find((x) => String(x.id) === c.query.coach) || null;
+  const view = c.query.view === 'report' ? 'report' : c.query.view === 'coaches' && !coach ? 'coaches' : 'students';
   const link = (extra) => `#/students${qs({ coach: coach?.id, ...extra })}`;
   el.innerHTML = String(html`<div class="page-head"><p class="muted">${coach ? html`<a class="link" href="#/students">← All coaches</a>` : 'Every coach’s students. Open a coach to see only theirs.'}</p>
       <div class="page-actions"><button class="btn" data-paste>Paste a list</button><button class="btn btn--primary" data-add>Add student</button></div></div>
-    <div class="stats" data-stats></div>
-    ${coach ? '' : html`<h2 class="section-title">By coach</h2><div class="coach-grid" data-coaches></div>`}
-    <h2 class="section-title">${coach ? `${coach.full_name}’s students` : 'All students'} <span class="muted small">Present and Absent are days in ${fmtMonth(data.month)}</span></h2>
-    <section class="card" data-table></section>
-    <h2 class="section-title">Attendance report</h2>
-    <section class="card"><div class="report-bar"><label class="filter"><span class="sr-only">Month</span><select data-month aria-label="Month">${monthsBack(data.month, 12).map((m) => html`<option value="${m}">${fmtMonth(m)}</option>`)}</select></label>
-      <button class="btn" data-copy disabled>Copy for Google Sheets</button><button class="btn" data-xlsx>Download Excel</button></div><div data-days></div></section>`);
+    ${coach ? html`<h2 class="section-title">${coach.full_name}</h2>` : ''}
+    <nav class="tabs" aria-label="Students">${[['students', 'Students'], ...(coach ? [] : [['coaches', 'By coach']]), ['report', 'Report']].map(([k, l]) => html`<a class="tab ${k === view ? 'is-active' : ''}" href="${link({ view: k === 'students' ? undefined : k })}" ${k === view ? raw('aria-current="page"') : ''}>${l}</a>`)}</nav>
+    ${view === 'students' ? html`<div class="stats" data-stats></div><section class="card" data-table></section><p class="muted small">Present, Absent and % are for ${fmtMonth(data.month)}.</p>` : ''}
+    ${view === 'coaches' ? html`<div class="coach-grid" data-coaches></div>` : ''}
+    ${view === 'report' ? html`<section class="card"><div class="report-bar"><label class="filter"><span class="sr-only">Month</span><select data-month aria-label="Month">${monthsBack(data.month, 12).map((m) => html`<option value="${m}">${fmtMonth(m)}</option>`)}</select></label>
+      <button class="btn" data-copy disabled>Copy for Google Sheets</button><button class="btn" data-xlsx>Download Excel</button></div><div data-days></div></section>` : ''}`);
 
   const rows = () => (coach ? data.students.filter((s) => s.employee_id === coach.id) : data.students);
   const draw = () => {
     const list = rows(); const n = counts(list);
-    $('[data-stats]', el).innerHTML = String(html`
+    if (view === 'students') $('[data-stats]', el).innerHTML = String(html`
       ${stat({ label: 'Students', value: n.total, href: link({}) })}${stat({ label: 'Male', value: n.male, href: link({ gender: 'male' }) })}${stat({ label: 'Female', value: n.female, href: link({ gender: 'female' }) })}
       ${stat({ label: 'Present today', value: list.filter((s) => s.today === 'P').length, tone: 'green', href: link({ today: 'P' }) })}${stat({ label: 'Absent today', value: list.filter((s) => s.today === 'A').length, tone: 'red', href: link({ today: 'A' }) })}
       ${stat({ label: 'Not marked today', value: list.filter((s) => !s.today).length, href: link({ today: 'none' }) })}`);
@@ -34,14 +34,14 @@ export async function render(el, c) {
       ${avatar(x)}<span class="coach-card__main"><strong>${x.full_name}</strong><span class="muted">${k.male} male · ${k.female} female</span></span><span class="coach-card__n">${k.total}<small>student${k.total === 1 ? '' : 's'}</small></span></a>`; })}`);
   };
   draw();
-  const table = dataTable($('[data-table]', el), {
+  const table = view !== 'students' ? null : dataTable($('[data-table]', el), {
     rows: rows(), noun: 'student', searchKeys: ['full_name', 'coach_name', 'school', 'father_phone', 'mother_phone'], searchPlaceholder: 'Search name, school or mobile', initialSort: { key: 'full_name', dir: 'asc' },
     filters: [
-      { key: 'gender', label: 'Gender', options: GENDERS, value: c.query.gender || '' },
       { key: 'skill', label: 'Level', options: [...STAGE_OPTIONS, { value: 'none', label: 'Not set' }], match: (r, v) => (r.skill || 'none') === v },
+      { key: 'school', label: 'School', options: [...new Set(rows().map((s) => s.school).filter(Boolean))].sort().map((v) => ({ value: v, label: v })) },
+      { key: 'gender', label: 'Gender', options: GENDERS, value: c.query.gender || '' },
       { key: 'level', label: 'Can play up to', options: [...LEVEL_OPTIONS, { value: 'none', label: 'Not set' }], match: (r, v) => (r.level || 'none') === v },
       { key: 'strength', label: 'Strength', options: STRENGTH_OPTIONS, match: (r, v) => r.strengths.includes(v) },
-      { key: 'school', label: 'School', options: [...new Set(rows().map((s) => s.school).filter(Boolean))].sort().map((v) => ({ value: v, label: v })) },
       { key: 'details', label: 'Details', options: [{ value: 'missing', label: 'Something missing' }, { value: 'full', label: 'Complete' }], match: (r, v) => (missing(r).length ? 'missing' : 'full') === v },
       { key: 'today', label: 'Today', value: c.query.today || '', options: [{ value: 'P', label: 'Present' }, { value: 'A', label: 'Absent' }, { value: 'none', label: 'Not marked' }], match: (r, v) => (r.today || 'none') === v },
     ],
@@ -62,7 +62,7 @@ export async function render(el, c) {
   const monthSel = $('[data-month]', el); const copyBtn = $('[data-copy]', el);
   const period = () => { const m = monthSel.value; const end = lastDay(m); return { scope: 'all', employee_id: coach?.id, from: `${m}-01`, to: end > data.today ? data.today : end }; };
   let report = null; let turn = 0;
-  const days = dataTable($('[data-days]', el), {
+  const days = view !== 'report' ? null : dataTable($('[data-days]', el), {
     rows: [], noun: 'day', initialSort: { key: 'date', dir: 'desc' }, emptyTitle: 'Nothing marked in this month',
     columns: [
       { key: 'date', label: 'Date', render: (r) => html`<span class="nowrap">${r.date.slice(8)}-${fmtMonth(r.date)}</span>` },
@@ -72,15 +72,16 @@ export async function render(el, c) {
     ],
   });
   const loadReport = async () => {
+    if (!days) return;
     const t = ++turn; copyBtn.disabled = true;
     const r = await api.get(`/students/report${qs(period())}`);
     if (t !== turn) return;
     report = r; days.setRows(r.days.map((d) => ({ ...d, marked: d.present + d.absent }))); copyBtn.disabled = false;
   };
   await loadReport();
-  monthSel.addEventListener('change', () => loadReport().catch((e) => toast(e.message, 'error')));
+  monthSel?.addEventListener('change', () => loadReport().catch((e) => toast(e.message, 'error')));
 
-  const onSaved = async () => { data = await api.get('/students'); table.setRows(rows()); draw(); await loadReport(); };
+  const onSaved = async () => { data = await api.get('/students'); table?.setRows(rows()); draw(); await loadReport(); };
   const pick = (id) => data.students.find((s) => String(s.id) === id);
   el.addEventListener('click', async (e) => {
     const b = (k) => e.target.closest(`[data-${k}]`);

@@ -20,4 +20,4 @@ export const wireThemeToggles = () => {};
 
 // Ultimate Sports and Education Trust emblem (small) and full logo (for sign-in screens).
 export const discMark = () => raw('<img src="/img/emblem.png" alt="" width="36" height="38">');
-export const fullLogo = () => raw('<span class="logo-plate"><img src="/img/logo.png" alt="Ultimate Sports and Education Trust" width="300"></span>');
+export const fullLogo = () => raw('<span class="logo-plate"><img class="logo-light" src="/img/logo.png" alt="Ultimate Sports and Education Trust" width="300"><img class="logo-dark" src="/img/logo-dark.png" alt="Ultimate Sports and Education Trust" width="300"></span>');

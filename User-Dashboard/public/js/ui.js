@@ -1,4 +1,6 @@
 // Reusable UI building blocks. Everything interpolated into HTML is escaped unless wrapped in raw().
+import { DATE_TYPES, dateText } from './dates.js';
+
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
 
@@ -145,6 +147,11 @@ export function field(f) {
       ${f.hint ? html`<small class="hint" id="${id}-hint">${f.hint}</small>` : ''}<small class="error" id="${id}-err"></small></div>`;
   } else if (f.type === 'textarea') {
     control = html`<textarea ${common} rows="3" maxlength="${f.maxLength || 500}" placeholder="${f.placeholder || ''}">${f.value ?? ''}</textarea>`;
+  } else if (DATE_TYPES[f.type]) {
+    const limits = ['min', 'max'].map((k) => (f[k] != null ? `${k}="${esc(f[k])}"` : '')).join(' ');
+    control = html`<span class="dt"><input type="text" class="dt__text" id="${id}" value="${dateText(f.type, f.value)}" placeholder="${DATE_TYPES[f.type]}" maxlength="24" autocomplete="off" ${f.required ? raw('required') : ''} ${f.disabled ? raw('disabled') : ''} aria-describedby="${id}-hint ${id}-err">
+      <input type="${f.type}" class="dt__cal" name="${f.name}" value="${f.value ?? ''}" tabindex="-1" aria-label="${f.label}: open the calendar" ${raw(limits)} ${f.disabled ? raw('disabled') : ''}>
+      <svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg></span>`;
   } else {
     control = html`<input ${common} type="${f.type || 'text'}" value="${f.value ?? ''}" placeholder="${f.placeholder || ''}"
       ${f.maxLength ? raw(`maxlength="${Number(f.maxLength)}"`) : ''} ${f.min != null ? raw(`min="${esc(f.min)}"`) : ''} ${f.max != null ? raw(`max="${esc(f.max)}"`) : ''}
@@ -182,7 +189,7 @@ export function showErrors(form, err) {
     const box = $(`#f-${CSS.escape(name)}-err`, form);
     if (box) box.textContent = msg;
     const el = input && (input.length && !input.tagName ? input[0] : input);
-    if (el) { el.closest('.field')?.classList.add('is-invalid'); el.setAttribute('aria-invalid', 'true'); first ||= el; }
+    if (el) { el.closest('.field')?.classList.add('is-invalid'); el.setAttribute('aria-invalid', 'true'); first ||= el.matches('.dt__cal') ? el.parentElement.querySelector('.dt__text') : el; }
   }
   const fe = $('.form-error', form);
   if (fe) { fe.textContent = err.message || 'Something went wrong.'; fe.hidden = false; }
@@ -242,15 +249,19 @@ export function applyWidths(root) {
 // columns: [{ key, label, sortable = true, render(row), sortValue(row), className }]
 // filters: [{ key, label, options: [{ value, label }], match(row, value) }]
 export function dataTable(container, { columns, rows, searchKeys = [], searchPlaceholder = 'Search…', filters = [], emptyTitle = 'Nothing here yet', emptyText = '', pageSize = 25, initialSort, toolbarExtra = '', onRender, noun = 'record', nounPlural = `${noun}s` }) {
+  // A long row of filters is hard to read: the first two stay, the rest wait behind one button.
+  const split = filters.length > 3 ? 2 : filters.length; const rest = filters.slice(split); const restOpen = rest.some((f) => f.value);
+  const select = (f) => html`<label class="filter"><span class="sr-only">${f.label}</span><select data-filter="${f.key}" aria-label="${f.label}">
+        <option value="">${f.label}: All</option>${f.options.map((o) => html`<option value="${o.value}" ${String(o.value) === String(f.value || '') ? raw('selected') : ''}>${o.label}</option>`)}</select></label>`;
   const st = { q: '', f: Object.fromEntries(filters.map((f) => [f.key, f.value || ''])), sort: initialSort || null, page: 1 };
   container.innerHTML = String(html`
     <div class="table-toolbar">
       ${searchKeys.length ? html`<label class="search"><span class="sr-only">Search</span><input type="search" placeholder="${searchPlaceholder}" data-q maxlength="100"></label>` : ''}
-      ${filters.map((f) => html`<label class="filter"><span class="sr-only">${f.label}</span><select data-filter="${f.key}" aria-label="${f.label}">
-        <option value="">${f.label}: All</option>${f.options.map((o) => html`<option value="${o.value}" ${String(o.value) === String(st.f[f.key]) ? raw('selected') : ''}>${o.label}</option>`)}</select></label>`)}
+      ${filters.slice(0, split).map(select)}
+      ${rest.length ? html`<button type="button" class="btn" data-more aria-expanded="${restOpen}">${restOpen ? 'Fewer filters' : 'More filters'}</button>` : ''}
       <button type="button" class="btn btn--ghost btn--sm" data-clear hidden>Clear filters</button>
       <span class="toolbar-spacer"></span>${toolbarExtra}
-    </div>
+    </div>${rest.length ? html`<div class="table-toolbar table-more" data-rest ${restOpen ? '' : raw('hidden')}>${rest.map(select)}</div>` : ''}
     <p class="count-line" role="status" aria-live="polite" data-count></p>
     <div class="table-wrap" data-body></div>
     <nav class="pager" data-pager aria-label="Pagination"></nav>`);
@@ -272,6 +283,13 @@ export function dataTable(container, { columns, rows, searchKeys = [], searchPla
     return list;
   }
 
+  // Closed while one of them is in use: the button says so.
+  function label() {
+    const more = $('[data-more]', container); if (!more) return;
+    const n = rest.filter((f) => st.f[f.key]).length; const shown = more.getAttribute('aria-expanded') === 'true';
+    more.textContent = shown ? 'Fewer filters' : n ? `More filters (${n} on)` : 'More filters';
+  }
+
   function render() {
     const list = filtered();
     const pages = Math.max(1, Math.ceil(list.length / pageSize));
@@ -279,6 +297,7 @@ export function dataTable(container, { columns, rows, searchKeys = [], searchPla
     const pageRows = list.slice((st.page - 1) * pageSize, st.page * pageSize);
     const active = st.q || Object.values(st.f).some(Boolean);
     $('[data-clear]', container).hidden = !active;
+    label();
     const plural = (n) => `${n.toLocaleString('en-IN')} ${n === 1 ? noun : nounPlural}`;
     $('[data-count]', container).textContent = active ? `Showing ${plural(list.length)} of ${rows.length.toLocaleString('en-IN')}` : `${plural(rows.length)}`;
     if (!list.length) {
@@ -303,6 +322,8 @@ export function dataTable(container, { columns, rows, searchKeys = [], searchPla
     const s = e.target.closest('[data-sort]');
     if (s) { const k = s.dataset.sort; st.sort = st.sort?.key === k ? { key: k, dir: st.sort.dir === 'asc' ? 'desc' : 'asc' } : { key: k, dir: 'asc' }; render(); return; }
     const p = e.target.closest('[data-page]'); if (p) { st.page = Number(p.dataset.page); render(); return; }
+    const more = e.target.closest('[data-more]');
+    if (more) { const box = $('[data-rest]', container); box.hidden = !box.hidden; more.setAttribute('aria-expanded', String(!box.hidden)); label(); return; }
     if (e.target.closest('[data-clear]')) {
       st.q = ''; Object.keys(st.f).forEach((k) => { st.f[k] = ''; }); st.page = 1;
       const qi = $('[data-q]', container); if (qi) qi.value = '';

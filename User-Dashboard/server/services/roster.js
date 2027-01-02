@@ -34,7 +34,7 @@ function buildDays(ctx, { from, to, departmentId = null, employeeId = null, loca
   if (locationId) { where.push('(e.location_id = ? OR EXISTS (SELECT 1 FROM timetable t WHERE t.employee_id = e.id AND t.location_id = ?))'); args.push(locationId, locationId); }
   const employees = db.prepare(`
     SELECT e.id, e.code, e.full_name, e.department_id, e.designation, e.joining_date, e.status, d.name AS department_name,
-           e.location_id, l.name AS location_name
+           e.location_id, l.name AS location_name, (SELECT updated_at FROM employee_photos p WHERE p.employee_id = e.id) AS photo_at
     FROM employees e LEFT JOIN departments d ON d.id = e.department_id LEFT JOIN locations l ON l.id = e.location_id
     ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY e.code COLLATE NOCASE`).all(...args);
 
@@ -98,7 +98,7 @@ function buildDays(ctx, { from, to, departmentId = null, employeeId = null, loca
 }
 
 function pick(e) {
-  return { employee_id: e.id, code: e.code, full_name: e.full_name, department_id: e.department_id,
+  return { employee_id: e.id, photo_at: e.photo_at, code: e.code, full_name: e.full_name, department_id: e.department_id,
     department_name: e.department_name, designation: e.designation, employee_status: e.status,
     location_id: e.location_id, location_name: e.location_name };
 }

@@ -1,13 +1,12 @@
 import { api, qs } from '../api.js';
-import { html, $, $$, badge, fmtDate, fmtTime, fmtDateTime, fmtMinutes, dataTable, modal, field, formValues, toast, toLocalInput, STATUS_LABEL, todayOrg, busy } from '../ui.js';
+import { setDate } from '../dates.js';
+import { html, $, $$, avatar, badge, fmtDate, fmtTime, fmtDateTime, fmtMinutes, dataTable, modal, field, formValues, toast, toLocalInput, STATUS_LABEL, todayOrg, busy } from '../ui.js';
 
-// Where the phone was at check-in / check-out, with a map link to the exact point.
-function where(r) {
-  const one = (label, name, lat, lng, dist, acc) => (lat == null ? '' : html`<div class="where small"><span class="muted">${label}</span> <a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank" rel="noopener" title="${acc != null ? `GPS accuracy ±${acc} m` : ''}">${name || 'Outside locations'}</a>${dist != null ? html` <span class="muted">${dist} m</span>` : ''}</div>`);
-  const a = one('Check-in', r.check_in_location_name, r.check_in_lat, r.check_in_lng, r.check_in_distance_m, r.check_in_accuracy_m);
-  const b = one('Check-out', r.check_out_location_name, r.check_out_lat, r.check_out_lng, r.check_out_distance_m, r.check_out_accuracy_m);
-  if (!a && !b) return r.check_in_at ? html`<span class="muted small">${r.source === 'correction' ? 'Set by admin' : 'Not recorded'}</span>` : '—';
-  return html`${a}${b}`;
+// Where the phone was, under the time it belongs to, with a map link to the exact point.
+function where(r, k) {
+  const [lat, lng, name, dist, acc] = ['lat', 'lng', 'location_name', 'distance_m', 'accuracy_m'].map((x) => r[`check_${k}_${x}`]);
+  if (lat == null) return k === 'in' && r.check_in_at ? html`<div class="where muted small">${r.source === 'correction' ? 'Set by admin' : 'Place not recorded'}</div>` : '';
+  return html`<div class="where small"><a href="https://www.google.com/maps?q=${lat},${lng}" target="_blank" rel="noopener" title="${acc != null ? `GPS accuracy ±${acc} m` : ''}">${name || 'Outside locations'}</a>${dist != null ? html` <span class="muted nowrap">${dist} m</span>` : ''}</div>`;
 }
 
 function correctionDialog(row, onSaved) {
@@ -88,13 +87,11 @@ export async function render(el, c) {
     emptyTitle: 'No attendance in this range', emptyText: 'Add coaches first, or pick another date range.',
     columns: [
       { key: 'date', label: 'Date', render: (r) => fmtDate(r.date) },
-      { key: 'full_name', label: 'Name', render: (r) => html`<a href="#/employees/${r.employee_id}">${r.full_name}</a><br><span class="muted small">${r.code}</span>` },
-      { key: 'status', label: 'Status', render: (r) => html`${badge(r.status)}${r.corrected ? html` <span class="tag" title="Corrected by an admin">corrected</span>` : ''}${r.external ? html` <span class="tag">External</span>` : ''}${sessionLines(r)}${r.absence ? html`<div class="day-note"><b>Cannot come:</b> ${r.absence}</div>` : ''}${r.notes.map((n) => html`<div class="day-note"><b>Taught:</b> ${n}</div>`)}` },
-      { key: 'check_in_at', label: 'Check-in', render: (r) => html`<span>${fmtTime(r.check_in_at)}</span>${selfieCell(r, ['check_in', 'event_start'])}` },
-      { key: 'check_out_at', label: 'Check-out', render: (r) => html`<span class="${r.open ? 'text-green' : ''}">${r.open ? 'Checked in' : fmtTime(r.check_out_at)}</span>${selfieCell(r, ['check_out', 'event_end'])}` },
-      { key: 'check_in_location_name', label: 'Where', render: (r) => where(r) },
-      { key: 'late_minutes', label: 'Late', render: (r) => (r.late_minutes ? html`<span class="text-amber">${r.late_minutes} min</span>` : '—') },
-      { key: 'early_minutes', label: 'Early', render: (r) => (r.early_minutes ? `${r.early_minutes} min` : '—') },
+      { key: 'full_name', label: 'Name', render: (r) => html`<span class="who">${avatar({ ...r, id: r.employee_id })}<span><a class="strong" href="#/employees/${r.employee_id}">${r.full_name}</a><br><span class="muted small">${r.code}</span></span></span>` },
+      { key: 'status', label: 'Status', className: 'att-status', render: (r) => html`${badge(r.status)}${r.corrected ? html` <span class="tag" title="Corrected by an admin">corrected</span>` : ''}${r.external ? html` <span class="tag">External</span>` : ''}${sessionLines(r)}${r.absence ? html`<div class="day-note"><b>Cannot come:</b> ${r.absence}</div>` : ''}${r.notes.map((n) => html`<div class="day-note"><b>Taught:</b> ${n}</div>`)}` },
+      { key: 'check_in_at', label: 'Check-in', render: (r) => html`<strong>${fmtTime(r.check_in_at)}</strong>${where(r, 'in')}${selfieCell(r, ['check_in', 'event_start'])}` },
+      { key: 'check_out_at', label: 'Check-out', render: (r) => html`<strong class="${r.open ? 'text-green' : ''}">${r.open ? 'Still in' : fmtTime(r.check_out_at)}</strong>${where(r, 'out')}${selfieCell(r, ['check_out', 'event_end'])}` },
+      { key: 'late_minutes', label: 'Late or early', render: (r) => (r.late_minutes || r.early_minutes ? html`${r.late_minutes ? html`<span class="text-amber nowrap">${r.late_minutes} min late</span>` : ''}${r.late_minutes && r.early_minutes ? html`<br>` : ''}${r.early_minutes ? html`<span class="nowrap">left ${r.early_minutes} min early</span>` : ''}` : '—') },
       { key: 'worked_minutes', label: 'Worked', render: (r) => fmtMinutes(r.worked_minutes) },
       ...(c.can('attendance.correct') ? [{ key: '_a', label: 'Actions', sortable: false, render: (r) => html`<button class="btn btn--sm" data-correct="${r.employee_id}|${r.date}">Correct</button>` }] : []),
     ],
@@ -110,7 +107,7 @@ export async function render(el, c) {
       const f = $('[data-range]', el);
       const shift = (n) => { const [y, m, d] = today.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
       const map = { today: [today, today], yesterday: [shift(-1), shift(-1)], week: [shift(-6), today] };
-      [f.from.value, f.to.value] = map[qb.dataset.quick];
+      setDate(f.from, map[qb.dataset.quick][0]); setDate(f.to, map[qb.dataset.quick][1]);
       f.requestSubmit();
     }
   });

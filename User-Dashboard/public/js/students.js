@@ -2,7 +2,7 @@
 import { api } from './api.js';
 import { parseStudents } from './parse-students.js';
 import { STAGES, LEVELS, STRENGTHS } from './skills.js';
-import { html, raw, $, $$, clearErrors, field, formValues, modal, confirmDialog, toast, fmtDate, fmtPct, todayOrg } from './ui.js';
+import { html, raw, $, $$, clearErrors, field, formValues, modal, confirmDialog, toast, fmtDate, fmtMonth, fmtPct, initials, todayOrg } from './ui.js';
 
 export const GENDERS = [{ value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }];
 export const genderLabel = (g) => (g === 'male' ? 'Male' : 'Female');
@@ -136,17 +136,20 @@ export function viewStudent(opts) {
   const s = opts.student;
   const none = html`<span class="muted">Not added</span>`;
   const phone = (p) => (p ? html`<a href="tel:+91${p}">${fmtPhone(p)}</a>` : none);
-  const m = modal({ title: s.full_name, body: html`<dl class="s-details">
+  const reach = Object.keys(LEVELS).indexOf(s.level);
+  const m = modal({ title: 'Player card', body: html`<section class="pcard">
+      <header><span class="pcard__face" aria-hidden="true">${initials(s.full_name)}</span><div><h3>${s.full_name}</h3><p>${[s.school, s.coach_name && `Coach ${s.coach_name}`].filter(Boolean).join(' · ') || genderLabel(s.gender)}</p></div>${s.skill ? html`<b class="pcard__stage">${stageLabel(s)}</b>` : ''}</header>
+      <div class="pcard__nums"><p><strong>${s.present + s.absent ? fmtPct(Math.round((s.present / (s.present + s.absent)) * 100)) : '—'}</strong>attendance</p><p><strong>${s.present}</strong>present</p><p><strong>${s.absent}</strong>absent</p></div>
+      <p class="pcard__when">${s.month ? fmtMonth(s.month) : 'This month'}</p>
+      ${reach >= 0 ? html`<div class="pcard__reach"><p>Can play up to <b>${levelLabel(s)}</b></p><span aria-hidden="true">${Object.keys(LEVELS).map((k, n) => html`<i class="${n <= reach ? 'is-on' : ''}"></i>`)}</span></div>` : ''}
+      ${s.strengths.length ? html`<ul class="pcard__good" aria-label="Strengths">${s.strengths.map((k) => html`<li>${STRENGTHS[k]}</li>`)}</ul>` : ''}</section>
+    <section class="s-next">${s.improve ? html`<p><span class="muted small">Work on next</span><br>${s.improve}</p>` : ''}${s.skills_at ? html`<p class="muted small">Level updated ${fmtDate(s.skills_at.slice(0, 10))}${s.skills_by ? ` by ${s.skills_by}` : ''}</p>` : ''}
+      <button type="button" class="btn btn--block" data-skills>${s.skills_at ? 'Change level and strengths' : 'Set level and strengths'}</button></section>
+    <dl class="s-details">
     <div><dt>Gender</dt><dd>${genderLabel(s.gender)}</dd></div>
     <div><dt>Birth date</dt><dd>${s.birth_date ? html`${fmtDate(s.birth_date)} <span class="muted">(${ageOf(s.birth_date)} years)</span>` : none}</dd></div>
-    <div><dt>School</dt><dd>${s.school || none}</dd></div>
-    <div><dt>Father’s mobile</dt><dd>${phone(s.father_phone)}</dd></div><div><dt>Mother’s mobile</dt><dd>${phone(s.mother_phone)}</dd></div>
-    ${s.coach_name ? html`<div><dt>Coach</dt><dd>${s.coach_name}</dd></div>` : ''}</dl>
-    <section class="s-skills"><header><h3>As a player</h3><button type="button" class="btn btn--sm" data-skills>${s.skills_at ? 'Change' : 'Set level and strengths'}</button></header>
-      ${s.skills_at ? html`<p><span class="muted small">Level</span><br><strong>${stageLabel(s) || 'Not decided'}</strong></p><p><span class="muted small">Can play up to</span><br><strong>${levelLabel(s) || 'Not decided'}</strong></p>
-        <p><span class="muted small">Strengths</span><br>${s.strengths.length ? s.strengths.map((k) => html`<span class="tag">${STRENGTHS[k]}</span> `) : 'None chosen'}</p>
-        ${s.improve ? html`<p><span class="muted small">Work on next</span><br>${s.improve}</p>` : ''}
-        <p class="muted small">Updated ${fmtDate(s.skills_at.slice(0, 10))}${s.skills_by ? ` by ${s.skills_by}` : ''}</p>` : html`<p class="muted">Not set yet.</p>`}</section>` });
+    ${s.school ? '' : html`<div><dt>School</dt><dd>${none}</dd></div>`}
+    <div><dt>Father’s mobile</dt><dd>${phone(s.father_phone)}</dd></div><div><dt>Mother’s mobile</dt><dd>${phone(s.mother_phone)}</dd></div></dl>` });
   $('[data-skills]', m.el).addEventListener('click', () => swap(m, () => editSkills(opts)));
   footButton(m, 'Edit').addEventListener('click', () => swap(m, () => editStudent(opts)));
   return m;

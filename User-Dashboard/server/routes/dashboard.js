@@ -25,7 +25,14 @@ module.exports = function dashboardRoutes(api, ctx) {
 
     // Last 14 days, working days only.
     const from = addDays(today, -13);
-    const range = buildDays(ctx, { from, to: today, locationId });
+    const month30 = buildDays(ctx, { from: addDays(today, -30), to: today, locationId });
+    const range = month30.filter((r) => r.date >= from);
+    // The graph: the last 30 finished days that had practice. Today is left out, it is not over yet.
+    const graph = [];
+    for (let d = addDays(today, -30); d < today; d = addDays(d, 1)) {
+      const s = summarise(month30.filter((r) => r.date === d)); const came = s.present + s.half_day; const expected = came + s.on_event + s.absent;
+      if (expected) graph.push({ date: d, came: came + s.on_event, expected, pct: s.attendance_pct });
+    }
     const trend = [];
     for (let d = from; d <= today; d = addDays(d, 1)) {
       if (!workingDays.includes(isoWeekday(d)) && !range.some((r) => r.date === d && r.working_day)) continue;
@@ -61,7 +68,7 @@ module.exports = function dashboardRoutes(api, ctx) {
     const org = ctx.org(); const tz = ctx.tz();
     const nowMin = toLocal(ctx.now(), tz).minutes;
     const minutesOf = (iso) => { if (!iso) return null; const l = toLocal(iso, tz); return l.date > today ? 1440 + l.minutes : l.minutes; };
-    const people = db.prepare(`SELECT * FROM employees WHERE status <> 'inactive' ${locationId ? `AND ${AT}` : ''} ORDER BY full_name COLLATE NOCASE`).all(...(locationId ? [locationId, locationId] : []));
+    const people = db.prepare(`SELECT *, (SELECT updated_at FROM employee_photos p WHERE p.employee_id = employees.id) AS photo_at FROM employees WHERE status <> 'inactive' ${locationId ? `AND ${AT}` : ''} ORDER BY full_name COLLATE NOCASE`).all(...(locationId ? [locationId, locationId] : []));
     const plans = tt.load(db);
     const rowOf = new Map(todayRows.map((r) => [r.employee_id, r]));
     const roster = people.map((e) => {
@@ -90,7 +97,7 @@ module.exports = function dashboardRoutes(api, ctx) {
       // Said so themselves, and has not checked in since.
       const absence = ['due', 'missing', 'absent'].includes(state) ? absenceOn(db, e.id, today)?.reason || null : null;
       if (absence) state = 'cannot';
-      return { id: e.id, absence, full_name: e.full_name, next_start: next, sessions: sessions && sessions.filter((x) => x.start_time).map((x) => ({ start: hhmmToMin(x.start_time), end: hhmmToMin(x.end_time), location_name: x.location_name, state: x.state })),
+      return { id: e.id, absence, full_name: e.full_name, photo_at: e.photo_at, next_start: next, sessions: sessions && sessions.filter((x) => x.start_time).map((x) => ({ start: hhmmToMin(x.start_time), end: hhmmToMin(x.end_time), location_name: x.location_name, state: x.state })),
         visits: sessions && sessions.filter((x) => x.check_in_at).map((x) => ({ in: minutesOf(x.check_in_at), out: minutesOf(x.check_out_at), late: x.late_minutes > 0 })), state, shift_start: start, shift_end: end, event_name: r?.event_name || (r?.external ? `External: ${r.external}` : null),
         in_min: r ? minutesOf(r.check_in_at) : null, out_min: r ? minutesOf(r.check_out_at) : null,
         late_minutes: r?.late_minutes || 0, worked_minutes: r?.worked_minutes || 0, location_name: r?.check_in_location_name || null };
@@ -122,7 +129,7 @@ module.exports = function dashboardRoutes(api, ctx) {
         attendance_pct: t.attendance_pct, month_attendance_pct: month.attendance_pct,
       },
       now_min: nowMin, roster, register, events, posts, event_todo: req.perms.has('events.money') ? ctx.eventTodo(req.user.id) : null, new_comments: ctx.newObservationComments(req.user.id), social_due: req.perms.has('social.manage') && isoWeekday(today) >= socialPlan(db).weekday && !postsIn(db, startOfWeek(today)),
-      trend, departments, locations, refused_24h: refusedToday,
+      trend, graph, departments, locations, refused_24h: refusedToday,
     });
   });
 

@@ -182,7 +182,7 @@ async function pageToday(el) {
     : html`<strong>Not checked in yet</strong><span>${t.shift ? `Your shift is ${t.shift.start_time} to ${t.shift.end_time}.` : 'No shift is set for you.'}</span>`;
   el.innerHTML = String(html`
     <div class="t-logo">${fullLogo()}</div>
-    <header class="t-top"><div><p>${greet}</p><h1>${u.employee.full_name}</h1></div></header>
+    <header class="t-top"><div><p>${greet}</p><h1>${u.employee.full_name}</h1></div><a href="#me" aria-label="My profile">${avatar(u.employee, 't-face')}</a></header>
     <section class="t-board">
       <div class="t-board__row"><p class="t-date"><strong>${new Intl.DateTimeFormat('en-GB', { timeZone: state.tz, weekday: 'long' }).format(new Date())}</strong>${fmtDate(t.today)}</p><p class="t-clock" data-clock aria-live="off"></p></div>
       <div class="m-status t-status">${statusText}</div>
@@ -283,9 +283,9 @@ async function pageToday(el) {
         }
         return api.post(`/attendance/${action || 'check-in'}`, away && !awayNow ? { ...body, selfie, mode: 'external', place } : { ...body, selfie });
       });
-      if (action === 'check-out') noteSheet(`${fmtTime(res.check_out_at)} · worked ${fmtMinutes(res.worked_minutes)} · ${STATUS_LABEL[res.status]}`);
-      else resultSheet(true, 'Checked in',
-        res.external ? `${fmtTime(res.check_in_at)} · External: ${res.external}` : `${fmtTime(res.check_in_at)}${res.late_minutes ? ` · ${fmtMinutes(res.late_minutes)} late` : ' · on time'}${res.check_in_distance_m != null ? ` · ${fmtDist(res.check_in_distance_m)} from the centre` : ''}`);
+      const at = (id) => t.locations.find((l) => l.id === id)?.name || '';
+      if (action === 'check-out') noteSheet(punchCard({ selfie, time: fmtTime(res.check_out_at), place: res.external || at(res.check_out_location_id), tag: `Worked ${fmtMinutes(res.worked_minutes)}`, note: res.early_minutes ? `Left ${fmtMinutes(res.early_minutes)} early` : '' }));
+      else resultSheet(true, 'Checked in', punchCard({ selfie, time: fmtTime(res.check_in_at), place: res.external || at(res.check_in_location_id), tag: res.external ? 'External' : res.late_minutes ? `${fmtMinutes(res.late_minutes)} late` : 'On time', late: !!res.late_minutes }));
       route();
     } catch (err) { resultSheet(false, action === 'check-out' ? 'Could not check out' : 'Could not check in', err.message); }
   });
@@ -298,8 +298,12 @@ async function showBlocked(box) {
   box.hidden = false; box.innerHTML = String(html`<div><strong>Notifications are not reaching this phone</strong><br><span class="muted small">${s.text}</span></div>`);
 }
 
+// Proof of the check-in or check-out: the selfie just taken, the time and the place.
+const punchCard = ({ selfie, time, place, tag, late, note }) => html`<div class="punch"><div class="punch__pic"><img src="data:image/jpeg;base64,${selfie}" alt="Your selfie"><span aria-hidden="true">✓</span></div>
+  <strong class="punch__time">${time}</strong>${place ? html`<p class="punch__place">${place}</p>` : ''}<p class="punch__tags"><span class="${late ? 'is-late' : ''}">${tag}</span>${note ? html`<span class="is-late">${note}</span>` : ''}</p></div>`;
+
 function resultSheet(ok, title, text) {
-  const m = modal({ title, body: html`<div class="m-result m-result--${ok ? 'ok' : 'bad'}"><span class="m-result__icon" aria-hidden="true">${ok ? '✓' : '!'}</span><p>${text}</p></div>` });
+  const m = modal({ title, body: ok ? text : html`<div class="m-result m-result--bad"><span class="m-result__icon" aria-hidden="true">!</span><p>${text}</p></div>` });
   m.el.classList.add('m-sheet');
   const close = m.el.querySelector('.modal__foot [data-close]');
   if (close) { close.textContent = 'Done'; close.classList.add('btn--primary'); }
@@ -307,8 +311,8 @@ function resultSheet(ok, title, text) {
 }
 
 // Checked out: the result, and one optional line about the session.
-function noteSheet(text) {
-  const m = modal({ title: 'Checked out', submitLabel: 'Save', closeLabel: 'Skip', busyLabel: 'Saving…', body: html`<div class="m-result m-result--ok"><span class="m-result__icon" aria-hidden="true">✓</span><p>${text}</p></div>
+function noteSheet(card) {
+  const m = modal({ title: 'Checked out', submitLabel: 'Save', closeLabel: 'Skip', busyLabel: 'Saving…', body: html`${card}
       ${field({ name: 'note', label: 'What did you teach today?', maxLength: 200, placeholder: 'Forehand throws and a short match' })}`,
     onSubmit: async (form) => { const { note } = formValues(form); if (!note.trim()) throw Object.assign(new Error('Write one line, or tap Skip.'), { fields: { note: 'Write one line, or tap Skip.' } }); await api.put('/attendance/session-note', { note }); toast('Saved.'); } });
   m.el.classList.add('m-sheet');

@@ -196,3 +196,9 @@ test('an older "Beginner" choice moves to the new level when the database is upd
   db.exec("PRAGMA foreign_keys = OFF; ALTER TABLE student_skills DROP COLUMN skill; ALTER TABLE observations DROP COLUMN player_level; INSERT INTO student_skills (student_id, level, updated_at) VALUES (1, 'beginner', 'x'), (2, 'state', 'x'); PRAGMA user_version = 23"); db.close();
   db = openDb(file); assert.deepEqual(db.prepare('SELECT skill, level FROM student_skills ORDER BY student_id').all().map((r) => [r.skill, r.level]), [['beginner', null], [null, 'state']]); db.close();
 });
+
+test('the player card counts the month, with the open day left to the mark on screen', async () => {
+  const s = await setUp(); const [st] = await s.mine(s.a); const before = new Date(Date.parse(`${D}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
+  await mark(s.a, before, [{ student_id: st.id, status: 'A' }]).expect(200); await mark(s.a, D, [{ student_id: st.id, status: 'P' }]).expect(200);
+  const now = (await s.mine(s.a)).find((x) => x.id === st.id); assert.deepEqual([now.mark, now.other_present, now.other_absent], ['P', 0, 1]);
+});

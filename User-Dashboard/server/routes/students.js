@@ -87,9 +87,11 @@ module.exports = function studentRoutes(api, ctx) {
   api.get('/students/mine', own, (req, res) => {
     const coach = myCoach(req);
     const date = day(req.query.date);
-    res.json({ date, today: todayLocal(ctx), students: db.prepare(`SELECT s.id, s.full_name, s.gender, s.school, s.birth_date, s.father_phone, s.mother_phone, m.status AS mark, ${skills.COLUMNS} FROM students s ${skills.JOIN}
+    res.json({ date, today: todayLocal(ctx), students: db.prepare(`SELECT s.id, s.full_name, s.gender, s.school, s.birth_date, s.father_phone, s.mother_phone, m.status AS mark, ${skills.COLUMNS},
+        (SELECT COUNT(*) FROM student_marks x WHERE x.student_id = s.id AND x.status = 'P' AND x.mark_date LIKE ? AND x.mark_date <> ?) AS other_present,
+        (SELECT COUNT(*) FROM student_marks x WHERE x.student_id = s.id AND x.status = 'A' AND x.mark_date LIKE ? AND x.mark_date <> ?) AS other_absent FROM students s ${skills.JOIN}
       LEFT JOIN student_marks m ON m.student_id = s.id AND m.mark_date = ? WHERE s.employee_id = ? AND s.removed_at IS NULL
-      ORDER BY s.full_name COLLATE NOCASE, s.id`).all(date, coach).map(skills.read) });
+      ORDER BY s.full_name COLLATE NOCASE, s.id`).all(`${date.slice(0, 7)}-%`, date, `${date.slice(0, 7)}-%`, date, date, coach).map(skills.read) });
   });
 
   // ---------- Add, edit, delete ----------

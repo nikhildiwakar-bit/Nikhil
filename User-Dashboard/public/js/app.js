@@ -169,7 +169,7 @@ async function route(e, quiet = false) { // quiet: new data in place, without th
   try {
     const mod = await import(`./pages/${m.route.page}.js`);
     if (token !== renderToken) return;
-    const el = document.createElement('div'); el.className = 'page';
+    const el = document.createElement('div'); el.className = quiet ? 'page' : 'page page--in';
     await mod.render(el, { me: app.me, can, params: m.params, query, navigate, reload: route });
     if (token !== renderToken) return;
     const tabs = sectionOf(m.route);
