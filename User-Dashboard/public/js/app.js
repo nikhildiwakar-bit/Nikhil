@@ -27,6 +27,7 @@ const ROUTES = [
   { path: '/reports', page: 'reports', title: 'Attendance reports', nav: 'attendance', under: '/attendance', perms: ['reports.view'], group: 'Coaches' },
   { path: '/settings', page: 'settings', title: 'Settings', nav: 'settings', perms: ['settings.manage', 'users.manage'], group: 'Set-up' },
   { path: '/audit', page: 'audit', title: 'Audit log', nav: 'audit', perms: ['audit.view'], group: 'Set-up' },
+  { path: '/notifications', page: 'notifications', title: 'Notifications', perms: null },
   { path: '/profile', page: 'profile', title: 'My profile', perms: null },
 ];
 
@@ -99,6 +100,7 @@ function shell() {
         <button class="icon-btn menu-btn" data-open-drawer aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">${icon('menu', 20)}</button>
         <h1 class="topbar__title" data-title></h1>
         <span class="topbar__clock" data-clock title="Organization time (${state.tz})"></span>
+        <a class="icon-btn bell" href="#/notifications" data-bell aria-label="Notifications" title="Notifications">${icon('bell', 20)}<b hidden></b></a>
         ${themeToggleButton()}
         <div class="usermenu">
           <button class="usermenu__btn" data-usermenu aria-haspopup="true" aria-expanded="false">${avatar({ ...u.employee, full_name: u.display_name })}<span class="usermenu__name">${u.display_name}<small>${u.role_label}</small></span></button>
@@ -113,7 +115,16 @@ function shell() {
     </div>`;
 }
 
+// The number on the bell: how many notifications are new.
+function setBell(n) {
+  const a = $('[data-bell]'); if (!a) return; const b = $('b', a);
+  b.hidden = !n; b.textContent = n > 99 ? '99+' : n; a.setAttribute('aria-label', n ? `Notifications, ${n} new` : 'Notifications');
+}
+const checkBell = () => { if (app.me && $('[data-bell]')) api.get('/notifications?state=new&limit=1').then((r) => setBell(r.unread)).catch(() => {}); };
+window.addEventListener('notices', (e) => setBell(e.detail));
+
 function wireShell() {
+  checkBell();
   wireThemeToggles();
   const sidebar = $('#sidebar'); const backdrop = $('[data-close-drawer]'); const openBtn = $('[data-open-drawer]');
   const setDrawer = (open) => { sidebar.classList.toggle('is-open', open); backdrop.hidden = !open; openBtn.setAttribute('aria-expanded', String(open)); };
@@ -185,9 +196,9 @@ async function route(e, quiet = false) { // quiet: new data in place, without th
 
 window.addEventListener('hashchange', route);
 // A tapped notification says which page to show.
-navigator.serviceWorker?.addEventListener('message', (e) => { const h = String(e.data?.open || '').split('#')[1]; if (h) navigate(h); });
+navigator.serviceWorker?.addEventListener('message', (e) => { const h = String(e.data?.open || '').split('#')[1]; if (h) navigate(h); else if (e.data?.refresh) refresh(); });
 // The open dashboard and timetable stay current: every minute, and as soon as the tab is looked at again.
-const refresh = () => { if (!document.hidden && app.me && ['/dashboard', '/timetable'].includes(parseHash().path) && !document.querySelector('.modal-backdrop') && !document.activeElement?.closest('#main select, #main input')) route(null, true); };
+const refresh = () => { if (!document.hidden) checkBell(); if (!document.hidden && app.me && ['/dashboard', '/timetable'].includes(parseHash().path) && !document.querySelector('.modal-backdrop') && !document.activeElement?.closest('#main select, #main input')) route(null, true); };
 setInterval(refresh, 60000); document.addEventListener('visibilitychange', refresh);
 // Clicking a link to the page you are already on reloads its data (hashchange would not fire).
 document.addEventListener('click', (e) => {

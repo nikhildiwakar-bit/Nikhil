@@ -1,6 +1,7 @@
 'use strict';
 // Session observations: a Super Admin watches a coach's session and writes what they saw; the coach reads it and comments.
 // observations.manage can never be granted to another role. A coach reaches only observations about themselves.
+const { unlink } = require('../services/adminnotices');
 const { showDate } = require('../services/eventplan');
 const notices = require('../services/notices');
 const { tx } = require('../db');
@@ -84,6 +85,7 @@ module.exports = function observationRoutes(api, ctx) {
     const o = find(req); const coach = isCoach(req, o);
     if (coach) db.prepare('UPDATE observations SET seen_at = ? WHERE id = ?').run(nowAt(), o.id);
     if (o.observer_id === req.user.id) db.prepare('UPDATE observations SET observer_seen_at = ? WHERE id = ?').run(nowAt(), o.id);
+    db.prepare('UPDATE admin_notices SET seen_at = ? WHERE user_id = ? AND kind = ? AND seen_at IS NULL').run(nowAt(), req.user.id, `observation-${o.id}`);
     const { observer_seen_at, ...rest } = o;
     res.json({ ...rest, can_delete: req.perms.has('observations.manage') && !isCoach(req, o), can_edit: o.observer_id === req.user.id && !coachCommented(o),
       thread: db.prepare(`SELECT c.id, c.body, c.at, c.user_id, u.display_name AS name, u.employee_id FROM observation_comments c LEFT JOIN users u ON u.id = c.user_id WHERE c.observation_id = ? ORDER BY c.id`).all(o.id)
@@ -117,7 +119,7 @@ module.exports = function observationRoutes(api, ctx) {
   api.delete('/observations/:id(\\d+)', manage, (req, res) => {
     const o = find(req); // any Super Admin, also after the coach has commented
     if (isCoach(req, o)) throw new HttpError(403, 'You cannot delete an observation about yourself.');
-    tx(db, () => { db.prepare('DELETE FROM observations WHERE id = ?').run(o.id); ctx.audit(req, 'delete', 'observation', o.id, record(o), null); notices.tell(ctx, req, o.employee_id, { title: 'An observation was deleted', body: `${showDate(o.obs_date)}, ${o.place}.` }); });
+    tx(db, () => { unlink(db, `observation-${o.id}`); db.prepare('DELETE FROM observations WHERE id = ?').run(o.id); ctx.audit(req, 'delete', 'observation', o.id, record(o), null); notices.tell(ctx, req, o.employee_id, { title: 'An observation was deleted', body: `${showDate(o.obs_date)}, ${o.place}.` }); });
     res.json({ ok: true });
   });
 

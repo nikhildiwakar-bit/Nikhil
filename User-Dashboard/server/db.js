@@ -547,6 +547,11 @@ const MIGRATIONS = [
       title TEXT NOT NULL, body TEXT NOT NULL, created_at TEXT NOT NULL, seen_at TEXT);
       CREATE INDEX IF NOT EXISTS coach_notices_coach ON coach_notices(employee_id, id);`);
   },
+  // 28: what each admin was notified about, kept as history.
+  `CREATE TABLE IF NOT EXISTS admin_notices (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     kind TEXT NOT NULL, once TEXT, title TEXT NOT NULL, body TEXT NOT NULL, url TEXT, created_at TEXT NOT NULL, seen_at TEXT, UNIQUE (user_id, once));
+   CREATE INDEX IF NOT EXISTS admin_notices_user ON admin_notices(user_id, created_at);
+   CREATE INDEX IF NOT EXISTS admin_notices_kind ON admin_notices(kind);`,
 ];
 
 function addColumn(db, table, name, type) {

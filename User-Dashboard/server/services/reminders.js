@@ -2,6 +2,7 @@
 // Phone reminders for check-in and check-out, sent as web push so they arrive with the app closed.
 // Four per shift at most: 5 minutes before start, once after the grace period if still not in,
 // 5 minutes before the end, and once 10 minutes after the end if still checked in.
+const { save } = require('./adminnotices');
 const { openSession, isOld } = require('./open');
 const { shiftFor, graceFor, orgInfo, todayLocal } = require('./roster');
 const tt = require('./timetable');
@@ -77,6 +78,7 @@ function dueReminders(ctx) {
 // Sends to every phone of one user. A phone that has gone away is forgotten. Returns how many were reached.
 async function sendToUser(ctx, userId, message) {
   const { db } = ctx;
+  if (message.url?.startsWith('/#/')) save(ctx, userId, message); // for an admin: also kept on the website
   let reached = 0;
   for (const p of db.prepare('SELECT * FROM push_subscriptions WHERE user_id = ?').all(userId)) {
     try {

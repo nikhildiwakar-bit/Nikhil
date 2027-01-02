@@ -1,5 +1,6 @@
 'use strict';
 // What only a Super Admin can delete: a coach's attendance day, and a coach. Also the coach's own list of what was deleted.
+const { absenceKind } = require('../services/adminnotices');
 const { tx, nowIso } = require('../db');
 const { validate, HttpError } = require('../validate');
 const { isValidDate } = require('../time');
@@ -23,6 +24,7 @@ module.exports = function deleteRoutes(api, ctx) {
       const visits = db.prepare('SELECT * FROM attendance_visits WHERE attendance_id = ?').all(rec.id);
       db.prepare('DELETE FROM attendance WHERE id = ?').run(rec.id);
       for (const t of ['selfies', 'session_notes', 'day_absences']) db.prepare(`DELETE FROM ${t} WHERE employee_id = ? AND work_date = ?`).run(emp, date);
+      db.prepare('DELETE FROM admin_notices WHERE kind = ?').run(absenceKind(emp, date)); // it holds the reason
       ctx.audit(req, 'delete', 'attendance', rec.id, { ...rec, visits }, null, reason);
       tell(ctx, req, emp, { title: 'Your attendance was deleted', body: `${showDate(date)}. Reason: ${reason.replace(/[.\s]+$/, '')}.` });
     });

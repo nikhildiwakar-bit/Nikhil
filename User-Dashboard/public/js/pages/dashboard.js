@@ -1,3 +1,4 @@
+import { noticeRow, wireNotices } from './notifications.js';
 import { api, qs } from '../api.js';
 import { periodSelect } from '../coachreport.js';
 import { rupees } from '../pay.js';
@@ -76,17 +77,17 @@ function register(g) {
     <p class="register__key">${['present', 'half_day', 'absent', 'on_event'].map((k) => html`<span><span class="mark mark--${k}" aria-hidden="true">${MARK[k][0]}</span>${MARK[k][1]}</span>`)}<span><span class="mark mark--present mark--late" aria-hidden="true">P</span>Late</span></p>`;
 }
 
-function waiting(d, c) {
+function waiting(d, c, news) {
   const overdue = (d.posts || []).filter((p) => p.overdue).length;
-  const cannot = d.roster.filter((r) => r.state === 'cannot').length;
+  // A comment that is already in the notifications above is not repeated here.
+  const comments = (d.new_comments || []).filter((id) => !news.rows.some((x) => x.kind === `observation-${id}`));
   const items = [
-    cannot && [cannot, `${cannot === 1 ? 'coach' : 'coaches'} cannot come today`, `#/attendance${qs({ from: d.today, to: d.today, status: 'cannot' })}`],
     c.can('audit.view') && d.refused_24h && [d.refused_24h, `refused ${d.refused_24h === 1 ? 'check-in' : 'check-ins'} in the last 24 hours`, '#/audit?q=refused'],
     overdue && [overdue, `${overdue === 1 ? 'post is' : 'posts are'} past the planned date`, '#/social?status=overdue'],
     d.event_todo?.overdue.length && [d.event_todo.overdue.length, `event${d.event_todo.overdue.length === 1 ? ' has' : 's have'} money past its deadline`, d.event_todo.overdue.length === 1 ? `#/events/${d.event_todo.overdue[0]}?show=returns` : '#/events?money=overdue'],
     d.event_todo?.approve.length && [d.event_todo.approve.length, `event${d.event_todo.approve.length === 1 ? ' waits' : 's wait'} for you to approve closing`, d.event_todo.approve.length === 1 ? `#/events/${d.event_todo.approve[0]}?show=close` : '#/events?state=late'],
     ...[['budget', 'needs its budget now', 'need their budgets now', 'budget'], ['checklist', 'starts soon with open checklist items', 'start soon with open checklist items', 'checklist'], ['confirm', 'is over: say if it took place', 'are over: say if they took place', 'close']].map(([k, a, b, show]) => { const l = d.event_todo?.[k] || []; return l.length && [l.length, `event${l.length === 1 ? ` ${a}` : `s ${b}`}`, l.length === 1 ? `#/events/${l[0]}?show=${show}` : k === 'confirm' ? '#/events?result=unsaid' : '#/events?phase=upcoming']; }),
-    d.new_comments?.length && [d.new_comments.length, `${d.new_comments.length === 1 ? 'observation has' : 'observations have'} a new comment from the coach`, `#/observations?id=${d.new_comments[0]}`],
+    comments.length && [comments.length, `${comments.length === 1 ? 'observation has' : 'observations have'} a new comment from the coach`, `#/observations?id=${comments[0]}`],
     d.social_due && [0, 'social media updates this week', '#/social'],
   ].filter(Boolean);
   if (!items.length) return html`<p class="muted flat">Nothing is waiting for you.</p>`;
@@ -98,7 +99,7 @@ const section = (title, body, link) => html`<section class="card"><header class=
 export async function render(el, c) {
   const locationId = c.query.location_id || '';
   const report = c.can('pay.manage'); const getTeam = (period) => api.get(`/coach-reports${qs({ period })}`);
-  const [d, locations, team] = await Promise.all([api.get(`/dashboard${qs({ location_id: locationId })}`), api.get('/locations'), report ? getTeam(c.query.period) : null]);
+  const [news, d, locations, team] = await Promise.all([api.get('/notifications?state=new&limit=100'), api.get(`/dashboard${qs({ location_id: locationId })}`), api.get('/locations'), report ? getTeam(c.query.period) : null]);
   const k = d.kpis;
   const day = (extra) => `#/attendance${qs({ from: d.today, to: d.today, location_id: locationId, ...extra })}`;
   el.innerHTML = String(html`
@@ -108,6 +109,7 @@ export async function render(el, c) {
         <option value="">All locations</option>${locations.filter((l) => l.active).map((l) => html`<option value="${l.id}" ${String(l.id) === locationId ? 'selected' : ''}>${l.name}</option>`)}</select></label>` : ''}
     </header>
     ${locations.length ? '' : html`<p class="notice">No check-in location yet. ${c.can('locations.manage') ? html`<a href="#/locations">Add your ground</a> so coaches can check in from their phones.` : 'Ask a Super Admin to add one.'}</p>`}
+    ${news.rows.length ? html`<section class="card card--news"><header class="card__head"><h2 class="card__title">New notifications</h2><a class="link" href="#/notifications">${news.unread > 3 ? `See all ${news.unread}` : 'All notifications'}</a></header><ul class="notice-list">${news.rows.slice(0, 3).map(noticeRow)}</ul></section>` : ''}
     <div class="stats">
       ${stat({ label: 'Checked in', value: k.present, hint: `${k.checked_in_now} at the ground now`, href: day({ status: 'came_in' }) })}
       ${stat({ label: 'Not in', value: k.absent, tone: k.absent ? 'red' : '', href: day({ status: 'not_in' }) })}
@@ -123,7 +125,7 @@ export async function render(el, c) {
         ${section('Last two weeks', register(d.register), html`<a class="link" href="#/reports">Reports</a>`)}
       </div>
       <div class="dash__side">
-        ${section('Waiting for you', waiting(d, c))}
+        ${section('Waiting for you', waiting(d, c, news))}
         ${d.events ? section('Events', d.events.length ? html`<ul class="agenda">${d.events.map((e) => html`<li><time datetime="${e.start_date}"><b>${e.start_date.slice(8)}</b>${dayName(e.start_date, { month: 'short' })}</time>
           <div><a class="strong" href="#/events/${e.id}">${e.name}</a><small>${range(e.start_date, e.end_date)}${e.venue ? ` · ${e.venue}` : ''} · ${e.members} ${e.members === 1 ? 'coach' : 'coaches'}</small></div></li>`)}</ul>`
           : html`<p class="muted flat">No events coming up.</p>`, html`<a class="link" href="#/events">All events</a>`) : ''}
@@ -132,6 +134,7 @@ export async function render(el, c) {
           : html`<p class="muted flat">Nothing planned for the next seven days.</p>`, html`<a class="link" href="#/social">Social media</a>`) : ''}
       </div>
     </div>`);
+  wireNotices(el, () => c.reload(null, true));
   // Every coach for the chosen month or year: salary, days, children, tournaments, observations.
   const drawTeam = (t) => { const box = $('[data-team]', el); const n = (s) => t.coaches.reduce((k, x) => k + x.months.filter((m) => m.state === s).length, 0); const to = (o) => `#/coach-reports${qs({ period: t.period, ...o })}`;
     box.innerHTML = String(html`<header class="card__head team-head"><h2 class="card__title">Coaches, ${t.label}</h2><span class="ev-btns">${periodSelect(t)}<a class="link" href="${to({})}">Every coach</a></span></header>

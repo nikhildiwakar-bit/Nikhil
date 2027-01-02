@@ -37,7 +37,7 @@ history. **Placeholders to replace:** each person's email and contact
 number (All coaches, Edit): the app requires them, so the seed fills them with obvious dummies.
 
 ```bash
-npm test                 # 115 tests: go-live, backup, rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
+npm test                 # 119 tests: go-live, backup, rules, students, pay, month lock, social media, observations, events, coach reports, responsibilities, reminders, geofence, API, permissions, constraints, exports
 ```
 
 Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks the session cookie
@@ -93,6 +93,8 @@ Environment variables: `PORT` (3000), `DB_FILE`, `NODE_ENV=production` (marks th
   Tested in a browser and against Google's push service, not yet on a real phone.
 * **I cannot come today**: on the phone's Home, with a one-line reason. Admins get a notification (without the reason) and see it on the dashboard and under Attendance;
   check-in reminders stop. The day still counts as absent. Checking in after all takes it back.
+* **Admin notifications.** Everything an admin is notified about (a coach who cannot come, comments on observations, event, budget and social media reminders) is also saved on the website:
+  new ones on the Dashboard until opened, the number on the bell, and the full history with search under the bell. It works even when the browser blocks notifications.
 * **Deleting.** Whatever an admin deletes on the website is gone from the coach's phone too. The coach sees it on Home until it is read and gets a notification.
   A Super Admin can also delete an attendance day (with a reason), an event with duty or money in it, any observation, and a coach. A coach with past records is signed out and
   hidden, and the records stay; they can be brought back. Locked months, closed events, posts of past weeks, and grounds or shifts that were used cannot be deleted.

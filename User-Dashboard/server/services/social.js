@@ -36,7 +36,7 @@ async function runSocialReminder(ctx) {
   if (db.prepare('SELECT 1 FROM social_reminders WHERE week = ?').get(monday)) return 0;
   const n = postsIn(db, monday);
   if (n >= GOAL) return 0;
-  const reached = await sendToUser(ctx, p.user_id, { kind: `social-${monday}`, url: '/#/social', ttl: 86400,
+  const reached = await sendToUser(ctx, p.user_id, { kind: `social-${monday}`, once: `social-${monday}`, url: '/#/social', ttl: 86400,
     title: n ? 'One more social media post this week?' : 'Post something on social media this week',
     body: n ? 'One update is recorded so far. A second one before Sunday completes the week.' : 'Nothing is recorded yet. Share a post, story or status by Sunday, then add it to the tracker.' });
   if (reached) db.prepare('INSERT OR IGNORE INTO social_reminders (week, user_id, sent_at) VALUES (?, ?, ?)').run(monday, p.user_id, new Date(ctx.now()).toISOString());

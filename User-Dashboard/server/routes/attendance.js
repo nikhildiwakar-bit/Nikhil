@@ -1,4 +1,5 @@
 'use strict';
+const adminNotices = require('../services/adminnotices');
 const { tx, nowIso } = require('../db');
 const { validate, HttpError } = require('../validate');
 const rules = require('../rules');
@@ -206,7 +207,10 @@ module.exports = function attendanceRoutes(api, ctx) {
       });
       // The reason can be private, so the notification does not show it.
       const admins = db.prepare(`SELECT u.id FROM users u WHERE u.active = 1 AND u.id <> ? AND (u.role = 'super_admin' OR EXISTS (SELECT 1 FROM role_permissions p WHERE p.role = u.role AND p.permission = 'attendance.view_all'))`).all(req.user.id);
-      const told = await Promise.all(admins.map((u) => sendToUser(ctx, u.id, { ttl: 43200, kind: `absence-${e.id}-${today}`, url: `/#/attendance?from=${today}&to=${today}&status=cannot`, title: `${e.full_name} cannot come today`, body: `Session ${s.start_time} to ${s.end_time}${s.location_name ? `, ${s.location_name}` : ''}. Tap to read the reason.` }).catch(() => 0)));
+      const session = `Session ${s.start_time} to ${s.end_time}${s.location_name ? `, ${s.location_name}` : ''}.`;
+      const message = { ttl: 43200, kind: adminNotices.absenceKind(e.id, today), url: `/#/attendance?from=${today}&to=${today}&status=cannot`, title: `${e.full_name} cannot come today`, body: `${session} Tap to read the reason.`, saved: `Reason: ${reason.replace(/[.\s]+$/, '')}. ${session}` };
+      if (req.user.role !== 'employee') adminNotices.save(ctx, req.user.id, message, { read: true }); // an admin who coaches: in their own history too
+      const told = await Promise.all(admins.map((u) => sendToUser(ctx, u.id, message).catch((err) => { console.error('Notification failed:', err); return 0; })));
       res.status(201).json({ ok: true, told: told.filter(Boolean).length });
     } catch (err) { next(err); }
   });

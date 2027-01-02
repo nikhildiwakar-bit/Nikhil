@@ -1,9 +1,10 @@
 'use strict';
+const { takeBack } = require('./adminnotices');
 const tt = require('./timetable');
 // Two short lines from a coach: "I cannot come today" with the reason, and what was taught in a session.
 // Also how many of their students still have no P or A for a day.
 const absenceOn = (db, employeeId, date) => db.prepare('SELECT reason, created_at FROM day_absences WHERE employee_id = ? AND work_date = ?').get(employeeId, date) || null;
-const clearAbsence = (db, employeeId, date) => db.prepare('DELETE FROM day_absences WHERE employee_id = ? AND work_date = ?').run(employeeId, date).changes > 0;
+const clearAbsence = (db, employeeId, date) => { const was = db.prepare('DELETE FROM day_absences WHERE employee_id = ? AND work_date = ?').run(employeeId, date).changes > 0; if (was) takeBack(db, employeeId, date); return was; };
 
 const unmarked = (db, employeeId, date) => db.prepare(`SELECT COUNT(*) c FROM students s WHERE s.employee_id = ? AND s.removed_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM student_marks m WHERE m.student_id = s.id AND m.mark_date = ?)`).get(employeeId, date).c;

@@ -95,7 +95,7 @@ async function runEventReminders(ctx) {
     if (open.length) parts.push(`${inr(s.money.to_come_paise)} to take back from ${open.length} ${open.length === 1 ? 'person' : 'people'}${late ? `, ${late} past the deadline` : `, next by ${showDate(open[0].due_date)}`}.`);
     if (s.pending) parts.push(`${s.pending} ${s.pending === 1 ? 'thing is' : 'things are'} pending.`);
     if (!parts.length) parts.push(p.end_date <= date ? 'Everything is done. Both approvals are needed to close it.' : 'Everything is ready so far.');
-    const reached = await sendToUser(ctx, p.manager_id, { kind: `event-${p.event_id}`, url: `/#/events/${p.event_id}`, ttl: 86400, title: `${p.name} is still open`, body: parts.join(' ') });
+    const reached = await sendToUser(ctx, p.manager_id, { kind: `event-${p.event_id}`, once: `event-${p.event_id}-${p.reminded_on}-${Math.floor((Date.parse(date) - Date.parse(p.reminded_on)) / 86400000 / p.remind_days)}`, url: `/#/events/${p.event_id}`, ttl: 86400, title: `${p.name} is still open`, body: parts.join(' ') });
     if (reached) { db.prepare('UPDATE event_plans SET reminded_on = ? WHERE event_id = ?').run(date, p.event_id); sent += 1; }
   }
   return sent;
@@ -111,7 +111,7 @@ async function runBudgetNotices(ctx) {
     if (info.outcome || isClosed(p) || date < addDays(due, -3) || !permissionsFor(db, p.role).includes('events.money')) continue;
     const kind = date > due ? 'budget-late' : 'budget-soon';
     if (db.prepare('SELECT 1 FROM event_notices WHERE event_id = ? AND kind = ?').get(p.event_id, kind)) continue;
-    const reached = await sendToUser(ctx, p.manager_id, { kind: `budget-${p.event_id}`, url: `/#/events/${p.event_id}?show=budget`, ttl: 86400, title: `Make the budget for ${p.name}`, body: date > due ? `It was due on ${showDate(due)}. The event starts on ${showDate(p.start_date)}.` : `It is due by ${showDate(due)}.` });
+    const reached = await sendToUser(ctx, p.manager_id, { kind: `budget-${p.event_id}`, once: `${kind}-${p.event_id}`, url: `/#/events/${p.event_id}?show=budget`, ttl: 86400, title: `Make the budget for ${p.name}`, body: date > due ? `It was due on ${showDate(due)}. The event starts on ${showDate(p.start_date)}.` : `It is due by ${showDate(due)}.` });
     if (reached) { db.prepare('INSERT OR IGNORE INTO event_notices (event_id, kind, sent_at) VALUES (?, ?, ?)').run(p.event_id, kind, new Date(ctx.now()).toISOString()); sent += 1; }
   }
   return sent;
