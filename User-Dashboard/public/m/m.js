@@ -137,7 +137,7 @@ async function route() {
   stopWatch(); clearTimers();
   const [name, q = ''] = (location.hash.slice(1) || 'today').split('?');
   const key = PAGES[name] ? name : 'today';
-  $$('[data-tab]').forEach((a) => { const on = a.dataset.tab === (['pay', 'observations', 'event', 'events', 'duties', 'notices', 'timetable'].includes(key) ? 'me' : key.split('-')[0]); a.classList.toggle('is-active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+  $$('[data-tab]').forEach((a) => { const on = a.dataset.tab === (['pay', 'observations', 'event', 'events', 'duties', 'timetable'].includes(key) ? 'me' : key === 'notices' ? 'today' : key.split('-')[0]); a.classList.toggle('is-active', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   const main = $('#m-main');
   const t = ++token;
   main.innerHTML = String(loading());
@@ -159,17 +159,21 @@ navigator.serviceWorker?.addEventListener('message', (e) => { const h = String(e
   else if (e.data?.refresh && !document.querySelector('.modal-backdrop') && !document.activeElement?.matches('input:not([type=checkbox]):not([type=radio]), textarea')) route(); });
 document.addEventListener('click', (e) => { const a = e.target.closest('a[href^="#"]'); if (a && a.getAttribute('href') === location.hash) { e.preventDefault(); route(); } });
 
-// ---------- What an admin deleted ----------
+// ---------- Notifications: what is new, and what an admin deleted ----------
 async function pageNotices(el) {
+  const t = await api.get('/attendance/me/today'); const fresh = (t.news || []).filter((n) => n.kind !== 'notice'); // the deleted ones are listed below
   const rows = await api.get('/notices/mine');
-  el.innerHTML = String(html`<header class="m-head"><h1>Deleted by admins</h1><a class="btn btn--sm" href="#today">Back</a></header>
-    ${rows.length ? html`<ul class="m-card m-list">${rows.map((n) => html`<li class="m-notice ${n.seen_at ? '' : 'is-new'}"><strong>${n.title}</strong><span>${n.body}</span><small class="muted">${fmtDateTime(n.created_at)}</small></li>`)}</ul><p class="muted small">Ask your admin if something is missing by mistake.</p>` : emptyState('Nothing was deleted', 'If an admin deletes something of yours, it shows here.')}`);
+  el.innerHTML = String(html`<header class="m-head"><h1>Notifications</h1><a class="btn btn--sm" href="#today">Back</a></header>
+    ${fresh.length ? html`<h2 class="m-section">New</h2><ul class="t-news">${fresh.map(newsRow)}</ul>` : ''}
+    ${rows.length ? html`<h2 class="m-section">Deleted by admins</h2><ul class="m-card m-list">${rows.map((n) => html`<li class="m-notice ${n.seen_at ? '' : 'is-new'}"><strong>${n.title}</strong><span>${n.body}</span><small class="muted">${fmtDateTime(n.created_at)}</small></li>`)}</ul><p class="muted small">Ask your admin if something is missing by mistake.</p>` : fresh.length ? '' : emptyState('No notifications', 'New observations, responsibilities and events show here.')}`);
 }
 
 // ---------- Today ----------
 // What an admin gave this coach and is not opened yet. It goes away once it has been opened.
 const NEWS_ICON = { observation: 'observe', duty: 'duty', event: 'event', lock: 'lock', notice: 'trash' };
-const newsList = (l) => (l.length ? html`<ul class="t-news">${l.slice(0, 3).map((n) => html`<li><a href="#${n.url}">${icon(NEWS_ICON[n.kind], 20)}<span><strong>${n.title}</strong><small>${n.text}</small></span><i aria-hidden="true">›</i></a></li>`)}${l.length > 3 ? html`<li><a class="t-news__more" href="#me">${l.length - 3} more in Me</a></li>` : ''}</ul>` : '');
+const bell = (n) => html`<a class="bell ${n ? 'has-new' : ''}" href="#notices" data-bell aria-label="${n ? `Notifications, ${n} new` : 'Notifications'}">${icon('bell', 22)}${n ? html`<b>${n > 99 ? '99+' : n}</b>` : ''}</a>`;
+const newsRow = (n) => html`<li><a href="#${n.url}">${icon(NEWS_ICON[n.kind], 20)}<span><strong>${n.title}</strong><small>${n.text}</small></span><i aria-hidden="true">›</i></a></li>`;
+const newsList = (l) => (l.length ? html`<ul class="t-news">${l.slice(0, 3).map(newsRow)}${l.length > 3 ? html`<li><a class="t-news__more" href="#notices">See all ${l.length}</a></li>` : ''}</ul>` : '');
 
 async function pageToday(el, q = {}) {
   const t = await api.get(`/attendance/me/today${q.next === '1' ? '?next=1' : ''}`); setCount(t);
@@ -196,7 +200,7 @@ async function pageToday(el, q = {}) {
     : r ? html`<strong>${STATUS_LABEL[r.status]}</strong><span>Recorded by an admin.</span>`
     : html`<strong>Not checked in yet</strong><span>${t.shift ? `Your shift is ${t.shift.start_time} to ${t.shift.end_time}.` : 'No shift is set for you.'}</span>`;
   el.innerHTML = String(html`
-    <div class="t-logo">${fullLogo()}</div>
+    <div class="t-logo">${fullLogo()}<div class="t-tools">${bell(t.news.length)}${themeToggleButton()}</div></div>
     <header class="t-top"><div><p>${greet}</p><h1>${u.employee.full_name}</h1></div><a href="#me" aria-label="My profile">${avatar(u.employee, 't-face')}</a></header>
     <section class="t-board">
       <div class="t-board__row"><p class="t-date"><strong>${new Intl.DateTimeFormat('en-GB', { timeZone: state.tz, weekday: 'long' }).format(new Date())}</strong>${fmtDate(t.today)}</p><p class="t-clock" data-clock aria-live="off"></p></div>
@@ -228,7 +232,7 @@ async function pageToday(el, q = {}) {
   let shown = JSON.stringify(t.news);
   const look = async () => {
     if (document.hidden || !el.isConnected) return;
-    try { const now = await api.get('/attendance/me/today'); const s = JSON.stringify(now.news); if (s !== shown && el.isConnected) { shown = s; $('[data-news]', el).innerHTML = String(newsList(now.news)); } if (el.isConnected) setCount(now); } catch { /* the next look is a minute away */ }
+    try { const now = await api.get('/attendance/me/today'); const s = JSON.stringify(now.news); if (s !== shown && el.isConnected) { shown = s; $('[data-news]', el).innerHTML = String(newsList(now.news)); $('[data-bell]', el).outerHTML = String(bell(now.news.length)); } if (el.isConnected) setCount(now); } catch { /* the next look is a minute away */ }
   };
   app.timers.push(setInterval(look, 60000));
   const back = () => (el.isConnected ? look() : document.removeEventListener('visibilitychange', back)); document.addEventListener('visibilitychange', back);
@@ -395,7 +399,6 @@ async function pageMe(el) {
     <section class="m-card m-remind" data-reminders hidden></section>
     <section class="m-card"><dl class="m-dl"><div><dt>Coach ID</dt><dd>${e.code}</dd></div><div><dt>Username</dt><dd>${u.username}</dd></div><div><dt>Email</dt><dd>${e.email}</dd></div><div><dt>Phone</dt><dd>${e.phone}</dd></div><div><dt>Joined</dt><dd>${fmtDate(e.joining_date)}</dd></div></dl></section>
     <section class="m-card"><h2 class="m-card__title">Install on your phone</h2><p class="small muted">Android (Chrome): menu ⋮ → <strong>Add to Home screen</strong>. iPhone (Safari): Share → <strong>Add to Home Screen</strong>. It then opens like an app.</p></section>
-    <section class="m-card m-theme-row"><div><strong>Appearance</strong><br><span class="muted small">Dark or light, remembered on this phone.</span></div>${themeToggleButton()}</section>
     <div class="m-actions"><button class="btn btn--block" data-pw>Change password</button>
       <button class="btn btn--block btn--ghost" data-logout>Sign out</button></div>
     `);

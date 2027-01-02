@@ -23,7 +23,6 @@
 .pick-list label { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 400; }
 
 /* Phone */
-.m-theme-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .m-trip { border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 10px; background: var(--surface); border: 1px solid var(--border); border-left: 5px solid var(--logo-pink); }
 .m-trip h3 { font-size: 19px; } .m-trip p { margin: 0; }
 .m-ev { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }

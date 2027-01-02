@@ -100,7 +100,7 @@ function shell() {
         <button class="icon-btn menu-btn" data-open-drawer aria-label="Open menu" aria-controls="sidebar" aria-expanded="false">${icon('menu', 20)}</button>
         <h1 class="topbar__title" data-title></h1>
         <span class="topbar__clock" data-clock title="Organization time (${state.tz})"></span>
-        <a class="icon-btn bell" href="#/notifications" data-bell aria-label="Notifications" title="Notifications">${icon('bell', 20)}<b hidden></b></a>
+        <a class="bell" href="#/notifications" data-bell aria-label="Notifications" title="Notifications">${icon('bell', 20)}<span class="bell__text" aria-hidden="true">Notifications</span><b hidden></b></a>
         ${themeToggleButton()}
         <div class="usermenu">
           <button class="usermenu__btn" data-usermenu aria-haspopup="true" aria-expanded="false">${avatar({ ...u.employee, full_name: u.display_name })}<span class="usermenu__name">${u.display_name}<small>${u.role_label}</small></span></button>
@@ -118,7 +118,7 @@ function shell() {
 // The number on the bell: how many notifications are new.
 function setBell(n) {
   const a = $('[data-bell]'); if (!a) return; const b = $('b', a);
-  b.hidden = !n; b.textContent = n > 99 ? '99+' : n; a.setAttribute('aria-label', n ? `Notifications, ${n} new` : 'Notifications');
+  a.classList.toggle('has-new', n > 0); b.hidden = !n; b.textContent = n > 99 ? '99+' : n; a.setAttribute('aria-label', n ? `Notifications, ${n} new` : 'Notifications');
 }
 const checkBell = () => { if (app.me && $('[data-bell]')) api.get('/notifications?state=new&limit=1').then((r) => setBell(r.unread)).catch(() => {}); };
 window.addEventListener('notices', (e) => setBell(e.detail));
